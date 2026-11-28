@@ -870,3 +870,9 @@
   transform-origin: 50% 100%;
   animation: pay-spin 4s linear infinite;
 }
+/* Inside a card (a class split): a tinted band, not a second card. */
+.pay-status--compact {
+  padding: 12px;
+  border-radius: var(--radius-md);
+  gap: 4px;
+}

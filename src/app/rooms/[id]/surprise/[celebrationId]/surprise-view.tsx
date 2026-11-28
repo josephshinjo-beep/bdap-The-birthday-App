@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AuthGate } from "@/components/auth-gate";
 import { GiftArt } from "@/components/gift";
 import { PaymentSheet } from "@/components/payment-sheet";
+import { PayStatus } from "@/components/pay-status";
 import { PayersList } from "@/components/payers-list";
 import { WallTile } from "@/components/wall-tile";
 import { PollCard } from "@/components/poll-card";
@@ -247,7 +248,6 @@ function PayArea({
 }) {
   const settled = Boolean(myPaid.paidAt || myPaid.claimedAt);
   const [sheet, setSheet] = useState(autoOpen && !settled);
-  const [undoing, setUndoing] = useState(false);
   const closeSheet = useCallback(() => setSheet(false), []);
 
   if (!surprise.upi) {
@@ -265,54 +265,16 @@ function PayArea({
 
   return (
     <>
-      {myPaid.paidAt ? (
-        <div className="pay-status pay-status--ok" role="status">
-          <b className="font-display text-xl">✓ Payment confirmed</b>
-          <p className="text-sm">Thank you! {payee} got your share.</p>
-        </div>
-      ) : myPaid.claimedAt ? (
-        <div className="pay-status pay-status--wait" role="status">
-          <span className="pay-status__clock" aria-hidden="true" />
-          <b className="font-display text-xl">Waiting for approval</b>
-          <p className="text-sm">
-            {payee} confirms it once {payAmount ? formatRupees(payAmount) : "your payment"} arrives.
-          </p>
-          <button
-            type="button"
-            className="text-[13px] font-bold underline underline-offset-2"
-            disabled={undoing}
-            onClick={async () => {
-              setUndoing(true);
-              try {
-                await onClaim(false);
-              } finally {
-                setUndoing(false);
-              }
-            }}
-          >
-            Undo
-          </button>
-        </div>
-      ) : myPaid.rejectedAt ? (
-        <div className="pay-status pay-status--no" role="status">
-          <b className="font-display text-xl">Payment not received</b>
-          <p className="text-sm">{payee} didn&apos;t get it. Check your UPI app, then pay again.</p>
-          <button type="button" className="btn w-full" onClick={() => setSheet(true)}>
-            Pay again
-          </button>
-          <Link href={`/rooms/${roomId}?tab=members`} className="text-xs font-bold underline underline-offset-2">
-            Contact admin
-          </Link>
-        </div>
-      ) : (
-        <div className="pay-status">
-          <span className="text-[13px] text-muted">Your share</span>
-          <b className="font-display text-[34px] leading-none text-plum">{payAmount ? formatRupees(payAmount) : "Any amount"}</b>
-          <button type="button" className="btn mt-1 w-full" onClick={() => setSheet(true)}>
-            Pay {payAmount ? formatRupees(payAmount) : ""}
-          </button>
-        </div>
-      )}
+      <PayStatus
+        paidAt={myPaid.paidAt}
+        claimedAt={myPaid.claimedAt}
+        rejectedAt={myPaid.rejectedAt}
+        payeeFirst={payee}
+        amount={payAmount}
+        onPay={() => setSheet(true)}
+        onUndo={() => onClaim(false)}
+        contactHref={`/rooms/${roomId}?tab=members`}
+      />
       <PaymentSheet
         open={sheet}
         onClose={closeSheet}

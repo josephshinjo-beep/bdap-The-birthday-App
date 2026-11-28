@@ -1,14 +1,15 @@
 "use client";
-import QRCode from "qrcode";
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { data } from "@/lib/data";
 import { celebrate } from "@/lib/confetti";
 import { formatISODayMonth, todayIST } from "@/lib/dates";
-import { checkContribution, splitAmount } from "@/lib/split";
+import { splitAmount } from "@/lib/split";
 import { useAsync } from "@/lib/use-async";
-import { buildUpiLink, formatRupees } from "@/lib/upi";
+import { formatRupees } from "@/lib/upi";
 import { isAdminRole, type Expense, type Room } from "@/lib/types";
 import { PaidClaim } from "./paid-claim";
+import { PaymentSheet } from "./payment-sheet";
+import { PayStatus } from "./pay-status";
 import { PayersList } from "./payers-list";
 import { EmptyState, ErrorNote, Loading } from "./ui";
 
@@ -74,7 +75,11 @@ export function ExpensesPanel({ room, memberCount }: { room: Room; memberCount: 
 }
 
 function ExpenseCard({ expense: e, room, isRep, isAdmin, reload }: { expense: Expense; room: Room; isRep: boolean; isAdmin: boolean; reload: () => void }) {
-  const [open, setOpen] = useState<"pay" | "record" | null>(null);
+  const [open, setOpen] = useState<"record" | null>(null);
+  const [sheet, setSheet] = useState(false);
+  const [amount, setAmount] = useState<number | null>(e.myAmount ?? e.splitAmount);
+  const closeSheet = useCallback(() => setSheet(false), []);
+  const payeeFirst = e.upi?.payeeName.split(" ")[0] ?? "A moderator";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -137,11 +142,58 @@ function ExpenseCard({ expense: e, room, isRep, isAdmin, reload }: { expense: Ex
         </>
       )}
 
-      {e.status === "approved" && (
+      {e.status === "approved" &&
+        (e.upi ? (
+          <PayStatus
+            variant="compact"
+            paidAt={e.myPaidAt}
+            claimedAt={e.myClaimedAt}
+            rejectedAt={e.myRejectedAt}
+            payeeFirst={payeeFirst}
+            amount={amount}
+            onPay={() => setSheet(true)}
+            onUndo={async () => {
+              await data.markExpensePaid(e.id, false, amount);
+              reload();
+            }}
+            contactHref={`/rooms/${room.id}?tab=members`}
+          />
+        ) : (
+          <>
+            <p className="hint">No UPI ID set for this split. Pay the moderator directly.</p>
+            <PaidClaim
+              paidAt={e.myPaidAt}
+              claimedAt={e.myClaimedAt}
+              rejectedAt={e.myRejectedAt}
+              onClaim={async (paid) => {
+                await data.markExpensePaid(e.id, paid, amount);
+                if (paid) celebrate();
+                reload();
+              }}
+            />
+          </>
+        ))}
+      {e.status === "approved" && e.upi && (
+        <PaymentSheet
+          open={sheet}
+          onClose={closeSheet}
+          payee={{ name: e.upi.payeeName, upiId: e.upi.upiId, qrImageUrl: e.upi.qrImageUrl }}
+          purpose={`Your share for ${e.title}`}
+          note={`${e.title} ${room.name}`.slice(0, 50)}
+          amount={amount}
+          minAmount={e.splitAmount}
+          editable
+          onAmount={setAmount}
+          onPaid={async () => {
+            await data.markExpensePaid(e.id, true, amount);
+            celebrate();
+            reload();
+          }}
+        />
+      )}
+
+      {e.status === "approved" && isRep && (
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={e.myPaidAt ? "btn-ok btn-sm" : "btn btn-sm"} onClick={() => setOpen(open === "pay" ? null : "pay")} aria-expanded={open === "pay"}>
-            {e.myPaidAt ? "✓ You've paid" : e.myClaimedAt ? "Waiting to confirm" : `Pay ${e.splitAmount ? formatRupees(e.splitAmount) : ""}`}
-          </button>
           {isRep && (
             <button type="button" className="btn-secondary btn-sm" onClick={() => setOpen(open === "record" ? null : "record")} aria-expanded={open === "record"}>
               Record payments
@@ -150,7 +202,6 @@ function ExpenseCard({ expense: e, room, isRep, isAdmin, reload }: { expense: Ex
         </div>
       )}
 
-      {open === "pay" && e.status === "approved" && <PayBox expense={e} roomName={room.name} onDone={reload} />}
       {open === "record" && <RecordBox expense={e} onChanged={reload} />}
 
       {isAdmin && e.status === "requested" && (
@@ -185,72 +236,6 @@ function ExpenseCard({ expense: e, room, isRep, isAdmin, reload }: { expense: Ex
         ))}
       <ErrorNote>{error}</ErrorNote>
     </article>
-  );
-}
-
-function PayBox({ expense: e, roomName, onDone }: { expense: Expense; roomName: string; onDone: () => void }) {
-  const [amount, setAmount] = useState<number | null>(e.myAmount ?? e.splitAmount);
-  const [qr, setQr] = useState<string | null>(null);
-  const tooLow = checkContribution(amount, e.splitAmount);
-  const link = e.upi ? buildUpiLink({ upiId: e.upi.upiId, payeeName: e.upi.payeeName, amount, note: `${e.title} ${roomName}`.slice(0, 50) }) : null;
-
-  useEffect(() => {
-    if (!link || e.upi?.qrImageUrl) return;
-    let live = true;
-    QRCode.toDataURL(link, { margin: 1, width: 360, color: { dark: "#2a1f4f", light: "#ffffff" } }).then((u) => live && setQr(u)).catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [link, e.upi?.qrImageUrl]);
-
-  return (
-    <div className="pop-in flex flex-col gap-2.5 rounded-md border-2 border-dashed border-accent p-3">
-      {e.upi ? (
-        <div className="flex items-center gap-3">
-          {(e.upi.qrImageUrl ?? qr) && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={e.upi.qrImageUrl ?? qr!} alt={`UPI QR to pay ${e.upi.payeeName}`} width={110} height={110} className="h-[110px] w-[110px] rounded-sm" />
-          )}
-          <div className="min-w-0 text-sm">
-            <p className="font-mono text-[13px] text-plum">{e.upi.upiId}</p>
-            <p className="hint">Pay to {e.upi.payeeName}</p>
-          </div>
-        </div>
-      ) : (
-        <p className="hint">No UPI ID set for this split. Pay the moderator directly.</p>
-      )}
-      <div>
-        <label htmlFor={`amt-${e.id}`} className="label">Your amount (₹)</label>
-        <input
-          id={`amt-${e.id}`}
-          className="field"
-          type="number"
-          inputMode="numeric"
-          min={e.splitAmount ?? 1}
-          value={amount ?? ""}
-          aria-invalid={tooLow ? true : undefined}
-          onChange={(ev) => setAmount(ev.target.value === "" ? null : Math.round(Number(ev.target.value)))}
-        />
-        <p className="hint mt-1">Your equal share is {e.splitAmount ? formatRupees(e.splitAmount) : "not set"}. You can give more, not less.</p>
-        <ErrorNote>{tooLow && amount != null ? tooLow : null}</ErrorNote>
-      </div>
-      {link && (
-        <a href={tooLow ? undefined : link} aria-disabled={tooLow ? true : undefined} className={`btn btn-sm ${tooLow ? "pointer-events-none opacity-50" : ""}`}>
-          Pay {amount ? formatRupees(amount) : ""} with a UPI app
-        </a>
-      )}
-      <PaidClaim
-        paidAt={e.myPaidAt}
-        claimedAt={e.myClaimedAt}
-        rejectedAt={e.myRejectedAt}
-        onClaim={async (paid) => {
-          if (paid && tooLow) throw new Error(tooLow);
-          await data.markExpensePaid(e.id, paid, amount);
-          if (paid) celebrate();
-          onDone();
-        }}
-      />
-    </div>
   );
 }
 
