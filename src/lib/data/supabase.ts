@@ -92,7 +92,7 @@ function toExpense(r: Row): Expense {
     id: r.id, roomId: r.room_id ?? "", title: r.title, purpose: r.purpose, totalAmount: r.total_amount, splitAmount: r.split_amount,
     upi: r.upi_account_id ? { id: r.upi_account_id, upiId: r.upi_id, payeeName: r.payee_name, qrImageUrl: r.qr_image_url } : null,
     dueDate: r.due_date, status: r.status, createdById: r.created_by, createdByName: r.created_by_name,
-    paidCount: r.paid_count, eligibleCount: r.eligible_count, collected: r.collected, myPaidAt: r.my_paid_at, myClaimedAt: r.my_claimed_at ?? null, myAmount: r.my_amount,
+    paidCount: r.paid_count, eligibleCount: r.eligible_count, collected: r.collected, myPaidAt: r.my_paid_at, myClaimedAt: r.my_claimed_at ?? null, myRejectedAt: r.my_rejected_at ?? null, myAmount: r.my_amount,
   };
 }
 
@@ -397,7 +397,7 @@ export const supabaseApi: DataApi = {
     return {
       celebrationId: r.celebration_id, roomId: r.room_id, birthdayName: r.birthday_name, date: r.celebration_date,
       upi: r.upi_account_id ? { id: r.upi_account_id, upiId: r.upi_id, payeeName: r.payee_name, qrImageUrl: r.qr_image_url } : null,
-      amountMode: r.amount_mode, amount: r.amount, allUpiFull: r.all_upi_full, myPaidAt: r.my_paid_at, myClaimedAt: r.my_claimed_at ?? null, myAmount: r.my_amount,
+      amountMode: r.amount_mode, amount: r.amount, allUpiFull: r.all_upi_full, myPaidAt: r.my_paid_at, myClaimedAt: r.my_claimed_at ?? null, myRejectedAt: r.my_rejected_at ?? null, myAmount: r.my_amount,
       purpose: r.purpose ?? null, plan: r.plan ?? null, totalExpense: r.total_expense ?? null, splitAmount: r.split_amount ?? null,
     };
   },

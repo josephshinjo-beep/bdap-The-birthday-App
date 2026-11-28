@@ -1,21 +1,19 @@
 "use client";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import QRCode from "qrcode";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AuthGate } from "@/components/auth-gate";
 import { GiftArt } from "@/components/gift";
-import { PaidClaim } from "@/components/paid-claim";
+import { PaymentSheet } from "@/components/payment-sheet";
 import { PayersList } from "@/components/payers-list";
 import { WallTile } from "@/components/wall-tile";
 import { PollCard } from "@/components/poll-card";
-import { ScratchCard } from "@/components/scratch-card";
 import { BackLink, Columns, Countdown, EmptyState, ErrorNote, Loading, Page } from "@/components/ui";
 import { data } from "@/lib/data";
 import { burstFrom, celebrate } from "@/lib/confetti";
 import { daysBetween, formatISODayMonth, relativeDays, todayIST } from "@/lib/dates";
 import { checkContribution } from "@/lib/split";
-import { buildUpiLink, formatRupees } from "@/lib/upi";
+import { formatRupees } from "@/lib/upi";
 import { useAsync } from "@/lib/use-async";
 import { isAdminRole, type Celebration, type Room, type Session, type Surprise } from "@/lib/types";
 
@@ -83,12 +81,13 @@ function SurpriseFlow({ room, celebration }: { room: Room; celebration: Celebrat
   const [error, setError] = useState<string | null>(null);
   const [alreadyOpened, setAlreadyOpened] = useState(false);
   const [amount, setAmount] = useState<number | null>(null);
-  const [myPaid, setMyPaid] = useState<{ paidAt: string | null; claimedAt: string | null }>({ paidAt: null, claimedAt: null });
+  const [myPaid, setMyPaid] = useState<MyPayment>({ paidAt: null, claimedAt: null, rejectedAt: null });
+  const [justUnwrapped, setJustUnwrapped] = useState(false);
   const [poolTick, setPoolTick] = useState(0);
 
   function receive(s: Surprise) {
     setAmount(s.myAmount ?? s.splitAmount ?? (s.amountMode === "suggested" ? s.amount : null));
-    setMyPaid({ paidAt: s.myPaidAt, claimedAt: s.myClaimedAt });
+    setMyPaid({ paidAt: s.myPaidAt, claimedAt: s.myClaimedAt, rejectedAt: s.myRejectedAt });
     setSurprise(s);
   }
   const giftRef = useRef<HTMLButtonElement>(null);
@@ -118,7 +117,10 @@ function SurpriseFlow({ room, celebration }: { room: Room; celebration: Celebrat
     try {
       const s = await data.openSurprise(celebration.id);
       localStorage.setItem(UNWRAP_KEY(celebration.id), "1");
-      setTimeout(() => receive(s), 600);
+      setTimeout(() => {
+        receive(s);
+        setJustUnwrapped(true);
+      }, 600);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't open the surprise.");
       setTaps(0);
@@ -189,29 +191,26 @@ function SurpriseFlow({ room, celebration }: { room: Room; celebration: Celebrat
                   </div>
                 )
               ) : (
-                <Revealed
+                <PayArea
+                  roomId={room.id}
                   surprise={surprise}
                   firstName={first}
                   amount={amount}
                   onAmount={setAmount}
-                  claim={
-                    <PaidClaim
-                      paidAt={myPaid.paidAt}
-                      claimedAt={myPaid.claimedAt}
-                      onClaim={async (paid) => {
-                        const problem = paid && surprise.splitAmount != null ? checkContribution(amount ?? surprise.splitAmount, surprise.splitAmount) : null;
-                        if (problem) throw new Error(problem);
-                        await data.markPaid(
-                          surprise.celebrationId,
-                          paid,
-                          surprise.splitAmount != null ? amount ?? surprise.splitAmount : surprise.amountMode === "fixed" ? null : amount,
-                        );
-                        setMyPaid({ paidAt: null, claimedAt: paid ? new Date().toISOString() : null });
-                        if (paid) celebrate();
-                        setPoolTick((t) => t + 1);
-                      }}
-                    />
-                  }
+                  myPaid={myPaid}
+                  autoOpen={justUnwrapped}
+                  onClaim={async (paid) => {
+                    const problem = paid && surprise.splitAmount != null ? checkContribution(amount ?? surprise.splitAmount, surprise.splitAmount) : null;
+                    if (problem) throw new Error(problem);
+                    await data.markPaid(
+                      surprise.celebrationId,
+                      paid,
+                      surprise.splitAmount != null ? amount ?? surprise.splitAmount : surprise.amountMode === "fixed" ? null : amount,
+                    );
+                    setMyPaid({ paidAt: null, claimedAt: paid ? new Date().toISOString() : null, rejectedAt: null });
+                    if (paid) celebrate();
+                    setPoolTick((t) => t + 1);
+                  }}
                 />
               )}
             </div>
@@ -224,25 +223,32 @@ function SurpriseFlow({ room, celebration }: { room: Room; celebration: Celebrat
   );
 }
 
-function Revealed({ surprise, firstName, amount, onAmount, claim }: { claim: ReactNode; surprise: Surprise; firstName: string; amount: number | null; onAmount: (v: number | null) => void }) {
-  const [qr, setQr] = useState<string | null>(null);
-  const [scratched, setScratched] = useState(Boolean(surprise.myPaidAt));
+type MyPayment = { paidAt: string | null; claimedAt: string | null; rejectedAt: string | null };
 
-  const split = surprise.splitAmount;
-  const payAmount = split != null ? amount ?? split : surprise.amountMode === "fixed" ? surprise.amount : amount;
-  const tooLow = split != null ? checkContribution(amount ?? split, split) : null;
-  const link = surprise.upi ? buildUpiLink({ upiId: surprise.upi.upiId, payeeName: surprise.upi.payeeName, amount: payAmount, note: `${firstName} birthday` }) : null;
-
-  useEffect(() => {
-    if (!link || surprise.upi?.qrImageUrl) return;
-    let live = true;
-    QRCode.toDataURL(link, { margin: 1, width: 480, errorCorrectionLevel: "M", color: { dark: "#2a1f4f", light: "#ffffff" } })
-      .then((url) => live && setQr(url))
-      .catch(() => live && setQr(null));
-    return () => {
-      live = false;
-    };
-  }, [link, surprise.upi?.qrImageUrl]);
+/** Where the gift was: your payment's status, and the UPI checkout sheet. */
+function PayArea({
+  roomId,
+  surprise,
+  firstName,
+  amount,
+  onAmount,
+  myPaid,
+  autoOpen,
+  onClaim,
+}: {
+  roomId: string;
+  surprise: Surprise;
+  firstName: string;
+  amount: number | null;
+  onAmount: (v: number | null) => void;
+  myPaid: MyPayment;
+  autoOpen: boolean;
+  onClaim: (paid: boolean) => Promise<void>;
+}) {
+  const settled = Boolean(myPaid.paidAt || myPaid.claimedAt);
+  const [sheet, setSheet] = useState(autoOpen && !settled);
+  const [undoing, setUndoing] = useState(false);
+  const closeSheet = useCallback(() => setSheet(false), []);
 
   if (!surprise.upi) {
     return (
@@ -253,74 +259,73 @@ function Revealed({ surprise, firstName, amount, onAmount, claim }: { claim: Rea
     );
   }
 
-  const qrSrc = surprise.upi.qrImageUrl ?? qr;
+  const split = surprise.splitAmount;
+  const payAmount = split != null ? amount ?? split : surprise.amountMode === "fixed" ? surprise.amount : amount;
+  const payee = surprise.upi.payeeName.split(" ")[0];
 
   return (
-    <div className="flex flex-col gap-3">
-      <ScratchCard revealed={scratched} onReveal={() => setScratched(true)}>
-        <div className="flex flex-col items-center gap-2 p-3.5 text-center">
-          <span className="label">Scan with any UPI app</span>
-          {qrSrc ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={qrSrc} alt={`UPI QR code to pay ${surprise.upi.payeeName}`} width={150} height={150} className="h-[150px] w-[150px] object-contain" />
-          ) : (
-            <div className="h-[150px] w-[150px]" />
-          )}
-          <span className="font-mono text-[13px] text-plum">{surprise.upi.upiId}</span>
-          <span className="hint -mt-1.5">Pay to {surprise.upi.payeeName}</span>
-          {split != null ? (
-            <span className="font-display text-[26px] font-extrabold text-plum">
-              {formatRupees(split)}
-              <small className="ml-1 font-sans text-xs font-medium text-muted">your share</small>
-            </span>
-          ) : (
-            surprise.amountMode !== "any" &&
-            surprise.amount != null && (
-              <span className="font-display text-[26px] font-extrabold text-plum">
-                {formatRupees(surprise.amount)}
-                {surprise.amountMode === "suggested" && <small className="ml-1 font-sans text-xs font-medium text-muted">suggested</small>}
-              </span>
-            )
-          )}
+    <>
+      {myPaid.paidAt ? (
+        <div className="pay-status pay-status--ok" role="status">
+          <b className="font-display text-xl">✓ Payment confirmed</b>
+          <p className="text-sm">Thank you! {payee} got your share.</p>
         </div>
-      </ScratchCard>
-
-      {scratched && (
-        <div className="pop-in flex flex-col gap-3">
-          {(split != null || surprise.amountMode !== "fixed") && (
-            <div>
-              <label htmlFor="pay-amount" className="label">
-                Your amount (₹)
-              </label>
-              <input
-                id="pay-amount"
-                className="field"
-                type="number"
-                inputMode="numeric"
-                min={split ?? 1}
-                max={100000}
-                value={amount ?? ""}
-                aria-invalid={tooLow ? true : undefined}
-                aria-describedby="pay-amount-hint"
-                placeholder={surprise.amountMode === "any" ? "Any amount" : undefined}
-                onChange={(e) => onAmount(e.target.value === "" ? null : Math.max(1, Math.round(Number(e.target.value))))}
-              />
-              <p id="pay-amount-hint" className="hint mt-1">
-                {split != null ? `Suggested: ${formatRupees(split)} (your equal share). You can give more, not less.` : "Pay what you like."}
-              </p>
-              <ErrorNote>{tooLow}</ErrorNote>
-            </div>
-          )}
-          <a href={tooLow ? undefined : link ?? "#"} aria-disabled={tooLow ? true : undefined} className={`btn ${tooLow ? "pointer-events-none opacity-50" : ""}`}>
-            {payAmount ? `Pay ${formatRupees(payAmount)} with a UPI app` : "Pay with a UPI app"}
-          </a>
-          <p className="hint -mt-1 text-center">Opens GPay, PhonePe, Paytm or your bank app. On a laptop, scan the QR instead.</p>
-          {surprise.allUpiFull && <p className="hint">Every UPI ID has its share of payers, so you got the least busy one. The moderators know.</p>}
+      ) : myPaid.claimedAt ? (
+        <div className="pay-status pay-status--wait" role="status">
+          <span className="pay-status__clock" aria-hidden="true" />
+          <b className="font-display text-xl">Waiting for approval</b>
+          <p className="text-sm">
+            {payee} confirms it once {payAmount ? formatRupees(payAmount) : "your payment"} arrives.
+          </p>
+          <button
+            type="button"
+            className="text-[13px] font-bold underline underline-offset-2"
+            disabled={undoing}
+            onClick={async () => {
+              setUndoing(true);
+              try {
+                await onClaim(false);
+              } finally {
+                setUndoing(false);
+              }
+            }}
+          >
+            Undo
+          </button>
+        </div>
+      ) : myPaid.rejectedAt ? (
+        <div className="pay-status pay-status--no" role="status">
+          <b className="font-display text-xl">Payment not received</b>
+          <p className="text-sm">{payee} didn&apos;t get it. Check your UPI app, then pay again.</p>
+          <button type="button" className="btn w-full" onClick={() => setSheet(true)}>
+            Pay again
+          </button>
+          <Link href={`/rooms/${roomId}?tab=members`} className="text-xs font-bold underline underline-offset-2">
+            Contact admin
+          </Link>
+        </div>
+      ) : (
+        <div className="pay-status">
+          <span className="text-[13px] text-muted">Your share</span>
+          <b className="font-display text-[34px] leading-none text-plum">{payAmount ? formatRupees(payAmount) : "Any amount"}</b>
+          <button type="button" className="btn mt-1 w-full" onClick={() => setSheet(true)}>
+            Pay {payAmount ? formatRupees(payAmount) : ""}
+          </button>
         </div>
       )}
-
-      {scratched && <div className="pop-in">{claim}</div>}
-    </div>
+      <PaymentSheet
+        open={sheet}
+        onClose={closeSheet}
+        payee={{ name: surprise.upi.payeeName, upiId: surprise.upi.upiId, qrImageUrl: surprise.upi.qrImageUrl }}
+        purpose={`Your share for ${firstName}'s birthday`}
+        note={`${firstName} birthday`}
+        amount={payAmount}
+        minAmount={split}
+        editable={split != null || surprise.amountMode !== "fixed"}
+        onAmount={onAmount}
+        onPaid={() => onClaim(true)}
+      />
+    </>
   );
 }
 

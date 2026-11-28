@@ -88,6 +88,7 @@ interface StoredContribution {
   paidAt: string | null;
   /** Said "I've paid"; paidAt is set when an admin confirms. */
   claimedAt?: string | null;
+  rejectedAt?: string | null;
   recordedBy?: string | null;
 }
 interface StoredPoll {
@@ -142,7 +143,7 @@ interface Store {
   polls: StoredPoll[];
   pollVotes: { pollId: string; userId: string; optionId: string }[];
   expenses: StoredExpense[];
-  expensePayments: { expenseId: string; userId: string; amount: number | null; paidAt: string | null; claimedAt?: string | null; recordedBy: string | null }[];
+  expensePayments: { expenseId: string; userId: string; amount: number | null; paidAt: string | null; claimedAt?: string | null; rejectedAt?: string | null; recordedBy: string | null }[];
   wishes: StoredWish[];
   /** Birthdays an admin started by hand (optional: older saved demos don't have it). */
   started?: { roomId: string; userId: string; date: string }[];
@@ -445,7 +446,7 @@ function toExpense(store: Store, e: StoredExpense, me: string): Expense {
     upi: acc ? { id: acc.id, upiId: acc.upiId, payeeName: acc.payeeName, qrImageUrl: acc.qrImageUrl } : null,
     dueDate: e.dueDate, status: e.status, createdById: e.createdBy, createdByName: store.profiles.find((x) => x.id === e.createdBy)?.fullName ?? null,
     paidCount: paid.length, eligibleCount: memberCount(store, e.roomId), collected: paid.reduce((n, x) => n + (x.amount ?? e.splitAmount ?? 0), 0),
-    myPaidAt: mine?.paidAt ?? null, myClaimedAt: mine?.claimedAt ?? null, myAmount: mine?.amount ?? null,
+    myPaidAt: mine?.paidAt ?? null, myClaimedAt: mine?.claimedAt ?? null, myRejectedAt: mine?.rejectedAt ?? null, myAmount: mine?.amount ?? null,
   };
 }
 
@@ -943,7 +944,7 @@ export const mockApi: DataApi = {
       celebrationId: id, roomId: c.roomId, birthdayName: c.birthdayName, date: c.date,
       upi: acc ? { id: acc.id, upiId: acc.upiId, payeeName: acc.payeeName, qrImageUrl: acc.qrImageUrl } : null,
       amountMode: room.amountMode, amount: room.amount, allUpiFull: allFull,
-      myPaidAt: mine.paidAt, myClaimedAt: mine.claimedAt ?? null, myAmount: mine.amount,
+      myPaidAt: mine.paidAt, myClaimedAt: mine.claimedAt ?? null, myRejectedAt: mine.rejectedAt ?? null, myAmount: mine.amount,
       purpose: c.purpose, plan: c.plan, totalExpense: c.totalExpense, splitAmount: c.splitAmount,
     }, 200);
   },
@@ -967,6 +968,7 @@ export const mockApi: DataApi = {
     } else if (room.amountMode !== "fixed" && amount != null) mine.amount = amount;
     if (mine.paidAt) throw new DataError("invalid_input", "An admin already confirmed this payment.");
     mine.claimedAt = paid ? mine.claimedAt ?? new Date().toISOString() : null;
+    if (paid) mine.rejectedAt = null;
     if (paid) {
       const who = store.profiles.find((x) => x.id === me)?.fullName.split(" ")[0] ?? "Someone";
       const share = mine.amount ?? c.splitAmount ?? room.amount;
@@ -1042,10 +1044,15 @@ export const mockApi: DataApi = {
       store.contributions.push(k);
     }
     const was = k.paidAt;
+    const rejecting = !paid && Boolean(k.claimedAt) && !was;
     k.paidAt = paid ? k.paidAt ?? new Date().toISOString() : null;
     k.claimedAt = paid ? k.claimedAt ?? new Date().toISOString() : null;
+    k.rejectedAt = paid ? null : rejecting ? new Date().toISOString() : k.rejectedAt ?? null;
     k.amount = value ?? k.amount;
     k.recordedBy = me;
+    if (rejecting) {
+      notify(store, userId, { roomId: c.roomId, celebrationId: id, kind: "payment_rejected", title: "Payment not received", body: `A moderator didn't get your payment for ${c.birthdayName.split(" ")[0]}'s birthday. Pay again or contact them.`, url: `/rooms/${c.roomId}/surprise/${id}` });
+    }
     if (paid && !was) {
       notify(store, userId, { roomId: c.roomId, celebrationId: id, kind: "payment_verified", title: "Payment confirmed", body: `Your share for ${c.birthdayName.split(" ")[0]}'s birthday is confirmed. Thank you!`, url: `/rooms/${c.roomId}/surprise/${id}` });
     }
@@ -1188,6 +1195,7 @@ export const mockApi: DataApi = {
     if (k.paidAt) throw new DataError("invalid_input", "An admin already confirmed this payment.");
     k.claimedAt = paid ? k.claimedAt ?? new Date().toISOString() : null;
     if (paid) {
+      k.rejectedAt = null;
       k.amount = value;
       const who = store.profiles.find((x) => x.id === me)?.fullName.split(" ")[0] ?? "Someone";
       notifyAdmins(store, e.roomId, [me], { celebrationId: null, kind: "payment_claimed", title: `${who} says they paid`, body: `${value ? `₹${value} for ` : "Their share for "}${e.title}. Check and confirm it.`, url: `/rooms/${e.roomId}/manage?tab=expenses` });
@@ -1220,10 +1228,13 @@ export const mockApi: DataApi = {
     if (problem) throw new DataError("invalid_input", problem);
     const k = expensePayment(store, expenseId, userId);
     const was = k.paidAt;
+    const rejecting = !paid && Boolean(k.claimedAt) && !was;
     k.paidAt = paid ? k.paidAt ?? new Date().toISOString() : null;
     k.claimedAt = paid ? k.claimedAt ?? new Date().toISOString() : null;
+    k.rejectedAt = paid ? null : rejecting ? new Date().toISOString() : k.rejectedAt ?? null;
     k.amount = value;
     k.recordedBy = me;
+    if (rejecting) notify(store, userId, { roomId: e.roomId, celebrationId: null, kind: "payment_rejected", title: "Payment not received", body: `A moderator didn't get your payment for ${e.title}. Pay again or contact them.`, url: `/rooms/${e.roomId}` });
     if (paid && !was) notify(store, userId, { roomId: e.roomId, celebrationId: null, kind: "payment_verified", title: "Payment confirmed", body: `Your share for ${e.title} is confirmed. Thank you!`, url: `/rooms/${e.roomId}` });
     persist(store);
   },

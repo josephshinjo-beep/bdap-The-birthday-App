@@ -242,6 +242,7 @@ function PayBox({ expense: e, roomName, onDone }: { expense: Expense; roomName: 
       <PaidClaim
         paidAt={e.myPaidAt}
         claimedAt={e.myClaimedAt}
+        rejectedAt={e.myRejectedAt}
         onClaim={async (paid) => {
           if (paid && tooLow) throw new Error(tooLow);
           await data.markExpensePaid(e.id, paid, amount);

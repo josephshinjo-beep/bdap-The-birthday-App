@@ -35,7 +35,8 @@ export type NotificationKind =
   | "poll_open"
   | "wall_ready"
   | "payment_claimed"
-  | "payment_verified";
+  | "payment_verified"
+  | "payment_rejected";
 
 /** The signed-in user's own profile. Only the owner ever sees `dob`. */
 export interface Profile {
@@ -197,6 +198,8 @@ export interface Surprise {
   myPaidAt: string | null;
   /** The caller said "I've paid"; waiting for an admin until myPaidAt is set. */
   myClaimedAt: string | null;
+  /** A moderator said the payment didn't arrive (cleared when they claim again). */
+  myRejectedAt: string | null;
   myAmount: number | null;
   purpose: string | null;
   plan: string | null;
@@ -274,6 +277,8 @@ export interface Expense {
   myPaidAt: string | null;
   /** The caller said "I've paid"; waiting for an admin until myPaidAt is set. */
   myClaimedAt: string | null;
+  /** A moderator said the payment didn't arrive (cleared when they claim again). */
+  myRejectedAt: string | null;
   myAmount: number | null;
 }
 

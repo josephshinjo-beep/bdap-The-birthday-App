@@ -7,10 +7,13 @@ import { ErrorNote } from "./ui";
 export function PaidClaim({
   paidAt,
   claimedAt,
+  rejectedAt = null,
   onClaim,
 }: {
   paidAt: string | null;
   claimedAt: string | null;
+  /** A moderator said it didn't arrive: say so above the button. */
+  rejectedAt?: string | null;
   /** true: "I've paid"; false: take the claim back (before it's confirmed). */
   onClaim: (paid: boolean) => Promise<void>;
 }) {
@@ -50,6 +53,11 @@ export function PaidClaim({
   }
   return (
     <div className="flex flex-col gap-1">
+      {rejectedAt && (
+        <p className="text-center text-sm font-bold text-danger" role="status">
+          Payment not received. Check your UPI app, then pay again.
+        </p>
+      )}
       <button type="button" className="btn btn-ok" disabled={busy} onClick={() => run(true)}>
         {busy ? "Sending…" : "I've paid"}
       </button>

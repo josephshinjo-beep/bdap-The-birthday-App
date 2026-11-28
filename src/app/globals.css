@@ -698,3 +698,175 @@
 .wall-tile:focus-visible .wall-tile__note--pink {
   transform: rotate(17deg) translate(4px, 1px);
 }
+
+/* ---------------------------------------------------------------------------
+ * Payment sheet (src/components/payment-sheet.tsx): a UPI checkout.
+ * Bottom sheet on phones, a centred dialog from md up.
+ * ------------------------------------------------------------------------- */
+.pay-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: var(--shade-scrim);
+  animation: pay-fade var(--dur-base) var(--ease-out);
+}
+.pay-sheet {
+  width: 100%;
+  max-height: 92dvh;
+  overflow-y: auto;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+  padding-bottom: env(safe-area-inset-bottom);
+  animation: pay-up 320ms var(--ease-out);
+}
+@media (min-width: 48rem) {
+  .pay-scrim {
+    align-items: center;
+  }
+  .pay-sheet {
+    max-width: 420px;
+    border-radius: var(--radius-xl);
+    animation-name: pay-pop;
+  }
+}
+.pay-sheet__head {
+  padding: 16px 20px 20px;
+  background: var(--plum);
+  color: var(--on-plum);
+}
+.pay-sheet__close,
+.pay-sheet__copy {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--glass-bg);
+  color: var(--on-plum);
+  font-weight: 700;
+}
+.pay-sheet__close {
+  width: 36px;
+  height: 36px;
+}
+.pay-sheet__copy {
+  min-height: 28px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+.pay-sheet__close:focus-visible,
+.pay-sheet__copy:focus-visible {
+  outline: 3px solid var(--sun);
+  outline-offset: 2px;
+}
+.pay-sheet__body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+}
+.pay-sheet__or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.pay-sheet__or::before,
+.pay-sheet__or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.pay-sheet__done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 40px 20px 48px;
+}
+.pay-sheet__tick {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 999px;
+  background: var(--mint);
+  color: var(--mint-ink);
+  animation: pay-tick 420ms var(--ease-pop);
+}
+.pay-sheet__spinner {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: 4px solid var(--surface-2);
+  border-top-color: var(--plum);
+  animation: pay-spin 800ms linear infinite;
+}
+@keyframes pay-fade {
+  from { opacity: 0; }
+}
+@keyframes pay-up {
+  from { transform: translateY(100%); }
+}
+@keyframes pay-pop {
+  from { transform: scale(0.96); opacity: 0; }
+}
+@keyframes pay-tick {
+  from { transform: scale(0.4); }
+}
+@keyframes pay-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Payment status where the gift was (surprise page). */
+.pay-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 20px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  text-align: center;
+}
+.pay-status--ok {
+  border-color: var(--pill-mint-bg);
+  background: var(--pill-mint-bg);
+  color: var(--pill-mint-ink);
+}
+.pay-status--wait {
+  border-color: var(--pill-sun-bg);
+  background: var(--pill-sun-bg);
+  color: var(--pill-sun-ink);
+}
+.pay-status--no {
+  border-color: var(--danger-line);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+/* a small clock whose hand turns slowly while waiting */
+.pay-status__clock {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: 3px solid currentColor;
+}
+.pay-status__clock::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 50%;
+  width: 3px;
+  height: 11px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: currentColor;
+  transform-origin: 50% 100%;
+  animation: pay-spin 4s linear infinite;
+}
