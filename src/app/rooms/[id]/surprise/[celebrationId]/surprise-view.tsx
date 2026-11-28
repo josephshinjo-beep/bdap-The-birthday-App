@@ -285,8 +285,6 @@ function Revealed({ surprise, firstName, amount, onAmount, claim }: { claim: Rea
         </div>
       </ScratchCard>
 
-      {scratched && <div className="pop-in">{claim}</div>}
-
       {scratched && (
         <div className="pop-in flex flex-col gap-3">
           {(split != null || surprise.amountMode !== "fixed") && (
@@ -320,6 +318,8 @@ function Revealed({ surprise, firstName, amount, onAmount, claim }: { claim: Rea
           {surprise.allUpiFull && <p className="hint">Every UPI ID has its share of payers, so you got the least busy one. The moderators know.</p>}
         </div>
       )}
+
+      {scratched && <div className="pop-in">{claim}</div>}
     </div>
   );
 }

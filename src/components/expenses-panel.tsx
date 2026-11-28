@@ -219,16 +219,6 @@ function PayBox({ expense: e, roomName, onDone }: { expense: Expense; roomName: 
       ) : (
         <p className="hint">No UPI ID set for this split. Pay the moderator directly.</p>
       )}
-      <PaidClaim
-        paidAt={e.myPaidAt}
-        claimedAt={e.myClaimedAt}
-        onClaim={async (paid) => {
-          if (paid && tooLow) throw new Error(tooLow);
-          await data.markExpensePaid(e.id, paid, amount);
-          if (paid) celebrate();
-          onDone();
-        }}
-      />
       <div>
         <label htmlFor={`amt-${e.id}`} className="label">Your amount (₹)</label>
         <input
@@ -249,6 +239,16 @@ function PayBox({ expense: e, roomName, onDone }: { expense: Expense; roomName: 
           Pay {amount ? formatRupees(amount) : ""} with a UPI app
         </a>
       )}
+      <PaidClaim
+        paidAt={e.myPaidAt}
+        claimedAt={e.myClaimedAt}
+        onClaim={async (paid) => {
+          if (paid && tooLow) throw new Error(tooLow);
+          await data.markExpensePaid(e.id, paid, amount);
+          if (paid) celebrate();
+          onDone();
+        }}
+      />
     </div>
   );
 }
