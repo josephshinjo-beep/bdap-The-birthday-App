@@ -86,6 +86,8 @@ interface StoredContribution {
   upiAccountId: string | null;
   amount: number | null;
   paidAt: string | null;
+  /** Said "I've paid"; paidAt is set when an admin confirms. */
+  claimedAt?: string | null;
   recordedBy?: string | null;
 }
 interface StoredPoll {
@@ -140,7 +142,7 @@ interface Store {
   polls: StoredPoll[];
   pollVotes: { pollId: string; userId: string; optionId: string }[];
   expenses: StoredExpense[];
-  expensePayments: { expenseId: string; userId: string; amount: number | null; paidAt: string | null; recordedBy: string | null }[];
+  expensePayments: { expenseId: string; userId: string; amount: number | null; paidAt: string | null; claimedAt?: string | null; recordedBy: string | null }[];
   wishes: StoredWish[];
   /** Birthdays an admin started by hand (optional: older saved demos don't have it). */
   started?: { roomId: string; userId: string; date: string }[];
@@ -412,15 +414,26 @@ function approveExpense(store: Store, e: StoredExpense) {
   }
 }
 
-function upsertExpensePayment(store: Store, expenseId: string, userId: string, paid: boolean, amount: number | null, recordedBy: string | null) {
+function expensePayment(store: Store, expenseId: string, userId: string) {
   let k = store.expensePayments.find((x) => x.expenseId === expenseId && x.userId === userId);
   if (!k) {
-    k = { expenseId, userId, amount: null, paidAt: null, recordedBy: null };
+    k = { expenseId, userId, amount: null, paidAt: null, claimedAt: null, recordedBy: null };
     store.expensePayments.push(k);
   }
-  k.paidAt = paid ? k.paidAt ?? new Date().toISOString() : null;
-  k.amount = amount;
-  k.recordedBy = recordedBy;
+  return k;
+}
+
+/** Claims waiting for an admin first, then confirmed payments, then everyone else. */
+function payerOrder(a: Payer, b: Payer) {
+  const rank = (p: Payer) => (p.claimedAt && !p.paidAt ? 0 : p.paidAt ? 1 : 2);
+  return rank(a) - rank(b) || a.fullName.localeCompare(b.fullName);
+}
+
+/** Room admins to ask "did this payment arrive?", never the birthday person or the payer. */
+function notifyAdmins(store: Store, roomId: string, except: string[], n: Omit<StoredNotification, "id" | "userId" | "createdAt" | "readAt" | "priority" | "roomId">) {
+  for (const m of store.memberships) {
+    if (m.roomId === roomId && m.status === "approved" && isAdminRole(m.role) && !except.includes(m.userId)) notify(store, m.userId, { ...n, roomId });
+  }
 }
 
 function toExpense(store: Store, e: StoredExpense, me: string): Expense {
@@ -432,7 +445,7 @@ function toExpense(store: Store, e: StoredExpense, me: string): Expense {
     upi: acc ? { id: acc.id, upiId: acc.upiId, payeeName: acc.payeeName, qrImageUrl: acc.qrImageUrl } : null,
     dueDate: e.dueDate, status: e.status, createdById: e.createdBy, createdByName: store.profiles.find((x) => x.id === e.createdBy)?.fullName ?? null,
     paidCount: paid.length, eligibleCount: memberCount(store, e.roomId), collected: paid.reduce((n, x) => n + (x.amount ?? e.splitAmount ?? 0), 0),
-    myPaidAt: mine?.paidAt ?? null, myAmount: mine?.amount ?? null,
+    myPaidAt: mine?.paidAt ?? null, myClaimedAt: mine?.claimedAt ?? null, myAmount: mine?.amount ?? null,
   };
 }
 
@@ -453,8 +466,11 @@ function newCode(store: Store) {
   }
 }
 
+/** Reminder kinds go out once per person and celebration; polls and payments can repeat. */
+const ONCE_KINDS = new Set(["week_before", "day_before", "on_day", "decision_needed", "wish_reminder", "birthday_wish", "upi_full"]);
+
 function notify(store: Store, userId: string, n: Omit<StoredNotification, "id" | "userId" | "createdAt" | "readAt" | "priority">) {
-  if (n.celebrationId && store.notifications.some((x) => x.userId === userId && x.celebrationId === n.celebrationId && x.kind === n.kind)) {
+  if (n.celebrationId && ONCE_KINDS.has(n.kind) && store.notifications.some((x) => x.userId === userId && x.celebrationId === n.celebrationId && x.kind === n.kind)) {
     return;
   }
   store.notifications.unshift({ ...n, id: uid("n"), userId, createdAt: new Date().toISOString(), readAt: null, priority: isPriority(n.kind) });
@@ -780,7 +796,17 @@ export const mockApi: DataApi = {
     if (!m || m.status !== "approved") throw new DataError("not_found");
     const date = todayIST();
     store.started = [...(store.started ?? []).filter((s) => !(s.roomId === roomId && s.userId === userId && s.date === date)), { roomId, userId, date }];
-    store.decisions[celebrationId(roomId, userId, date)] = "celebrate";
+    const id = celebrationId(roomId, userId, date);
+    store.decisions[id] = "celebrate";
+    const room = store.rooms.find((r) => r.id === roomId)!;
+    const first = store.profiles.find((x) => x.id === userId)?.fullName.split(" ")[0] ?? "Your classmate";
+    for (const x of store.memberships) {
+      if (x.roomId !== roomId || x.status !== "approved" || x.userId === userId) continue;
+      notify(store, x.userId, { roomId, celebrationId: id, kind: "on_day", title: `Today is ${first}'s birthday!`, body: `Chip in and wish ${first} before class.`, url: `/rooms/${roomId}/surprise/${id}` });
+    }
+    if (room.sendBirthdayWish) {
+      notify(store, userId, { roomId, celebrationId: id, kind: "birthday_wish", title: `Happy birthday, ${first}! 🎉`, body: `Everyone in ${room.name} is wishing you a wonderful day.`, url: `/rooms/${roomId}/wall/${id}` });
+    }
     runReminders(store);
     persist(store);
   },
@@ -917,7 +943,7 @@ export const mockApi: DataApi = {
       celebrationId: id, roomId: c.roomId, birthdayName: c.birthdayName, date: c.date,
       upi: acc ? { id: acc.id, upiId: acc.upiId, payeeName: acc.payeeName, qrImageUrl: acc.qrImageUrl } : null,
       amountMode: room.amountMode, amount: room.amount, allUpiFull: allFull,
-      myPaidAt: mine.paidAt, myAmount: mine.amount,
+      myPaidAt: mine.paidAt, myClaimedAt: mine.claimedAt ?? null, myAmount: mine.amount,
       purpose: c.purpose, plan: c.plan, totalExpense: c.totalExpense, splitAmount: c.splitAmount,
     }, 200);
   },
@@ -939,8 +965,16 @@ export const mockApi: DataApi = {
       if (problem) throw new DataError("invalid_input", problem);
       mine.amount = value;
     } else if (room.amountMode !== "fixed" && amount != null) mine.amount = amount;
-    mine.paidAt = paid ? mine.paidAt ?? new Date().toISOString() : null;
-    mine.recordedBy = null;
+    if (mine.paidAt) throw new DataError("invalid_input", "An admin already confirmed this payment.");
+    mine.claimedAt = paid ? mine.claimedAt ?? new Date().toISOString() : null;
+    if (paid) {
+      const who = store.profiles.find((x) => x.id === me)?.fullName.split(" ")[0] ?? "Someone";
+      const share = mine.amount ?? c.splitAmount ?? room.amount;
+      notifyAdmins(store, c.roomId, [me, c.birthdayUserId], {
+        celebrationId: id, kind: "payment_claimed", title: `${who} says they paid`,
+        body: `${share ? `₹${share} for ` : "Their share for "}${c.birthdayName.split(" ")[0]}'s birthday. Check and confirm it.`, url: `/rooms/${c.roomId}/surprise/${id}`,
+      });
+    }
     persist(store);
   },
 
@@ -969,9 +1003,9 @@ export const mockApi: DataApi = {
       .map((m) => {
         const p = store.profiles.find((x) => x.id === m.userId)!;
         const k = store.contributions.find((x) => x.celebrationId === id && x.userId === m.userId);
-        return { userId: p.id, fullName: p.fullName, username: p.username, upiId: store.upi.find((u) => u.id === k?.upiAccountId)?.upiId ?? null, amount: k?.amount ?? null, paidAt: k?.paidAt ?? null, recordedBy: k?.recordedBy ?? null };
+        return { userId: p.id, fullName: p.fullName, username: p.username, upiId: store.upi.find((u) => u.id === k?.upiAccountId)?.upiId ?? null, amount: k?.amount ?? null, paidAt: k?.paidAt ?? null, claimedAt: k?.claimedAt ?? null, recordedBy: k?.recordedBy ?? null };
       })
-      .sort((a, b) => (a.paidAt ? 0 : 1) - (b.paidAt ? 0 : 1) || a.fullName.localeCompare(b.fullName));
+      .sort(payerOrder);
   },
 
   onPoolChange(_id, cb) {
@@ -1007,9 +1041,14 @@ export const mockApi: DataApi = {
       k = { celebrationId: id, userId, upiAccountId: null, amount: null, paidAt: null };
       store.contributions.push(k);
     }
+    const was = k.paidAt;
     k.paidAt = paid ? k.paidAt ?? new Date().toISOString() : null;
+    k.claimedAt = paid ? k.claimedAt ?? new Date().toISOString() : null;
     k.amount = value ?? k.amount;
     k.recordedBy = me;
+    if (paid && !was) {
+      notify(store, userId, { roomId: c.roomId, celebrationId: id, kind: "payment_verified", title: "Payment confirmed", body: `Your share for ${c.birthdayName.split(" ")[0]}'s birthday is confirmed. Thank you!`, url: `/rooms/${c.roomId}/surprise/${id}` });
+    }
     persist(store);
   },
 
@@ -1145,7 +1184,14 @@ export const mockApi: DataApi = {
     const value = amount ?? e.splitAmount;
     const problem = paid ? checkContribution(value, e.splitAmount) : null;
     if (problem) throw new DataError("invalid_input", problem);
-    upsertExpensePayment(store, expenseId, me, paid, value, null);
+    const k = expensePayment(store, expenseId, me);
+    if (k.paidAt) throw new DataError("invalid_input", "An admin already confirmed this payment.");
+    k.claimedAt = paid ? k.claimedAt ?? new Date().toISOString() : null;
+    if (paid) {
+      k.amount = value;
+      const who = store.profiles.find((x) => x.id === me)?.fullName.split(" ")[0] ?? "Someone";
+      notifyAdmins(store, e.roomId, [me], { celebrationId: null, kind: "payment_claimed", title: `${who} says they paid`, body: `${value ? `₹${value} for ` : "Their share for "}${e.title}. Check and confirm it.`, url: `/rooms/${e.roomId}/manage?tab=expenses` });
+    }
     persist(store);
   },
 
@@ -1159,9 +1205,9 @@ export const mockApi: DataApi = {
       .map((m): Payer => {
         const p = store.profiles.find((x) => x.id === m.userId)!;
         const k = store.expensePayments.find((x) => x.expenseId === expenseId && x.userId === m.userId);
-        return { userId: p.id, fullName: p.fullName, username: p.username, upiId: null, amount: k?.amount ?? null, paidAt: k?.paidAt ?? null, recordedBy: k?.recordedBy ?? null };
+        return { userId: p.id, fullName: p.fullName, username: p.username, upiId: null, amount: k?.amount ?? null, paidAt: k?.paidAt ?? null, claimedAt: k?.claimedAt ?? null, recordedBy: k?.recordedBy ?? null };
       })
-      .sort((a, b) => (a.paidAt ? 0 : 1) - (b.paidAt ? 0 : 1) || a.fullName.localeCompare(b.fullName));
+      .sort(payerOrder);
   },
 
   async recordExpensePayment(expenseId, userId, paid, amount) {
@@ -1172,7 +1218,13 @@ export const mockApi: DataApi = {
     const value = amount ?? e.splitAmount;
     const problem = paid ? checkContribution(value, e.splitAmount) : null;
     if (problem) throw new DataError("invalid_input", problem);
-    upsertExpensePayment(store, expenseId, userId, paid, value, me);
+    const k = expensePayment(store, expenseId, userId);
+    const was = k.paidAt;
+    k.paidAt = paid ? k.paidAt ?? new Date().toISOString() : null;
+    k.claimedAt = paid ? k.claimedAt ?? new Date().toISOString() : null;
+    k.amount = value;
+    k.recordedBy = me;
+    if (paid && !was) notify(store, userId, { roomId: e.roomId, celebrationId: null, kind: "payment_verified", title: "Payment confirmed", body: `Your share for ${e.title} is confirmed. Thank you!`, url: `/rooms/${e.roomId}` });
     persist(store);
   },
 
@@ -1212,7 +1264,7 @@ export const mockApi: DataApi = {
     return delay({
       info: {
         celebrationId, roomId, roomName: room.name, birthdayName: bday.fullName, date, revealed: today >= date, isBirthdayPerson: isMe,
-        plan: isMe || decision === "celebrate" || isAdmin(store, roomId, me) ? store.celDetails[celebrationId]?.plan ?? null : null,
+        plan: !isMe && (decision === "celebrate" || isAdmin(store, roomId, me)) ? store.celDetails[celebrationId]?.plan ?? null : null,
         wishCount: all.length,
       },
       wishes: visible.map((w) => ({ ...w, authorName: store.profiles.find((x) => x.id === w.authorId)?.fullName ?? "A classmate", mine: w.authorId === me })),

@@ -2,10 +2,12 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import QRCode from "qrcode";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AuthGate } from "@/components/auth-gate";
 import { GiftArt } from "@/components/gift";
+import { PaidClaim } from "@/components/paid-claim";
 import { PayersList } from "@/components/payers-list";
+import { WallTile } from "@/components/wall-tile";
 import { PollCard } from "@/components/poll-card";
 import { ScratchCard } from "@/components/scratch-card";
 import { BackLink, Columns, Countdown, EmptyState, ErrorNote, Loading, Page } from "@/components/ui";
@@ -81,9 +83,12 @@ function SurpriseFlow({ room, celebration }: { room: Room; celebration: Celebrat
   const [error, setError] = useState<string | null>(null);
   const [alreadyOpened, setAlreadyOpened] = useState(false);
   const [amount, setAmount] = useState<number | null>(null);
+  const [myPaid, setMyPaid] = useState<{ paidAt: string | null; claimedAt: string | null }>({ paidAt: null, claimedAt: null });
+  const [poolTick, setPoolTick] = useState(0);
 
   function receive(s: Surprise) {
     setAmount(s.myAmount ?? s.splitAmount ?? (s.amountMode === "suggested" ? s.amount : null));
+    setMyPaid({ paidAt: s.myPaidAt, claimedAt: s.myClaimedAt });
     setSurprise(s);
   }
   const giftRef = useRef<HTMLButtonElement>(null);
@@ -136,6 +141,7 @@ function SurpriseFlow({ room, celebration }: { room: Room; celebration: Celebrat
             <p className="a-sub -mt-2">
               {formatISODayMonth(celebration.date)} · {relativeDays(days)}
             </p>
+            <WallTile href={`/rooms/${room.id}/wall/${celebration.id}`} firstName={first} />
             {days > 0 && <Countdown date={celebration.date} />}
             {(celebration.purpose || celebration.plan || celebration.splitAmount) && (
               <section aria-label="The plan" className="card flex flex-col gap-1.5 text-sm">
@@ -183,26 +189,42 @@ function SurpriseFlow({ room, celebration }: { room: Room; celebration: Celebrat
                   </div>
                 )
               ) : (
-                <Revealed surprise={surprise} firstName={first} amount={amount} onAmount={setAmount} />
+                <Revealed
+                  surprise={surprise}
+                  firstName={first}
+                  amount={amount}
+                  onAmount={setAmount}
+                  claim={
+                    <PaidClaim
+                      paidAt={myPaid.paidAt}
+                      claimedAt={myPaid.claimedAt}
+                      onClaim={async (paid) => {
+                        const problem = paid && surprise.splitAmount != null ? checkContribution(amount ?? surprise.splitAmount, surprise.splitAmount) : null;
+                        if (problem) throw new Error(problem);
+                        await data.markPaid(
+                          surprise.celebrationId,
+                          paid,
+                          surprise.splitAmount != null ? amount ?? surprise.splitAmount : surprise.amountMode === "fixed" ? null : amount,
+                        );
+                        setMyPaid({ paidAt: null, claimedAt: paid ? new Date().toISOString() : null });
+                        if (paid) celebrate();
+                        setPoolTick((t) => t + 1);
+                      }}
+                    />
+                  }
+                />
               )}
             </div>
             <PollCard celebrationId={celebration.id} canManage={isAdmin} />
-            <Link href={`/rooms/${room.id}/wall/${celebration.id}`} className="card flex items-center justify-between gap-3">
-              <span>
-                <b className="block text-plum">Write on {first}&apos;s birthday wall</b>
-                <span className="hint">Stick a note, or send a private message only {first} can read. Revealed on the day.</span>
-              </span>
-              <span aria-hidden="true" className="text-plum">→</span>
-            </Link>
           </>
         }
-        side={<PoolCard celebrationId={celebration.id} isRep={isRep} surprise={surprise} amount={amount} />}
+        side={<PoolCard celebrationId={celebration.id} isRep={isRep} surprise={surprise} tick={poolTick} />}
       />
     </Page>
   );
 }
 
-function Revealed({ surprise, firstName, amount, onAmount }: { surprise: Surprise; firstName: string; amount: number | null; onAmount: (v: number | null) => void }) {
+function Revealed({ surprise, firstName, amount, onAmount, claim }: { claim: ReactNode; surprise: Surprise; firstName: string; amount: number | null; onAmount: (v: number | null) => void }) {
   const [qr, setQr] = useState<string | null>(null);
   const [scratched, setScratched] = useState(Boolean(surprise.myPaidAt));
 
@@ -263,6 +285,8 @@ function Revealed({ surprise, firstName, amount, onAmount }: { surprise: Surpris
         </div>
       </ScratchCard>
 
+      {scratched && <div className="pop-in">{claim}</div>}
+
       {scratched && (
         <div className="pop-in flex flex-col gap-3">
           {(split != null || surprise.amountMode !== "fixed") && (
@@ -300,19 +324,11 @@ function Revealed({ surprise, firstName, amount, onAmount }: { surprise: Surpris
   );
 }
 
-function PoolCard({ celebrationId, isRep, surprise, amount }: { celebrationId: string; isRep: boolean; surprise: Surprise | null; amount: number | null }) {
-  const pool = useAsync(() => data.getPool(celebrationId), [celebrationId]);
-  const payers = useAsync(() => (isRep ? data.getPayers(celebrationId) : Promise.resolve([])), [celebrationId, isRep]);
-  const [paidAt, setPaidAt] = useState<string | null>(surprise?.myPaidAt ?? null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+function PoolCard({ celebrationId, isRep, surprise, tick }: { celebrationId: string; isRep: boolean; surprise: Surprise | null; tick: number }) {
+  const pool = useAsync(() => data.getPool(celebrationId), [celebrationId, tick]);
+  const payers = useAsync(() => (isRep ? data.getPayers(celebrationId) : Promise.resolve([])), [celebrationId, isRep, tick]);
   const reloadPool = pool.reload;
   const reloadPayers = payers.reload;
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setPaidAt(surprise?.myPaidAt ?? null);
-  }, [surprise?.myPaidAt]);
 
   useEffect(
     () =>
@@ -322,25 +338,6 @@ function PoolCard({ celebrationId, isRep, surprise, amount }: { celebrationId: s
       }),
     [celebrationId, reloadPool, reloadPayers],
   );
-
-  async function togglePaid(next: boolean) {
-    if (!surprise) return;
-    const problem = next && surprise.splitAmount != null ? checkContribution(amount ?? surprise.splitAmount, surprise.splitAmount) : null;
-    if (problem) return setError(problem);
-    setSaving(true);
-    setError(null);
-    try {
-      await data.markPaid(surprise.celebrationId, next, surprise.splitAmount != null ? amount ?? surprise.splitAmount : surprise.amountMode === "fixed" ? null : amount);
-      setPaidAt(next ? new Date().toISOString() : null);
-      if (next) celebrate();
-      reloadPool();
-      reloadPayers();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't save that.");
-    } finally {
-      setSaving(false);
-    }
-  }
 
   const p = pool.data;
   if (!p) return null;
@@ -367,14 +364,6 @@ function PoolCard({ celebrationId, isRep, surprise, amount }: { celebrationId: s
         >
           <i className="block h-full rounded-full bg-mint transition-transform duration-500" style={{ transform: `translateX(${pct - 100}%)` }} />
         </div>
-        {surprise?.upi && (
-          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-bold text-ink">
-            <input type="checkbox" className="h-5 w-5 accent-[var(--mint)]" checked={Boolean(paidAt)} disabled={saving} onChange={(e) => togglePaid(e.target.checked)} />
-            {paidAt ? "You've chipped in" : "I've chipped in"}
-          </label>
-        )}
-        {surprise?.upi && <p className="hint -mt-1.5">Tick this after paying. UPI doesn&apos;t tell bdap, so it&apos;s on your word.</p>}
-        <ErrorNote>{error}</ErrorNote>
       </section>
 
       {isRep && payers.data && payers.data.length > 0 && (

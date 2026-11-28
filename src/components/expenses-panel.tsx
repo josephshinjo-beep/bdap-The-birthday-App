@@ -8,6 +8,7 @@ import { checkContribution, splitAmount } from "@/lib/split";
 import { useAsync } from "@/lib/use-async";
 import { buildUpiLink, formatRupees } from "@/lib/upi";
 import { isAdminRole, type Expense, type Room } from "@/lib/types";
+import { PaidClaim } from "./paid-claim";
 import { PayersList } from "./payers-list";
 import { EmptyState, ErrorNote, Loading } from "./ui";
 
@@ -139,7 +140,7 @@ function ExpenseCard({ expense: e, room, isRep, isAdmin, reload }: { expense: Ex
       {e.status === "approved" && (
         <div className="flex flex-wrap gap-2">
           <button type="button" className={e.myPaidAt ? "btn-ok btn-sm" : "btn btn-sm"} onClick={() => setOpen(open === "pay" ? null : "pay")} aria-expanded={open === "pay"}>
-            {e.myPaidAt ? "✓ You've paid" : `Pay ${e.splitAmount ? formatRupees(e.splitAmount) : ""}`}
+            {e.myPaidAt ? "✓ You've paid" : e.myClaimedAt ? "Waiting to confirm" : `Pay ${e.splitAmount ? formatRupees(e.splitAmount) : ""}`}
           </button>
           {isRep && (
             <button type="button" className="btn-secondary btn-sm" onClick={() => setOpen(open === "record" ? null : "record")} aria-expanded={open === "record"}>
@@ -190,8 +191,6 @@ function ExpenseCard({ expense: e, room, isRep, isAdmin, reload }: { expense: Ex
 function PayBox({ expense: e, roomName, onDone }: { expense: Expense; roomName: string; onDone: () => void }) {
   const [amount, setAmount] = useState<number | null>(e.myAmount ?? e.splitAmount);
   const [qr, setQr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const tooLow = checkContribution(amount, e.splitAmount);
   const link = e.upi ? buildUpiLink({ upiId: e.upi.upiId, payeeName: e.upi.payeeName, amount, note: `${e.title} ${roomName}`.slice(0, 50) }) : null;
 
@@ -203,21 +202,6 @@ function PayBox({ expense: e, roomName, onDone }: { expense: Expense; roomName: 
       live = false;
     };
   }, [link, e.upi?.qrImageUrl]);
-
-  async function toggle(paid: boolean) {
-    if (paid && tooLow) return setError(tooLow);
-    setBusy(true);
-    setError(null);
-    try {
-      await data.markExpensePaid(e.id, paid, amount);
-      if (paid) celebrate();
-      onDone();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't save that.");
-    } finally {
-      setBusy(false);
-    }
-  }
 
   return (
     <div className="pop-in flex flex-col gap-2.5 rounded-md border-2 border-dashed border-accent p-3">
@@ -235,6 +219,16 @@ function PayBox({ expense: e, roomName, onDone }: { expense: Expense; roomName: 
       ) : (
         <p className="hint">No UPI ID set for this split. Pay the moderator directly.</p>
       )}
+      <PaidClaim
+        paidAt={e.myPaidAt}
+        claimedAt={e.myClaimedAt}
+        onClaim={async (paid) => {
+          if (paid && tooLow) throw new Error(tooLow);
+          await data.markExpensePaid(e.id, paid, amount);
+          if (paid) celebrate();
+          onDone();
+        }}
+      />
       <div>
         <label htmlFor={`amt-${e.id}`} className="label">Your amount (₹)</label>
         <input
@@ -247,7 +241,7 @@ function PayBox({ expense: e, roomName, onDone }: { expense: Expense; roomName: 
           aria-invalid={tooLow ? true : undefined}
           onChange={(ev) => setAmount(ev.target.value === "" ? null : Math.round(Number(ev.target.value)))}
         />
-        <p className="hint mt-1">Your equal share is {e.splitAmount ? formatRupees(e.splitAmount) : "—"}. You can give more, not less.</p>
+        <p className="hint mt-1">Your equal share is {e.splitAmount ? formatRupees(e.splitAmount) : "not set"}. You can give more, not less.</p>
         <ErrorNote>{tooLow && amount != null ? tooLow : null}</ErrorNote>
       </div>
       {link && (
@@ -255,11 +249,6 @@ function PayBox({ expense: e, roomName, onDone }: { expense: Expense; roomName: 
           Pay {amount ? formatRupees(amount) : ""} with a UPI app
         </a>
       )}
-      <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-bold text-ink">
-        <input type="checkbox" className="h-5 w-5 accent-[var(--mint)]" checked={Boolean(e.myPaidAt)} disabled={busy} onChange={(ev) => toggle(ev.target.checked)} />
-        {e.myPaidAt ? "You've paid" : "I've paid"}
-      </label>
-      <ErrorNote>{error}</ErrorNote>
     </div>
   );
 }

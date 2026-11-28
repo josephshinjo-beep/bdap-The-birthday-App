@@ -14,7 +14,7 @@ function HeroArt({ className = "" }: { className?: string }) {
 
 export default function Home() {
   return (
-    <main id="main" className="mx-auto flex w-full max-w-md flex-1 flex-col gap-3.5 px-[18px] pb-28 pt-3 md:max-w-3xl md:px-8 md:pt-10 lg:pt-14 lg:max-w-6xl xl:max-w-[1360px] xl:px-12 2xl:max-w-[1520px] lg:gap-12">
+    <main id="main" className="mx-auto flex w-full flex-1 flex-col gap-3.5 px-4 pb-28 pt-3 md:max-w-3xl md:px-8 md:pt-10 lg:pt-14 lg:max-w-6xl xl:max-w-[1360px] xl:px-12 2xl:max-w-[1520px] lg:gap-12">
       {/* Hero: stacked on phones (text inside the plum card), side by side on laptops. */}
       <section aria-labelledby="hero" className="grid gap-3.5 lg:grid-cols-[1.05fr_1fr] lg:items-center lg:gap-12 xl:gap-20">
         <div className="relative flex flex-col gap-3.5 lg:gap-5">

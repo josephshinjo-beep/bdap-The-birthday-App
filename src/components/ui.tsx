@@ -13,9 +13,10 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
  * <Columns> inside it.
  */
 export function Page({ children, size = "narrow" }: { children: ReactNode; size?: "narrow" | "wide"; narrow?: boolean }) {
-  const width = size === "wide" ? "max-w-md md:max-w-3xl lg:max-w-6xl xl:max-w-[1360px] xl:px-12 2xl:max-w-[1520px]" : "max-w-md md:max-w-lg";
+  // Phones use the full width (no cap below md), so there are no empty bands at the sides.
+  const width = size === "wide" ? "md:max-w-3xl lg:max-w-6xl xl:max-w-[1360px] xl:px-12 2xl:max-w-[1520px]" : "sm:max-w-xl md:max-w-lg";
   return (
-    <main id="main" className={`mx-auto flex w-full flex-1 flex-col gap-3.5 px-[18px] pb-28 pt-3 md:px-8 md:pt-8 lg:gap-5 ${width}`}>
+    <main id="main" className={`mx-auto flex w-full flex-1 flex-col gap-3.5 px-4 pb-28 pt-3 md:px-8 md:pt-8 lg:gap-5 ${width}`}>
       {children}
     </main>
   );

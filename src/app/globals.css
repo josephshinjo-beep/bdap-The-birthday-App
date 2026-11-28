@@ -607,3 +607,94 @@
   0%, 100% { transform: scale(1); opacity: 1; }
   50% { transform: scale(0.88); opacity: 0.6; }
 }
+
+/* ---------------------------------------------------------------------------
+ * Wall tile (src/components/wall-tile.tsx): a strip of the birthday wall.
+ * Same paper, cork frame and notes as the wall; the notes fan out on hover/focus.
+ * ------------------------------------------------------------------------- */
+.wall-tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 88px;
+  padding: 12px 16px;
+  border: 3px solid var(--cork-edge);
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(circle at 18% 12%, var(--wall-gloss), transparent 45%),
+    repeating-linear-gradient(0deg, var(--wall-rule) 0 2px, transparent 2px 22px),
+    linear-gradient(160deg, var(--note-peach), var(--note-rose) 55%, var(--lilac));
+  box-shadow: var(--shadow-board);
+  overflow: hidden;
+  color: var(--plum);
+}
+.wall-tile__title {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 20px;
+  line-height: 1.15;
+  overflow-wrap: break-word;
+}
+.wall-tile__sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.wall-tile__notes {
+  position: relative;
+  flex-shrink: 0;
+  width: 104px;
+  height: 64px;
+  margin-left: auto;
+}
+.wall-tile__note {
+  position: absolute;
+  top: 10px;
+  width: 44px;
+  height: 44px;
+  border-radius: 4px;
+  box-shadow: var(--shadow-note);
+  transition: transform var(--dur-base) var(--ease-out);
+}
+/* a strip of tape on each note */
+.wall-tile__note::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -5px;
+  width: 20px;
+  height: 9px;
+  translate: -50% 0;
+  background: var(--glass-bg);
+  box-shadow: 0 0 0 1px var(--shade-faint);
+}
+.wall-tile__note--sun {
+  left: 0;
+  background: var(--sun);
+  transform: rotate(-9deg);
+}
+.wall-tile__note--mint {
+  left: 30px;
+  background: var(--pill-mint-bg);
+  transform: rotate(4deg) translateY(-4px);
+}
+.wall-tile__note--pink {
+  left: 60px;
+  background: var(--pill-pink-bg);
+  transform: rotate(11deg) translateY(2px);
+}
+.wall-tile:hover .wall-tile__note--sun,
+.wall-tile:focus-visible .wall-tile__note--sun {
+  transform: rotate(-15deg) translate(-4px, -2px);
+}
+.wall-tile:hover .wall-tile__note--mint,
+.wall-tile:focus-visible .wall-tile__note--mint {
+  transform: rotate(0deg) translateY(-9px);
+}
+.wall-tile:hover .wall-tile__note--pink,
+.wall-tile:focus-visible .wall-tile__note--pink {
+  transform: rotate(17deg) translate(4px, 1px);
+}

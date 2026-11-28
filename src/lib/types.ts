@@ -33,7 +33,9 @@ export type NotificationKind =
   | "expense_request"
   | "expense_approved"
   | "poll_open"
-  | "wall_ready";
+  | "wall_ready"
+  | "payment_claimed"
+  | "payment_verified";
 
 /** The signed-in user's own profile. Only the owner ever sees `dob`. */
 export interface Profile {
@@ -191,7 +193,10 @@ export interface Surprise {
   amountMode: AmountMode;
   amount: number | null;
   allUpiFull: boolean;
+  /** Confirmed by an admin. */
   myPaidAt: string | null;
+  /** The caller said "I've paid"; waiting for an admin until myPaidAt is set. */
+  myClaimedAt: string | null;
   myAmount: number | null;
   purpose: string | null;
   plan: string | null;
@@ -213,7 +218,10 @@ export interface Payer {
   username: string;
   upiId: string | null;
   amount: number | null;
+  /** Confirmed by an admin. */
   paidAt: string | null;
+  /** They said "I've paid"; waiting for an admin to confirm it. */
+  claimedAt: string | null;
   /** Set when an admin recorded the payment (e.g. cash). */
   recordedBy: string | null;
 }
@@ -262,7 +270,10 @@ export interface Expense {
   paidCount: number;
   eligibleCount: number;
   collected: number;
+  /** Confirmed by an admin. */
   myPaidAt: string | null;
+  /** The caller said "I've paid"; waiting for an admin until myPaidAt is set. */
+  myClaimedAt: string | null;
   myAmount: number | null;
 }
 

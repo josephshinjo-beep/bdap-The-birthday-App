@@ -33,7 +33,7 @@ export function pickWinner(options: VoteOption[]): string | null {
 }
 
 /** Notifications that are pushed as high priority and pinned first in the bell. */
-export const PRIORITY_KINDS: NotificationKind[] = ["week_before", "day_before", "on_day", "birthday_wish", "wall_ready", "expense_approved"];
+export const PRIORITY_KINDS: NotificationKind[] = ["week_before", "day_before", "on_day", "birthday_wish", "wall_ready", "expense_approved", "payment_claimed"];
 
 export function isPriority(kind: NotificationKind): boolean {
   return PRIORITY_KINDS.includes(kind);
