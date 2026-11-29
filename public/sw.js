@@ -16,8 +16,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(priority ? "🎂 " + title : title, {
       body: data.body || "",
-      icon: "/icons/192",
-      badge: "/icons/192",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/badge-96.png",
       tag: data.tag || undefined,
       renotify: priority && Boolean(data.tag),
       requireInteraction: priority,

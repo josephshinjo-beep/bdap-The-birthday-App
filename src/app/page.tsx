@@ -50,7 +50,8 @@ export default function Home() {
           <LiveClock className="mt-6 block text-center font-display text-[72px] font-bold leading-none tabular-nums" />
           <p className="-mt-1 self-center rounded-full bg-plum px-3 py-1 text-center text-sm text-lilac">The evening before Riya&apos;s birthday</p>
           <div className="drop-in relative z-10 mt-4 grid grid-cols-[38px_1fr] gap-3 rounded-lg bg-white/95 p-3.5 text-ink">
-            <span className="grid h-[38px] w-[38px] place-items-center rounded-[9px] bg-plum font-display text-[13px] font-extrabold text-white">bd</span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/icons/icon-192.png" alt="" width={38} height={38} className="h-[38px] w-[38px] rounded-[9px]" />
             <span>
               <span className="flex justify-between text-xs text-muted">
                 <b className="text-ink">bdap · CSE-B</b>
@@ -62,7 +63,8 @@ export default function Home() {
             </span>
           </div>
           <div className="drop-in relative z-10 grid grid-cols-[38px_1fr] gap-3 rounded-lg bg-white/90 p-3.5 text-ink [animation-delay:350ms]">
-            <span className="grid h-[38px] w-[38px] place-items-center rounded-[9px] bg-plum font-display text-[13px] font-extrabold text-white">bd</span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/icons/icon-192.png" alt="" width={38} height={38} className="h-[38px] w-[38px] rounded-[9px]" />
             <span>
               <span className="flex justify-between text-xs text-muted">
                 <b className="text-ink">bdap · CSE-B</b>

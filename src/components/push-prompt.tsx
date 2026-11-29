@@ -60,7 +60,7 @@ export function PushPrompt({ variant = "banner" }: { variant?: "banner" | "setti
         setMsg("Notifications allowed. Push delivery starts once the server's VAPID keys are set.");
         setState("off");
       }
-      await reg.showNotification("You're all set 🎉", { body: "Birthday heads-ups will show up here.", icon: "/icons/192" });
+      await reg.showNotification("You're all set 🎉", { body: "Birthday heads-ups will show up here.", icon: "/icons/icon-192.png", badge: "/icons/badge-96.png" });
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "Couldn't turn on notifications.");
     } finally {
@@ -128,7 +128,8 @@ export function PushPrompt({ variant = "banner" }: { variant?: "banner" | "setti
   return (
     <div className={`card ${variant === "banner" ? "!border-sun !bg-[var(--pill-sun-bg)]" : ""}`}>
       <div className="flex items-start gap-3">
-        <span aria-hidden="true" className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[9px] bg-plum font-display text-[13px] font-extrabold text-white">bd</span>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/icons/icon-192.png" alt="" aria-hidden="true" width={34} height={34} className="h-[34px] w-[34px] shrink-0 rounded-[9px]" />
         <div className="min-w-0 flex-1">{body}</div>
       </div>
       {(state === "off" || variant === "banner") && (

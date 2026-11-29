@@ -197,7 +197,7 @@ export function InstallBanner() {
       <div className="card flex flex-col gap-3 border-2 border-plum shadow-pop">
         <div className="flex items-start gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/icons/192" alt="" width={48} height={48} className="h-12 w-12 shrink-0 rounded-[12px]" />
+          <img src="/icons/icon-192.png" alt="" width={48} height={48} className="h-12 w-12 shrink-0 rounded-[12px]" />
           <div className="min-w-0 flex-1">
             <p id="install-title" className="font-display text-lg font-extrabold leading-tight text-plum">
               Install bdap

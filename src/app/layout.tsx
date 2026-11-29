@@ -13,7 +13,11 @@ export const metadata: Metadata = {
   description: "Secret birthday reminders and UPI chip-ins for your class. The birthday person never finds out.",
   applicationName: "bdap",
   appleWebApp: { capable: true, title: "bdap", statusBarStyle: "default" },
-  icons: { icon: "/icons/192", apple: "/icons/180" },
+  icons: {
+    // favicon.ico is picked up from src/app automatically; the SVG is for modern browsers.
+    icon: [{ url: "/icons/icon.svg", type: "image/svg+xml" }],
+    apple: { url: "/icons/icon-180.png", sizes: "180x180" },
+  },
   openGraph: {
     title: "bdap — the birthday app",
     description: "Secret birthday reminders and UPI chip-ins for your class.",
