@@ -3,6 +3,7 @@ import Link from "next/link";
 import { BalloonField } from "@/components/balloons";
 import { LiveClock } from "@/components/live-clock";
 import { OPEN_GRAPH } from "@/lib/site";
+import { StructuredData } from "@/components/structured-data";
 import { HowItWorks } from "./home-steps";
 
 function HeroArt({ className = "" }: { className?: string }) {
@@ -107,6 +108,7 @@ export default function Home() {
         </ul>
       </div>
 
+      <StructuredData />
       <footer className="mt-4 text-center text-xs text-muted md:text-sm">bdap · made for classes that celebrate together</footer>
     </main>
   );
