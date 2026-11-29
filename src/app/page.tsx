@@ -109,7 +109,17 @@ export default function Home() {
       </div>
 
       <StructuredData />
-      <footer className="mt-4 text-center text-xs text-muted md:text-sm">bdap · made for classes that celebrate together</footer>
+      <footer className="mt-4 flex flex-col items-center gap-2 text-center text-xs text-muted md:text-sm">
+        <nav aria-label="Get started" className="flex gap-4">
+          <Link href="/join" className="font-bold text-plum underline-offset-2 hover:underline">
+            Join a room
+          </Link>
+          <Link href="/create" className="font-bold text-plum underline-offset-2 hover:underline">
+            Create a room
+          </Link>
+        </nav>
+        <p>bdap · made for classes that celebrate together</p>
+      </footer>
     </main>
   );
 }
