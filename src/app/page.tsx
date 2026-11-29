@@ -14,7 +14,7 @@ function HeroArt({ className = "" }: { className?: string }) {
   );
 }
 
-export const metadata: Metadata = { alternates: { canonical: "/" } };
+export const metadata: Metadata = { alternates: { canonical: "/" }, robots: { index: true, follow: true } };
 
 export default function Home() {
   return (
