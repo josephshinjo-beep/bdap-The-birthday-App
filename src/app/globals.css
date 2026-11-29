@@ -302,13 +302,13 @@
 }
 
 /* Motion */
+/* Slide only, no fade from opacity 0: text that starts invisible delays Largest
+   Contentful Paint (the homepage hero), and it's visible even if CSS animation lags. */
 @keyframes enter-up {
   from {
-    opacity: 0;
     transform: translateY(12px);
   }
   to {
-    opacity: 1;
     transform: none;
   }
 }
