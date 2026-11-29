@@ -3,7 +3,10 @@ import { Suspense } from "react";
 import { PageLoading } from "@/components/ui";
 import { PlanView } from "./plan-view";
 
-export const metadata: Metadata = { title: "Plan a celebration", robots: { index: false } };
+export async function generateMetadata({ params }: PageProps<"/rooms/[id]/manage/celebrations/[celebrationId]">): Promise<Metadata> {
+  const { id, celebrationId } = await params;
+  return { title: "Plan a celebration", robots: { index: false }, alternates: { canonical: `/rooms/${id}/manage/celebrations/${celebrationId}` } };
+}
 
 export default function PlanPage() {
   return (

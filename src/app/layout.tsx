@@ -5,10 +5,11 @@ import { Providers } from "@/components/providers";
 import { fontVariables } from "@/styles/fonts";
 import "./globals.css";
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+import { SITE_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl),
+  // Always the canonical host, whichever address served the page (bdap.surf, the vercel.app alias).
+  metadataBase: new URL(SITE_URL),
   title: { default: "bdap — the birthday app", template: "%s · bdap" },
   description: "Secret birthday reminders and UPI chip-ins for your class. The birthday person never finds out.",
   applicationName: "bdap",

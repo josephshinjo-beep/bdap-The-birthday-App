@@ -3,7 +3,10 @@ import { Suspense } from "react";
 import { PageLoading } from "@/components/ui";
 import { SurpriseView } from "./surprise-view";
 
-export const metadata: Metadata = { title: "A secret surprise", robots: { index: false } };
+export async function generateMetadata({ params }: PageProps<"/rooms/[id]/surprise/[celebrationId]">): Promise<Metadata> {
+  const { id, celebrationId } = await params;
+  return { title: "A secret surprise", robots: { index: false }, alternates: { canonical: `/rooms/${id}/surprise/${celebrationId}` } };
+}
 
 export default function SurprisePage() {
   return (

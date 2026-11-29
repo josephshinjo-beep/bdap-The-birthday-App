@@ -3,7 +3,10 @@ import { Suspense } from "react";
 import { PageLoading } from "@/components/ui";
 import { WallView } from "./wall-view";
 
-export const metadata: Metadata = { title: "Birthday wall", robots: { index: false } };
+export async function generateMetadata({ params }: PageProps<"/rooms/[id]/wall/[celebrationId]">): Promise<Metadata> {
+  const { id, celebrationId } = await params;
+  return { title: "Birthday wall", robots: { index: false }, alternates: { canonical: `/rooms/${id}/wall/${celebrationId}` } };
+}
 
 export default function WallPage() {
   return (

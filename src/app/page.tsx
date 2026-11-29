@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { BalloonField } from "@/components/balloons";
 import { LiveClock } from "@/components/live-clock";
@@ -12,6 +13,8 @@ function HeroArt({ className = "" }: { className?: string }) {
     </div>
   );
 }
+
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 export default function Home() {
   return (

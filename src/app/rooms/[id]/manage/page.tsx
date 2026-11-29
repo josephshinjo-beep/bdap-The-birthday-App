@@ -3,7 +3,10 @@ import { Suspense } from "react";
 import { PageLoading } from "@/components/ui";
 import { ManageView } from "./manage-view";
 
-export const metadata: Metadata = { title: "Moderator dashboard" };
+export async function generateMetadata({ params }: PageProps<"/rooms/[id]/manage">): Promise<Metadata> {
+  const { id } = await params;
+  return { title: "Moderator dashboard", alternates: { canonical: `/rooms/${id}/manage` } };
+}
 
 export default function ManagePage() {
   return (

@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { PageLoading } from "@/components/ui";
 import { JoinView } from "./join-view";
 
-export const metadata: Metadata = { title: "Join your class room" };
+export const metadata: Metadata = { title: "Join your class room", alternates: { canonical: "/join" } };
 
 export default function JoinPage() {
   return (

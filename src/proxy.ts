@@ -1,12 +1,24 @@
 // Next.js 16 Proxy (formerly Middleware): refreshes the Supabase session cookie
 // on every request and sends signed-out visitors on protected pages to /login.
 // This is an optimistic check only; RLS and the RPCs are the real guard.
+// It also tells search engines not to index any host but the canonical one
+// (e.g. the vercel.app alias), whose pages point their canonical at www.bdap.surf.
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { SITE_HOST } from "@/lib/site";
 
 const PROTECTED = ["/rooms", "/create", "/me", "/onboarding"];
 
 export async function proxy(request: NextRequest) {
+  const response = await session(request);
+  const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "").split(":")[0]!.toLowerCase();
+  if (host && host !== SITE_HOST && host !== "localhost" && host !== "127.0.0.1") {
+    response.headers.set("X-Robots-Tag", "noindex");
+  }
+  return response;
+}
+
+async function session(request: NextRequest): Promise<NextResponse> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   // Mock mode: pages handle the demo session themselves.
