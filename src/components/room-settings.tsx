@@ -37,6 +37,11 @@ export function settingsValid(s: RoomSettingsInput) {
 export function RoomSettingsFields({ value, onChange }: { value: RoomSettingsInput; onChange: (v: RoomSettingsInput) => void }) {
   const ids = { name: useId(), amount: useId(), payers: useId(), payersHint: useId() };
   const set = <K extends keyof RoomSettingsInput>(k: K, v: RoomSettingsInput[K]) => onChange({ ...value, [k]: v });
+  // What's typed in "Other amount". Kept separately so typing 200 isn't wiped when it
+  // passes through 20 (a chip value) on the way.
+  const [custom, setCustom] = useState("");
+  const customShown =
+    custom !== "" && Number(custom) === value.amount ? custom : value.amount != null && !AMOUNTS.includes(value.amount) ? String(value.amount) : "";
 
   return (
     <div className="flex flex-col gap-3.5">
@@ -63,7 +68,15 @@ export function RoomSettingsFields({ value, onChange }: { value: RoomSettingsInp
           <legend className="label mb-[5px]">{value.amountMode === "fixed" ? "Amount per person" : "Suggested amount"}</legend>
           <div className="seg">
             {AMOUNTS.map((a) => (
-              <button key={a} type="button" aria-pressed={value.amount === a} onClick={() => set("amount", a)}>
+              <button
+                key={a}
+                type="button"
+                aria-pressed={value.amount === a && customShown === ""}
+                onClick={() => {
+                  setCustom("");
+                  set("amount", a);
+                }}
+              >
                 ₹{a}
               </button>
             ))}
@@ -77,8 +90,11 @@ export function RoomSettingsFields({ value, onChange }: { value: RoomSettingsInp
             placeholder="Other amount (₹)"
             min={1}
             max={100000}
-            value={value.amount != null && !AMOUNTS.includes(value.amount) ? value.amount : ""}
-            onChange={(e) => set("amount", e.target.value === "" ? null : Math.round(Number(e.target.value)))}
+            value={customShown}
+            onChange={(e) => {
+              setCustom(e.target.value);
+              set("amount", e.target.value === "" ? null : Math.round(Number(e.target.value)));
+            }}
           />
         </fieldset>
       )}
