@@ -124,4 +124,6 @@ export interface DataApi {
   onNotification(cb: (n: AppNotification) => void): Unsubscribe;
   savePushSubscription(sub: PushSubscriptionInput): Promise<void>;
   deletePushSubscription(endpoint: string): Promise<void>;
+  /** Tell the room's moderators the caller's payment (a birthday or a class split) needs checking. Returns who was told. */
+  contactAdmins(target: { celebrationId: string } | { expenseId: string }): Promise<string[]>;
 }

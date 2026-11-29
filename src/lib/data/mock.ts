@@ -1372,6 +1372,34 @@ export const mockApi: DataApi = {
   },
 
   async deletePushSubscription() {},
+
+  async contactAdmins(target) {
+    const me = requireUser();
+    const store = load();
+    const who = store.profiles.find((x) => x.id === me)?.fullName.split(" ")[0] ?? "Someone";
+    let roomId: string, bday: string | null = null, what: string, url: string, celId: string | null = null, amount: number | null;
+    if ("celebrationId" in target) {
+      const c = findCelebration(store, target.celebrationId);
+      if (!c || c.birthdayUserId === me) throw new DataError("not_found");
+      roomId = c.roomId; bday = c.birthdayUserId; celId = c.id; what = `${c.birthdayName.split(" ")[0]}'s birthday`; url = `/rooms/${c.roomId}/surprise/${c.id}`;
+      amount = store.contributions.find((x) => x.celebrationId === c.id && x.userId === me)?.amount ?? null;
+    } else {
+      const e = store.expenses.find((x) => x.id === target.expenseId);
+      if (!e) throw new DataError("not_found");
+      roomId = e.roomId; what = e.title; url = `/rooms/${e.roomId}/manage?tab=expenses`;
+      amount = store.expensePayments.find((x) => x.expenseId === e.id && x.userId === me)?.amount ?? null;
+    }
+    const admins = store.memberships.filter((m) => m.roomId === roomId && m.status === "approved" && isAdminRole(m.role) && m.userId !== me && m.userId !== bday);
+    const names = admins.map((m) => store.profiles.find((x) => x.id === m.userId)?.fullName.split(" ")[0] ?? "a moderator");
+    const recent = store.notifications.some((n) => n.kind === "payment_help" && n.url === url && n.body.startsWith(`${who} `) && Date.now() - Date.parse(n.createdAt) < 10 * 60 * 1000);
+    if (!recent) {
+      for (const m of admins) {
+        notify(store, m.userId, { roomId, celebrationId: celId, kind: "payment_help", title: "Payment help needed", body: `${who} says their ${amount ? `₹${amount} ` : ""}payment for ${what} was marked not received. Please check with them.`, url });
+      }
+      persist(store);
+    }
+    return delay(names, 200);
+  },
 };
 
 /** Lets pages re-render when the mock store changes (demo user switch etc.). */

@@ -193,7 +193,6 @@ function SurpriseFlow({ room, celebration }: { room: Room; celebration: Celebrat
                 )
               ) : (
                 <PayArea
-                  roomId={room.id}
                   surprise={surprise}
                   firstName={first}
                   amount={amount}
@@ -228,7 +227,6 @@ type MyPayment = { paidAt: string | null; claimedAt: string | null; rejectedAt: 
 
 /** Where the gift was: your payment's status, and the UPI checkout sheet. */
 function PayArea({
-  roomId,
   surprise,
   firstName,
   amount,
@@ -237,7 +235,6 @@ function PayArea({
   autoOpen,
   onClaim,
 }: {
-  roomId: string;
   surprise: Surprise;
   firstName: string;
   amount: number | null;
@@ -273,7 +270,7 @@ function PayArea({
         amount={payAmount}
         onPay={() => setSheet(true)}
         onUndo={() => onClaim(false)}
-        contactHref={`/rooms/${roomId}?tab=members`}
+        onContact={() => data.contactAdmins({ celebrationId: surprise.celebrationId })}
       />
       <PaymentSheet
         open={sheet}

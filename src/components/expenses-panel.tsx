@@ -156,7 +156,7 @@ function ExpenseCard({ expense: e, room, isRep, isAdmin, reload }: { expense: Ex
               await data.markExpensePaid(e.id, false, amount);
               reload();
             }}
-            contactHref={`/rooms/${room.id}?tab=members`}
+            onContact={() => data.contactAdmins({ expenseId: e.id })}
           />
         ) : (
           <>

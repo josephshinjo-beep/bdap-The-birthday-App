@@ -603,6 +603,15 @@ export const supabaseApi: DataApi = {
     if (!res.ok) throw new DataError("unknown", "Could not save the push subscription.");
   },
 
+  async contactAdmins(target) {
+    const { data, error } = await sb().rpc("contact_admins_about_payment", {
+      p_celebration: "celebrationId" in target ? target.celebrationId : null,
+      p_expense: "expenseId" in target ? target.expenseId : null,
+    });
+    if (error) fail(error);
+    return (data ?? []) as string[];
+  },
+
   async deletePushSubscription(endpoint) {
     await fetch("/api/push", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ endpoint }) });
   },

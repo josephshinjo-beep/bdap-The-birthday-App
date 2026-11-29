@@ -36,7 +36,8 @@ export type NotificationKind =
   | "wall_ready"
   | "payment_claimed"
   | "payment_verified"
-  | "payment_rejected";
+  | "payment_rejected"
+  | "payment_help";
 
 /** The signed-in user's own profile. Only the owner ever sees `dob`. */
 export interface Profile {

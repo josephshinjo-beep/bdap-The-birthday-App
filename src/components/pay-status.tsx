@@ -2,7 +2,6 @@
 // Where a payment stands for the person paying: Pay, Waiting for approval, Payment
 // confirmed, or Payment not received (Pay again, Contact admin). "full" is a block of its
 // own (the surprise page); "compact" sits inside a card (a class split).
-import Link from "next/link";
 import { useState } from "react";
 import { formatRupees } from "@/lib/upi";
 
@@ -14,7 +13,7 @@ export function PayStatus({
   amount,
   onPay,
   onUndo,
-  contactHref,
+  onContact,
   variant = "full",
 }: {
   paidAt: string | null;
@@ -24,10 +23,12 @@ export function PayStatus({
   amount: number | null;
   onPay: () => void;
   onUndo: () => Promise<void>;
-  contactHref: string;
+  /** Tell the moderators; resolves with who was told. */
+  onContact: () => Promise<string[]>;
   variant?: "full" | "compact";
 }) {
   const [undoing, setUndoing] = useState(false);
+  const [contact, setContact] = useState<{ state: "idle" | "sending" | "sent" | "error"; names?: string[] }>({ state: "idle" });
   const money = amount ? formatRupees(amount) : "your payment";
   const box = (tone: string) => (variant === "full" ? `pay-status ${tone}` : `pay-status pay-status--compact ${tone}`);
 
@@ -73,9 +74,27 @@ export function PayStatus({
         <button type="button" className={variant === "full" ? "btn w-full" : "btn btn-sm w-full"} onClick={onPay}>
           Pay again
         </button>
-        <Link href={contactHref} className="text-xs font-bold underline underline-offset-2">
-          Contact admin
-        </Link>
+        {contact.state === "sent" ? (
+          <p className="text-xs font-bold" role="status">
+            {contact.names?.length ? `Sent to ${listNames(contact.names)}. They'll check your payment.` : "Sent to the moderators."}
+          </p>
+        ) : (
+          <button
+            type="button"
+            className="text-xs font-bold underline underline-offset-2"
+            disabled={contact.state === "sending"}
+            onClick={async () => {
+              setContact({ state: "sending" });
+              try {
+                setContact({ state: "sent", names: await onContact() });
+              } catch {
+                setContact({ state: "error" });
+              }
+            }}
+          >
+            {contact.state === "sending" ? "Sending…" : contact.state === "error" ? "Couldn't send. Try again" : "Contact admin"}
+          </button>
+        )}
       </div>
     );
   }
@@ -95,4 +114,8 @@ export function PayStatus({
       </button>
     </div>
   );
+}
+
+function listNames(names: string[]) {
+  return names.length <= 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
