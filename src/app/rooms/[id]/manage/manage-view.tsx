@@ -407,6 +407,7 @@ function decisionNote(c: Celebration, room: Room): string {
 }
 
 function BirthdaysTab({ room, cels, loading, busy, act, reload }: { room: Room; cels: Celebration[]; loading: boolean; busy: string | null; act: Act; reload: () => void }) {
+  const router = useRouter();
   const today = todayIST();
   if (loading) return <Loading />;
   return (
@@ -421,7 +422,10 @@ function BirthdaysTab({ room, cels, loading, busy, act, reload }: { room: Room; 
               const { month, day } = parseISODate(c.date);
               const first = c.birthdayName.split(" ")[0];
               const pill = DECISION_PILL[c.decision];
-              const decide = (d: CelebrationDecision, msg: string) => act(c.id, () => data.setCelebrationDecision(c.id, d), msg, reload);
+              const planHref = `/rooms/${room.id}/manage/celebrations/${c.id}`;
+              // Celebrating leads straight on to the plan: what for, the total and the vote.
+              const decide = (d: CelebrationDecision, msg: string) =>
+                act(c.id, () => data.setCelebrationDecision(c.id, d), msg, d === "celebrate" ? () => router.push(planHref) : reload);
               return (
                 <li key={c.id} className={`card flex flex-col gap-3 ${c.decision === "pending" ? "border-accent" : ""}`}>
                   <div className="grid grid-cols-[44px_1fr_auto] items-center gap-2.5">
@@ -449,7 +453,7 @@ function BirthdaysTab({ room, cels, loading, busy, act, reload }: { room: Room; 
                         Undo decision
                       </button>
                     )}
-                    <Link href={`/rooms/${room.id}/manage/celebrations/${c.id}`} className="btn-secondary btn-sm">
+                    <Link href={planHref} className="btn-secondary btn-sm">
                       Plan, total &amp; vote →
                     </Link>
                   </div>

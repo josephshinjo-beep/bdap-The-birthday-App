@@ -8,6 +8,7 @@ import { InstallCard, useInstall } from "@/components/install-prompt";
 import { PushPrompt } from "@/components/push-prompt";
 import { Avatar, BackLink, Page } from "@/components/ui";
 import { data } from "@/lib/data";
+import { releaseDevice } from "@/lib/push-device";
 import type { Session } from "@/lib/types";
 
 export function MeView() {
@@ -58,6 +59,7 @@ function Me({ session }: { session: Session }) {
         type="button"
         className="btn-secondary mt-2"
         onClick={async () => {
+          await releaseDevice();
           await data.signOut();
           await refresh();
           router.replace("/");
