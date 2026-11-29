@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BalloonField } from "@/components/balloons";
 import { LiveClock } from "@/components/live-clock";
+import { OPEN_GRAPH } from "@/lib/site";
 import { HowItWorks } from "./home-steps";
 
 function HeroArt({ className = "" }: { className?: string }) {
@@ -14,7 +15,11 @@ function HeroArt({ className = "" }: { className?: string }) {
   );
 }
 
-export const metadata: Metadata = { alternates: { canonical: "/" }, robots: { index: true, follow: true } };
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+  robots: { index: true, follow: true },
+  openGraph: { ...OPEN_GRAPH, url: "/" },
+};
 
 export default function Home() {
   return (

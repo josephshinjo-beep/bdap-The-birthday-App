@@ -5,13 +5,14 @@ import { Providers } from "@/components/providers";
 import { fontVariables } from "@/styles/fonts";
 import "./globals.css";
 
-import { SITE_URL } from "@/lib/site";
+import { OPEN_GRAPH, SHARE_DESCRIPTION, SITE_TITLE, SITE_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
   // Always the canonical host, whichever address served the page (bdap.surf, the vercel.app alias).
   metadataBase: new URL(SITE_URL),
-  title: { default: "bdap — the birthday app", template: "%s · bdap" },
-  description: "Secret birthday reminders and UPI chip-ins for your class. The birthday person never finds out.",
+  title: { default: SITE_TITLE, template: "%s · bdap" },
+  description:
+    "Secret birthday reminders and UPI chip-ins for your class. bdap reminds everyone the evening before, and the birthday person never finds out.",
   applicationName: "bdap",
   appleWebApp: { capable: true, title: "bdap", statusBarStyle: "default" },
   icons: {
@@ -19,11 +20,8 @@ export const metadata: Metadata = {
     icon: [{ url: "/icons/icon.svg", type: "image/svg+xml" }],
     apple: { url: "/icons/icon-180.png", sizes: "180x180" },
   },
-  openGraph: {
-    title: "bdap — the birthday app",
-    description: "Secret birthday reminders and UPI chip-ins for your class.",
-    type: "website",
-  },
+  openGraph: OPEN_GRAPH,
+  twitter: { card: "summary_large_image", title: SITE_TITLE, description: SHARE_DESCRIPTION },
 };
 
 export const viewport: Viewport = {
