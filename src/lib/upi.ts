@@ -46,16 +46,31 @@ export interface UpiLinkInput {
   note?: string;
 }
 
-/** upi://pay?pa=<upi>&pn=<payee>&am=<amount>&cu=INR&tn=<note> */
+/** Payee name and note in the plain characters every UPI app accepts (letters, digits, spaces, . , - _). */
+function upiText(value: string, max: number): string {
+  return value
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "") // accents off: "José" -> "Jose"
+    .replace(/[^A-Za-z0-9 .,_-]/g, " ") // emoji, "·", "&", "'" and the like
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max)
+    .trim();
+}
+
+/**
+ * upi://pay?pa=<upi>&pn=<payee>&am=<amount>&cu=INR&tn=<note>, as in NPCI's UPI linking
+ * spec. The UPI ID goes in as is: several UPI apps don't decode "%40" back to "@", read
+ * an invalid UPI ID and fail with "payment cannot be done". Name and note are kept to
+ * plain characters for the same reason.
+ */
 export function buildUpiLink({ upiId, payeeName, amount, note }: UpiLinkInput): string {
-  const params: [string, string][] = [
-    ["pa", upiId],
-    ["pn", payeeName],
-  ];
-  if (amount != null && amount > 0) params.push(["am", amount.toFixed(2)]);
-  params.push(["cu", "INR"]);
-  if (note) params.push(["tn", note.slice(0, 50)]);
-  return "upi://pay?" + params.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
+  const params: string[] = [`pa=${upiId.trim()}`, `pn=${encodeURIComponent(upiText(payeeName, 50) || "Payee")}`];
+  if (amount != null && amount > 0) params.push(`am=${amount.toFixed(2)}`);
+  params.push("cu=INR");
+  const tn = note ? upiText(note, 40) : "";
+  if (tn) params.push(`tn=${encodeURIComponent(tn)}`);
+  return "upi://pay?" + params.join("&");
 }
 
 // Same rule as the room_upi_accounts check constraint in the database.

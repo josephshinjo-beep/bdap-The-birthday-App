@@ -54,12 +54,29 @@ describe("pickUpiAccount", () => {
 describe("buildUpiLink", () => {
   it("builds a link with amount and note", () => {
     expect(buildUpiLink({ upiId: "aarav@okaxis", payeeName: "Aarav S", amount: 50, note: "Riya birthday" })).toBe(
-      "upi://pay?pa=aarav%40okaxis&pn=Aarav%20S&am=50.00&cu=INR&tn=Riya%20birthday",
+      "upi://pay?pa=aarav@okaxis&pn=Aarav%20S&am=50.00&cu=INR&tn=Riya%20birthday",
     );
   });
 
   it("omits the amount for any-amount rooms", () => {
-    expect(buildUpiLink({ upiId: "a@ybl", payeeName: "A", amount: null })).toBe("upi://pay?pa=a%40ybl&pn=A&cu=INR");
+    expect(buildUpiLink({ upiId: "a@ybl", payeeName: "A", amount: null })).toBe("upi://pay?pa=a@ybl&pn=A&cu=INR");
+  });
+
+  it("keeps the UPI ID's @ unencoded (some UPI apps can't read %40)", () => {
+    const link = buildUpiLink({ upiId: " riya.k-2@okhdfcbank ", payeeName: "Riya", amount: 100 });
+    expect(link).toContain("pa=riya.k-2@okhdfcbank&");
+    expect(link).not.toContain("%40");
+  });
+
+  it("strips characters UPI apps reject from the name and note", () => {
+    const link = buildUpiLink({ upiId: "a@ybl", payeeName: "José & Co's 🎂", amount: 300, note: "Bus trip CSE-B · 2nd Year 🚌" });
+    expect(link).toBe("upi://pay?pa=a@ybl&pn=Jose%20Co%20s&am=300.00&cu=INR&tn=Bus%20trip%20CSE-B%202nd%20Year");
+  });
+
+  it("caps the note at 40 characters and never sends an empty name", () => {
+    const link = buildUpiLink({ upiId: "a@ybl", payeeName: "🎂", amount: 1, note: "x".repeat(80) });
+    expect(link).toContain("pn=Payee&");
+    expect(link).toMatch(/tn=x{40}$/);
   });
 });
 
