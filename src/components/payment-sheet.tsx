@@ -1,9 +1,10 @@
 "use client";
-// A UPI checkout sheet: payee, amount, "Pay with a UPI app", the QR, and "I've paid".
+// A UPI checkout sheet: payee, amount, the QR (Save QR / Copy UPI ID), "Open a UPI app", and "I've paid".
 // bdap never handles money: the UPI app pays the payee directly, and "I've paid" asks
 // a moderator to confirm it. After that the sheet shows a short submitted state and closes.
 import QRCode from "qrcode";
 import { useEffect, useRef, useState } from "react";
+import { isIOS } from "./install-prompt";
 import { LockIcon } from "./icons";
 import { buildUpiLink, formatRupees } from "@/lib/upi";
 import { checkContribution } from "@/lib/split";
@@ -48,8 +49,9 @@ export function PaymentSheet({
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [saved, setSaved] = useState<"idle" | "saving" | "saved" | "failed">("idle");
   const [qr, setQr] = useState<string | null>(null);
-  const firstButton = useRef<HTMLAnchorElement>(null);
+  const firstButton = useRef<HTMLButtonElement>(null);
 
   const tooLow = minAmount != null && amount != null ? checkContribution(amount, minAmount) : null;
   const link = buildUpiLink({ upiId: payee.upiId, payeeName: payee.name, amount, note });
@@ -99,6 +101,33 @@ export function PaymentSheet({
     }
   }
 
+  // UPI apps block link payments to personal UPI IDs (the "UPI Risk Policy" message) but
+  // allow scanning a QR, including one picked from the gallery. So: save the QR, scan it.
+  async function saveQr() {
+    if (!qrSrc) return;
+    setSaved("saving");
+    try {
+      const blob = await (await fetch(qrSrc)).blob();
+      const file = new File([blob], `pay-${payee.upiId.split("@")[0]}-upi-qr.png`, { type: blob.type || "image/png" });
+      // iPhone: downloads go to Files, not Photos, so use the share sheet's "Save Image".
+      if (isIOS() && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file] });
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = file.name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+      }
+      setSaved("saved");
+    } catch (e) {
+      setSaved(e instanceof Error && e.name === "AbortError" ? "idle" : "failed");
+    }
+  }
+
   async function copy() {
     try {
       await navigator.clipboard.writeText(payee.upiId);
@@ -126,12 +155,7 @@ export function PaymentSheet({
           <p id="pay-title" className="mt-3 text-sm text-plum-soft">
             Paying <b className="text-on-plum">{payee.name}</b>
           </p>
-          <p className="mt-0.5 flex items-center gap-2">
-            <span className="truncate font-mono text-[13px] text-on-plum">{payee.upiId}</span>
-            <button type="button" className="pay-sheet__copy" onClick={copy}>
-              {copied ? "Copied" : "Copy"}
-            </button>
-          </p>
+          <p className="mt-0.5 truncate font-mono text-[13px] text-on-plum">{payee.upiId}</p>
         </header>
 
         {step === "done" ? (
@@ -182,25 +206,39 @@ export function PaymentSheet({
               )}
             </div>
 
+            <div className="flex flex-col items-center gap-3">
+              <div className="rounded-md border border-line bg-surface p-2">
+                {qrSrc ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={qrSrc} alt={`UPI QR code to pay ${payee.name}`} width={200} height={200} className="h-[200px] w-[200px] object-contain" />
+                ) : (
+                  <div className="h-[200px] w-[200px]" />
+                )}
+              </div>
+              <div className="grid w-full grid-cols-2 gap-2">
+                <button ref={firstButton} type="button" className="btn" disabled={!qrSrc || saved === "saving"} onClick={saveQr}>
+                  {saved === "saving" ? "Saving…" : saved === "saved" ? "Saved ✓" : "Save QR"}
+                </button>
+                <button type="button" className="btn-secondary" onClick={copy}>
+                  {copied ? "Copied ✓" : "Copy UPI ID"}
+                </button>
+              </div>
+              <p className="text-center text-[13px] text-muted" role="status">
+                {saved === "failed"
+                  ? "Couldn't save it. Take a screenshot of the QR instead."
+                  : "In your UPI app: Scan → pick the QR from gallery."}
+              </p>
+            </div>
+
+            <div className="pay-sheet__or">or</div>
             <a
-              ref={firstButton}
               href={tooLow ? undefined : link}
               aria-disabled={tooLow ? true : undefined}
-              className={`btn w-full ${tooLow ? "pointer-events-none opacity-50" : ""}`}
+              className={`btn-secondary w-full ${tooLow ? "pointer-events-none opacity-50" : ""}`}
             >
-              Pay {amount ? formatRupees(amount) : ""} with a UPI app
+              Open a UPI app
             </a>
-            <p className="-mt-2 text-center text-xs text-muted">Works with GPay, PhonePe, Paytm and BHIM</p>
-
-            <div className="pay-sheet__or">or scan the QR</div>
-            <div className="mx-auto rounded-md border border-line bg-surface p-2">
-              {qrSrc ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={qrSrc} alt={`UPI QR code to pay ${payee.name}`} width={168} height={168} className="h-[168px] w-[168px] object-contain" />
-              ) : (
-                <div className="h-[168px] w-[168px]" />
-              )}
-            </div>
+            <p className="-mt-2 text-center text-xs text-muted">Blocked? Use the QR instead.</p>
 
             {error && (
               <p className="text-center text-sm font-bold text-danger" role="alert">
