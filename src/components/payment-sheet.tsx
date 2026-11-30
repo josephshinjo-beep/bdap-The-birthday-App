@@ -55,6 +55,9 @@ export function PaymentSheet({
 
   const tooLow = minAmount != null && amount != null ? checkContribution(amount, minAmount) : null;
   const link = buildUpiLink({ upiId: payee.upiId, payeeName: payee.name, amount, note });
+  // The app button leaves the amount out: some UPI apps only allow a link payment to a
+  // personal UPI ID when the payer types the amount in themselves.
+  const appLink = buildUpiLink({ upiId: payee.upiId, payeeName: payee.name, amount: null, note });
   const qrSrc = payee.qrImageUrl ?? qr;
 
   useEffect(() => {
@@ -232,13 +235,13 @@ export function PaymentSheet({
 
             <div className="pay-sheet__or">or</div>
             <a
-              href={tooLow ? undefined : link}
+              href={tooLow ? undefined : appLink}
               aria-disabled={tooLow ? true : undefined}
               className={`btn-secondary w-full ${tooLow ? "pointer-events-none opacity-50" : ""}`}
             >
               Open a UPI app
             </a>
-            <p className="-mt-2 text-center text-xs text-muted">Blocked? Use the QR instead.</p>
+            <p className="-mt-2 text-center text-xs text-muted">{amount ? `Enter ${formatRupees(amount)} in the app. ` : ""}Blocked? Use the QR.</p>
 
             {error && (
               <p className="text-center text-sm font-bold text-danger" role="alert">
