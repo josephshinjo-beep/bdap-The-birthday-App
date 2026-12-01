@@ -143,6 +143,64 @@
     color: var(--plum);
     border-color: var(--plum);
   }
+  /* Home "How it works" questions */
+  .faq {
+    border-top: 2px solid var(--plum);
+  }
+  .faq details {
+    border-bottom: 1px solid var(--line);
+  }
+  .faq summary {
+    list-style: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 18px 2px;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 18px;
+    line-height: 1.25;
+    color: var(--plum);
+  }
+  .faq summary::-webkit-details-marker {
+    display: none;
+  }
+  .faq details p {
+    padding: 0 44px 20px 2px;
+    color: var(--muted);
+  }
+  .faq__pm {
+    position: relative;
+    flex: none;
+    width: 30px;
+    height: 30px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1.5px solid var(--line);
+    transition: transform 300ms var(--ease-pop);
+  }
+  .faq__pm::before,
+  .faq__pm::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 12px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--plum);
+    transform: translate(-50%, -50%);
+  }
+  .faq__pm::after {
+    transform: translate(-50%, -50%) rotate(90deg);
+  }
+  .faq details[open] .faq__pm {
+    transform: rotate(45deg);
+    background: var(--sun);
+    border-color: var(--sun);
+  }
   .btn-secondary:active,
   .btn-ghost:active,
   .btn-ok:active,
@@ -193,11 +251,6 @@
   a.card,
   button.card {
     display: block;
-    transition: transform var(--dur-quick) var(--ease-out);
-  }
-  a.card:hover,
-  button.card:hover {
-    transform: translateY(-2px);
   }
 
   .label {
@@ -883,4 +936,26 @@
 }
 @keyframes clock-blink {
   50% { opacity: 0.25; }
+}
+
+/* ---------------------------------------------------------------------------
+ * Card spotlight + tilt (src/components/card-fx.tsx)
+ * While the mouse is over a card it gets [data-fx]: it leans toward the mouse
+ * (--rx/--ry) and a soft light sits under the cursor (--mx/--my). The transform
+ * only exists while hovered, so fixed-position children aren't affected otherwise.
+ * ------------------------------------------------------------------------- */
+.card,
+.tilt {
+  transition:
+    transform 500ms var(--ease-out),
+    border-color 300ms var(--ease-out);
+}
+.card[data-fx],
+.tilt[data-fx] {
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-2px);
+  transition:
+    transform 120ms linear,
+    border-color 300ms var(--ease-out);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  background-image: radial-gradient(260px circle at var(--mx) var(--my), color-mix(in srgb, var(--accent) 13%, transparent), transparent 70%);
 }

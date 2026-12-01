@@ -16,6 +16,14 @@ function HeroArt({ className = "" }: { className?: string }) {
   );
 }
 
+const FAQ = [
+  { q: "How do I join my class?", a: "Get the 6-letter code from your moderator. They let you in." },
+  { q: "When do I get reminded?", a: "The evening before, and the morning of. The birthday person gets nothing." },
+  { q: "How does the gift money work?", a: "Unwrap the gift, pay your share by UPI, tap I've paid. A moderator confirms it." },
+  { q: "Who sees what?", a: "Classmates see your day and month, never your birth year. Only moderators see who paid." },
+  { q: "Can we split other class costs?", a: "Yes. Trips, printouts, anything. Everyone pays an equal share." },
+];
+
 export const metadata: Metadata = {
   alternates: { canonical: "/" },
   robots: { index: true, follow: true },
@@ -45,6 +53,7 @@ export default function Home() {
           <div className="enter-3 flex flex-col gap-3.5 md:flex-row">
             <Link href="/join" className="btn md:flex-1 lg:flex-none lg:px-7">Join your class room</Link>
             <Link href="/create" className="btn-secondary md:flex-1 lg:flex-none lg:px-7">Create a room for your class</Link>
+            <Link href="/rooms" className="btn-secondary md:flex-1 lg:flex-none lg:px-7">My rooms</Link>
           </div>
         </div>
 
@@ -88,25 +97,30 @@ export default function Home() {
         </div>
       </section>
 
-      <section aria-labelledby="how" className="mt-2 flex flex-col gap-2 lg:mt-0 lg:gap-4">
+      <section aria-labelledby="how-phone" className="mt-2 flex flex-col gap-2 lg:hidden">
+        <h2 id="how-phone" className="label">How it works</h2>
+        <div className="faq">
+          {FAQ.map((f, i) => (
+            <details key={f.q} open={i === 0}>
+              <summary>
+                {f.q}
+                <span className="faq__pm" aria-hidden="true" />
+              </summary>
+              <p>{f.a}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+
+      <section aria-labelledby="how" className="hidden flex-col gap-4 lg:flex">
         <h2 id="how" className="label lg:text-sm">How it works · tap a card</h2>
         <HowItWorks />
       </section>
 
-      <div className="grid gap-3.5 md:grid-cols-2 lg:gap-5">
-        <section aria-labelledby="secret" className="flex items-center gap-3 rounded-lg bg-night p-3.5 text-white md:p-5">
-          <span aria-hidden="true" className="grid h-10 w-10 flex-none place-items-center rounded-full bg-accent font-display font-extrabold md:h-12 md:w-12">sh</span>
-          <div>
-            <h2 id="secret" className="font-sans text-[15px] font-bold text-white md:text-base">Built for surprises</h2>
-            <p className="text-[13px] text-plum-soft md:text-sm">When it&apos;s your birthday, your room goes quiet for you. Everyone else plans.</p>
-          </div>
-        </section>
-
-        <ul className="card flex flex-col justify-center gap-1.5 text-[13px] text-muted md:p-5 md:text-sm">
-          <li><b className="text-plum">Your birth year stays private.</b> Classmates only see the day and month.</li>
-          <li><b className="text-plum">Only moderators see who paid.</b> Everyone else sees the total.</li>
-        </ul>
-      </div>
+      <ul className="card hidden flex-col justify-center gap-1.5 text-sm text-muted lg:flex lg:p-5">
+        <li><b className="text-plum">Your birth year stays private.</b> Classmates only see the day and month.</li>
+        <li><b className="text-plum">Only moderators see who paid.</b> Everyone else sees the total.</li>
+      </ul>
 
       <StructuredData />
       <footer className="mt-4 flex flex-col items-center gap-2 text-center text-xs text-muted md:text-sm">

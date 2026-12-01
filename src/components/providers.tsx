@@ -5,6 +5,7 @@ import { onMockChange } from "@/lib/data/mock";
 import { claimDeviceFor } from "@/lib/push-device";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import type { Session } from "@/lib/types";
+import { CardFx } from "./card-fx";
 import { DemoSwitcher } from "./demo-switcher";
 import { InstallBanner } from "./install-prompt";
 
@@ -57,6 +58,7 @@ export function Providers({ children }: { children: ReactNode }) {
 
   return (
     <SessionContext.Provider value={{ session, loading, refresh }}>
+      <CardFx />
       {children}
       <Suspense fallback={null}>
         <InstallBanner />

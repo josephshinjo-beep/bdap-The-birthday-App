@@ -21,7 +21,7 @@ export function HowItWorks() {
               type="button"
               aria-pressed={on}
               onClick={() => setOpen(on ? null : s.k)}
-              className={`flex h-full w-full flex-col gap-1 rounded-[16px] border p-3 text-left lg:p-5 transition-transform duration-150 hover:-translate-y-0.5 hover:-rotate-1 ${on ? "border-sun bg-sun" : "border-line bg-surface"}`}
+              className={`flex h-full w-full flex-col gap-1 rounded-[16px] border p-3 text-left lg:p-5 tilt ${on ? "border-sun bg-sun" : "border-line bg-surface"}`}
             >
               <span className={`font-mono text-[11px] ${on ? "text-plum" : "text-accent"}`}>{s.k}</span>
               <b className="text-sm text-plum lg:text-base">{s.title}</b>
