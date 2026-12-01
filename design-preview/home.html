@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>bdap home preview</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #fff8ec; --surface: #fffdf8; --line: #efe3cf; --ink: #221b3a; --muted: #6b6385;
+    --plum: #2a1f4f; --plum-deep: #4b2a6e; --plum-soft: #cfc6f2; --lilac: #e8defd;
+    --accent: #ff4f7b; --sun: #ffd23f; --mint: #2ec4a0;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--bg); color: var(--ink); font: 400 16px/1.5 "DM Sans", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  a { color: inherit; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 0 16px; }
+
+  header { display: flex; align-items: center; justify-content: space-between; padding: 14px 0; }
+  .logo { font: 800 26px/1 "Bricolage Grotesque"; color: var(--plum); text-decoration: none; letter-spacing: -.02em; }
+  .logo span { color: var(--accent); }
+  header nav a { font-weight: 700; color: var(--plum); text-decoration: none; font-size: 15px; }
+
+  /* ── Hero: the night before ── */
+  .hero { position: relative; isolation: isolate; overflow: hidden; border-radius: 28px; background: var(--plum); color: #fff;
+          min-height: 560px; padding: 36px 22px 26px; display: grid; align-content: space-between; gap: 32px; }
+  .jelly { position: absolute; inset: 0; z-index: -1; filter: url(#goo); pointer-events: none; }
+  .blob { position: absolute; left: 0; top: 0; border-radius: 50%; will-change: transform; }
+  .hero h1 { font: 800 clamp(44px, 12vw, 104px)/.92 "Bricolage Grotesque"; letter-spacing: -.035em; max-width: 9ch; }
+  .hero p { margin-top: 16px; color: var(--lilac); font-size: 17px; max-width: 26ch; }
+  .cta { display: grid; gap: 10px; }
+  .btn { display: block; text-align: center; text-decoration: none; font-weight: 700; padding: 15px 22px; border-radius: 16px; font-size: 16px; }
+  .btn-main { background: var(--sun); color: var(--plum); box-shadow: 0 4px 0 #d9a400; }
+  .btn-ghost { color: #fff; border: 2px solid rgba(232,222,253,.35); }
+  .btn:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+  .note { display: grid; grid-template-columns: 36px 1fr; gap: 12px; align-items: start; background: rgba(255,253,248,.96); color: var(--ink);
+          border-radius: 18px; padding: 12px 14px; max-width: 360px; transform-origin: top center; animation: drop .7s cubic-bezier(.2,1.4,.4,1) .5s both; }
+  .note img, .note i { width: 36px; height: 36px; border-radius: 9px; background: var(--plum); display: grid; place-items: center; font: 800 13px "Bricolage Grotesque"; color: #fff; font-style: normal; }
+  .note small { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
+  .note b { font-size: 14px; }
+  .note span { font-size: 14px; }
+  @keyframes drop { from { opacity: 0; transform: translateY(-14px) scale(.96); } }
+
+  /* ── How it works ── */
+  .how { padding: 56px 0 24px; display: grid; gap: 22px; }
+  .how h2 { font: 800 34px/1 "Bricolage Grotesque"; letter-spacing: -.02em; color: var(--plum); }
+  .faq { border-top: 2px solid var(--plum); }
+  details { border-bottom: 1px solid var(--line); }
+  summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 16px;
+            padding: 18px 2px; font: 700 18px/1.25 "Bricolage Grotesque"; color: var(--plum); }
+  summary::-webkit-details-marker { display: none; }
+  summary .pm { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--line); position: relative; transition: transform .3s cubic-bezier(.3,1.5,.5,1), background .2s; }
+  summary .pm::before, summary .pm::after { content: ""; position: absolute; left: 50%; top: 50%; width: 12px; height: 2px; background: var(--plum); border-radius: 2px; transform: translate(-50%,-50%); }
+  summary .pm::after { transform: translate(-50%,-50%) rotate(90deg); }
+  details[open] .pm { transform: rotate(45deg); background: var(--sun); border-color: var(--sun); }
+  details p { padding: 0 44px 20px 2px; color: var(--muted); max-width: 56ch; }
+
+  footer { padding: 28px 0 48px; text-align: center; color: var(--muted); font-size: 14px; }
+
+  /* ── Laptop ── */
+  @media (min-width: 960px) {
+    .wrap { padding: 0 40px; }
+    header { padding: 24px 0; }
+    .hero { min-height: 640px; padding: 64px 64px 56px; grid-template-columns: 1.3fr 1fr; align-items: end; border-radius: 36px; cursor: none; }
+    .hero h1 { font-size: 112px; }
+    .hero p { font-size: 20px; }
+    .cta { grid-auto-flow: column; justify-content: start; margin-top: 32px; }
+    .note { grid-column: 2; grid-row: 1; justify-self: end; align-self: start; }
+    .hero-text { grid-column: 1; grid-row: 1; }
+    .how { grid-template-columns: 1fr 2fr; gap: 64px; padding: 96px 0 40px; }
+    .how h2 { font-size: 48px; position: sticky; top: 32px; align-self: start; }
+    summary { font-size: 22px; padding: 24px 2px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .note { animation: none; } summary .pm { transition: none; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="goo"><feGaussianBlur in="SourceGraphic" stdDeviation="22" result="b" /><feColorMatrix in="b" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 26 -11" /></filter>
+</svg>
+
+<div class="wrap">
+  <header>
+    <a class="logo" href="#">bd<span>ap</span></a>
+    <nav><a href="#">Sign in</a></nav>
+  </header>
+
+  <main>
+    <section class="hero" id="hero" aria-labelledby="h">
+      <div class="jelly" aria-hidden="true">
+        <div class="blob" style="width:300px;height:300px;background:var(--accent)"></div>
+        <div class="blob" style="width:190px;height:190px;background:var(--plum-deep)"></div>
+        <div class="blob" style="width:150px;height:150px;background:var(--sun)"></div>
+        <div class="blob" style="width:110px;height:110px;background:var(--accent)"></div>
+      </div>
+
+      <div class="note" role="img" aria-label="Notification: Psst. Riya's birthday is tomorrow. Don't tell her.">
+        <i>bd</i>
+        <div>
+          <small><b>bdap · CSE-B</b><span>6:00 PM</span></small>
+          <span><b>Psst. Riya's birthday is tomorrow.</b> Don't tell her.</span>
+        </div>
+      </div>
+
+      <div class="hero-text">
+        <h1 id="h">Every birthday. Kept secret.</h1>
+        <p>Your class gets a quiet heads-up. They never do.</p>
+        <div class="cta">
+          <a class="btn btn-main" href="#">Join your class</a>
+          <a class="btn btn-ghost" href="#">Create a room</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="how" aria-labelledby="how">
+      <h2 id="how">How it works</h2>
+      <div class="faq">
+        <details open><summary>How do I join my class?<span class="pm"></span></summary><p>Get the 6-letter code from your moderator. They let you in.</p></details>
+        <details><summary>When do I get reminded?<span class="pm"></span></summary><p>The evening before, and the morning of. The birthday person gets nothing.</p></details>
+        <details><summary>How does the gift money work?<span class="pm"></span></summary><p>Unwrap the gift, pay your share by UPI, tap I've paid. A moderator confirms it.</p></details>
+        <details><summary>Who sees what?<span class="pm"></span></summary><p>Classmates see your day and month, never your birth year. Only moderators see who paid.</p></details>
+        <details><summary>Can we split other class costs?<span class="pm"></span></summary><p>Yes. Trips, printouts, anything. Everyone pays an equal share.</p></details>
+      </div>
+    </section>
+  </main>
+
+  <footer>bdap · made for classes that celebrate together</footer>
+</div>
+
+<script>
+  // Jelly: blobs chase a target on springs, each a little lazier than the last, and the goo
+  // filter melts them together. Desktop: the target is the mouse. Phones: a slow drift that
+  // jumps toward a touch. Transform only.
+  const hero = document.getElementById("hero");
+  const blobs = [...hero.querySelectorAll(".blob")];
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const st = blobs.map((b, i) => ({ el: b, r: b.offsetWidth / 2, x: 0, y: 0, vx: 0, vy: 0, k: 0.06 - i * 0.011, d: 0.82 + i * 0.02 }));
+  let tx, ty, mouse = false, t0 = performance.now();
+  function size() { const r = hero.getBoundingClientRect(); return { w: r.width, h: r.height }; }
+  { const { w, h } = size(); tx = w * 0.72; ty = h * 0.32; st.forEach((s) => { s.x = tx; s.y = ty; }); }
+  hero.addEventListener("pointermove", (e) => { if (e.pointerType !== "mouse") return; const r = hero.getBoundingClientRect(); tx = e.clientX - r.left; ty = e.clientY - r.top; mouse = true; });
+  hero.addEventListener("pointerleave", () => (mouse = false));
+  hero.addEventListener("pointerdown", (e) => { const r = hero.getBoundingClientRect(); tx = e.clientX - r.left; ty = e.clientY - r.top; t0 = performance.now() - 4000; });
+  function frame(now) {
+    const { w, h } = size();
+    if (!mouse && now - t0 > 2500) { const t = now / 2600; tx = w * (0.62 + 0.2 * Math.sin(t)); ty = h * (0.34 + 0.16 * Math.sin(t * 1.7 + 1)); }
+    st.forEach((s, i) => {
+      const gx = i ? st[i - 1].x : tx, gy = i ? st[i - 1].y : ty;
+      s.vx = (s.vx + (gx - s.x) * s.k) * s.d; s.vy = (s.vy + (gy - s.y) * s.k) * s.d;
+      s.x += s.vx; s.y += s.vy;
+      const sp = Math.min(Math.hypot(s.vx, s.vy) / 40, 0.35), a = Math.atan2(s.vy, s.vx);
+      // stretch along the direction of travel: the wobble
+      s.el.style.transform = `translate(${s.x - s.r}px, ${s.y - s.r}px) rotate(${a}rad) scale(${1 + sp}, ${1 - sp * 0.6})`;
+    });
+    if (!reduce) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+</script>
+</body>
+</html>
