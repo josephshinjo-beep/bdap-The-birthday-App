@@ -85,3 +85,15 @@ export function isValidUpiId(value: string): boolean {
 export function formatRupees(amount: number): string {
   return "₹" + amount.toLocaleString("en-IN");
 }
+
+/** Navi's Android app id. Navi lets a link pay a personal UPI ID that other apps block. */
+export const NAVI_PACKAGE = "com.naviapp";
+
+/**
+ * Opens a upi:// link in Navi on Android (an intent link pinned to Navi's package; the
+ * Play Store opens if Navi isn't installed). Elsewhere it returns the plain link.
+ */
+export function naviLink(upiLink: string, android: boolean): string {
+  if (!android || !upiLink.startsWith("upi://")) return upiLink;
+  return `intent://${upiLink.slice("upi://".length)}#Intent;scheme=upi;package=${NAVI_PACKAGE};end`;
+}

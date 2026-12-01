@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildUpiLink, isValidUpiId, pickUpiAccount, type RotationAccount } from "./upi";
+import { buildUpiLink, isValidUpiId, naviLink, pickUpiAccount, type RotationAccount } from "./upi";
 
 const acc = (id: string, sortOrder: number, assignedCount = 0, ownerUserId: string | null = null, active = true): RotationAccount => ({
   id,
@@ -85,5 +85,15 @@ describe("isValidUpiId", () => {
     expect(isValidUpiId("riya.k-2@okhdfcbank")).toBe(true);
     expect(isValidUpiId("no-at-sign")).toBe(false);
     expect(isValidUpiId("a@1")).toBe(false);
+  });
+});
+
+describe("naviLink", () => {
+  const link = "upi://pay?pa=a@okaxis&pn=A&am=50.00&cu=INR";
+  it("pins the payment to Navi on Android", () => {
+    expect(naviLink(link, true)).toBe("intent://pay?pa=a@okaxis&pn=A&am=50.00&cu=INR#Intent;scheme=upi;package=com.naviapp;end");
+  });
+  it("keeps the plain link elsewhere", () => {
+    expect(naviLink(link, false)).toBe(link);
   });
 });

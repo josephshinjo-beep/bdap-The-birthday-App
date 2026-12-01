@@ -1,12 +1,12 @@
 "use client";
-// A UPI checkout sheet: payee, amount, the QR (Save QR / Copy UPI ID), "Open a UPI app", and "I've paid".
+// A UPI checkout sheet: payee, amount, the QR (Save QR / Copy UPI ID), "Pay with Navi", and "I've paid".
 // bdap never handles money: the UPI app pays the payee directly, and "I've paid" asks
 // a moderator to confirm it. After that the sheet shows a short submitted state and closes.
 import QRCode from "qrcode";
 import { useEffect, useRef, useState } from "react";
 import { isIOS } from "./install-prompt";
 import { LockIcon } from "./icons";
-import { buildUpiLink, formatRupees } from "@/lib/upi";
+import { buildUpiLink, formatRupees, naviLink } from "@/lib/upi";
 import { checkContribution } from "@/lib/split";
 import { BRAND } from "@/styles/brand-colors";
 
@@ -55,9 +55,9 @@ export function PaymentSheet({
 
   const tooLow = minAmount != null && amount != null ? checkContribution(amount, minAmount) : null;
   const link = buildUpiLink({ upiId: payee.upiId, payeeName: payee.name, amount, note });
-  // The app button leaves the amount out: some UPI apps only allow a link payment to a
-  // personal UPI ID when the payer types the amount in themselves.
-  const appLink = buildUpiLink({ upiId: payee.upiId, payeeName: payee.name, amount: null, note });
+  // Navi pays personal UPI IDs from a link; other apps block it (UPI Risk Policy).
+  // The sheet only renders once opened (after hydration), so reading navigator is safe.
+  const appLink = naviLink(link, typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent));
   const qrSrc = payee.qrImageUrl ?? qr;
 
   useEffect(() => {
@@ -239,9 +239,9 @@ export function PaymentSheet({
               aria-disabled={tooLow ? true : undefined}
               className={`btn-secondary w-full ${tooLow ? "pointer-events-none opacity-50" : ""}`}
             >
-              Open a UPI app
+              Pay {amount ? formatRupees(amount) : ""} with Navi
             </a>
-            <p className="-mt-2 text-center text-xs text-muted">{amount ? `Enter ${formatRupees(amount)} in the app. ` : ""}Blocked? Use the QR.</p>
+            <p className="-mt-2 text-center text-xs text-muted">No Navi? Use the QR.</p>
 
             {error && (
               <p className="text-center text-sm font-bold text-danger" role="alert">
