@@ -29,22 +29,38 @@ export function ExpensesPanel({ room, memberCount }: { room: Room; memberCount: 
   const isRep = isAdminRole(room.myRole);
   const isAdmin = isAdminRole(room.myRole);
   const [showForm, setShowForm] = useState(false);
+  const [tab, setTab] = useState<"active" | "history">("active");
+  const all = expenses.data ?? [];
+  const history = all.filter((e) => isDone(e, isAdmin));
+  const shown = tab === "history" ? history : all.filter((e) => !isDone(e, isAdmin));
 
   return (
     <div className="flex flex-col gap-3.5">
-      {isRep && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="hint max-w-md">
-            Your splits go out to the class straight away.
-          </p>
-          {!showForm && (
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {tab === "history" ? (
+          <h3 className="label">Payment history</h3>
+        ) : (
+          <p className="hint max-w-md">{isRep ? "Your splits go out to the class straight away." : ""}</p>
+        )}
+        <div className="ml-auto flex items-center gap-3">
+          {(history.length > 0 || tab === "history") && (
+            <button
+              type="button"
+              className="text-[13px] font-bold text-plum underline underline-offset-2"
+              aria-pressed={tab === "history"}
+              onClick={() => setTab(tab === "history" ? "active" : "history")}
+            >
+              {tab === "history" ? "Back to splits" : `Payment history (${history.length})`}
+            </button>
+          )}
+          {isRep && tab === "active" && !showForm && (
             <button type="button" className="btn btn-sm" onClick={() => setShowForm(true)}>
               + New split
             </button>
           )}
         </div>
-      )}
-      {showForm && (
+      </div>
+      {showForm && tab === "active" && (
         <ExpenseForm
           room={room}
           memberCount={memberCount}
@@ -57,13 +73,19 @@ export function ExpensesPanel({ room, memberCount }: { room: Room; memberCount: 
       )}
       {expenses.loading ? (
         <Loading />
-      ) : !expenses.data?.length ? (
-        <EmptyState title="No class expenses yet">
-          {isRep ? "Start a split for a trip, printouts, a gift, anything the class shares." : "When a moderator starts a split (a trip, printouts…), it shows up here."}
+      ) : tab === "history" && !shown.length ? (
+        <EmptyState title="No payment history yet">Paid and closed splits show up here.</EmptyState>
+      ) : !shown.length ? (
+        <EmptyState title={history.length ? "All paid up" : "No class expenses yet"}>
+          {history.length
+            ? "Nothing to pay right now."
+            : isRep
+              ? "Start a split for a trip, printouts, a gift, anything the class shares."
+              : "When a moderator starts a split (a trip, printouts…), it shows up here."}
         </EmptyState>
       ) : (
         <ul className="grid gap-3.5 lg:grid-cols-2">
-          {expenses.data.map((e) => (
+          {shown.map((e) => (
             <li key={e.id}>
               <ExpenseCard expense={e} room={room} isRep={isRep} isAdmin={isAdmin} reload={expenses.reload} />
             </li>
@@ -72,6 +94,12 @@ export function ExpensesPanel({ room, memberCount }: { room: Room; memberCount: 
       )}
     </div>
   );
+}
+
+/** Done for you: closed or declined, or (members) your payment is confirmed. Admins keep
+ *  collecting splits in view so they can record who paid. */
+function isDone(e: Expense, isAdmin: boolean) {
+  return e.status === "closed" || e.status === "declined" || (!isAdmin && e.status === "approved" && e.myPaidAt != null);
 }
 
 function ExpenseCard({ expense: e, room, isRep, isAdmin, reload }: { expense: Expense; room: Room; isRep: boolean; isAdmin: boolean; reload: () => void }) {
