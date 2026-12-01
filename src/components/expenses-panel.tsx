@@ -107,7 +107,6 @@ function ExpenseCard({ expense: e, room, isRep, isAdmin, reload }: { expense: Ex
   const [sheet, setSheet] = useState(false);
   const [amount, setAmount] = useState<number | null>(e.myAmount ?? e.splitAmount);
   const closeSheet = useCallback(() => setSheet(false), []);
-  const payeeFirst = e.upi?.payeeName.split(" ")[0] ?? "A moderator";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -154,7 +153,7 @@ function ExpenseCard({ expense: e, room, isRep, isAdmin, reload }: { expense: Ex
           </span>
         )}
       </div>
-      {e.createdByName && <p className="hint">Requested by {e.createdByName}</p>}
+      {isAdmin && e.createdByName && <p className="hint">Requested by {e.createdByName}</p>}
 
       {(e.status === "approved" || e.status === "closed") && (
         <>
@@ -177,7 +176,6 @@ function ExpenseCard({ expense: e, room, isRep, isAdmin, reload }: { expense: Ex
             paidAt={e.myPaidAt}
             claimedAt={e.myClaimedAt}
             rejectedAt={e.myRejectedAt}
-            payeeFirst={payeeFirst}
             amount={amount}
             onPay={() => setSheet(true)}
             onUndo={async () => {

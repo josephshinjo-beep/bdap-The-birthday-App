@@ -258,7 +258,6 @@ function PayArea({
 
   const split = surprise.splitAmount;
   const payAmount = split != null ? amount ?? split : surprise.amountMode === "fixed" ? surprise.amount : amount;
-  const payee = surprise.upi.payeeName.split(" ")[0];
 
   return (
     <>
@@ -266,7 +265,6 @@ function PayArea({
         paidAt={myPaid.paidAt}
         claimedAt={myPaid.claimedAt}
         rejectedAt={myPaid.rejectedAt}
-        payeeFirst={payee}
         amount={payAmount}
         onPay={() => setSheet(true)}
         onUndo={() => onClaim(false)}

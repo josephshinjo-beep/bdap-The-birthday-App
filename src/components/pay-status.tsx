@@ -9,7 +9,6 @@ export function PayStatus({
   paidAt,
   claimedAt,
   rejectedAt,
-  payeeFirst,
   amount,
   onPay,
   onUndo,
@@ -19,7 +18,6 @@ export function PayStatus({
   paidAt: string | null;
   claimedAt: string | null;
   rejectedAt: string | null;
-  payeeFirst: string;
   amount: number | null;
   onPay: () => void;
   onUndo: () => Promise<void>;
@@ -28,7 +26,7 @@ export function PayStatus({
   variant?: "full" | "compact";
 }) {
   const [undoing, setUndoing] = useState(false);
-  const [contact, setContact] = useState<{ state: "idle" | "sending" | "sent" | "error"; names?: string[] }>({ state: "idle" });
+  const [contact, setContact] = useState<{ state: "idle" | "sending" | "sent" | "error" }>({ state: "idle" });
   const money = amount ? formatRupees(amount) : "your payment";
   const box = (tone: string) => (variant === "full" ? `pay-status ${tone}` : `pay-status pay-status--compact ${tone}`);
 
@@ -36,7 +34,7 @@ export function PayStatus({
     return (
       <div className={box("pay-status--ok")} role="status">
         <b className={variant === "full" ? "font-display text-xl" : "font-bold"}>✓ Payment confirmed</b>
-        {variant === "full" && <p className="text-sm">Thank you! {payeeFirst} got your share.</p>}
+        {variant === "full" && <p className="text-sm">Thank you! Your share is in.</p>}
       </div>
     );
   }
@@ -46,7 +44,7 @@ export function PayStatus({
         {variant === "full" && <span className="pay-status__clock" aria-hidden="true" />}
         <b className={variant === "full" ? "font-display text-xl" : "font-bold"}>Waiting for approval</b>
         <p className="text-sm">
-          {payeeFirst} confirms it once {money} arrives.
+          A moderator confirms it once {money} arrives.
         </p>
         <button
           type="button"
@@ -70,13 +68,13 @@ export function PayStatus({
     return (
       <div className={box("pay-status--no")} role="status">
         <b className={variant === "full" ? "font-display text-xl" : "font-bold"}>Payment not received</b>
-        <p className="text-sm">{payeeFirst} didn&apos;t get it. Check your UPI app, then pay again.</p>
+        <p className="text-sm">The moderators didn&apos;t get it. Check your UPI app, then pay again.</p>
         <button type="button" className={variant === "full" ? "btn w-full" : "btn btn-sm w-full"} onClick={onPay}>
           Pay again
         </button>
         {contact.state === "sent" ? (
           <p className="text-xs font-bold" role="status">
-            {contact.names?.length ? `Sent to ${listNames(contact.names)}. They'll check your payment.` : "Sent to the moderators."}
+            Sent to the moderators. They&apos;ll check your payment.
           </p>
         ) : (
           <button
@@ -86,13 +84,14 @@ export function PayStatus({
             onClick={async () => {
               setContact({ state: "sending" });
               try {
-                setContact({ state: "sent", names: await onContact() });
+                await onContact();
+                setContact({ state: "sent" });
               } catch {
                 setContact({ state: "error" });
               }
             }}
           >
-            {contact.state === "sending" ? "Sending…" : contact.state === "error" ? "Couldn't send. Try again" : "Contact admin"}
+            {contact.state === "sending" ? "Sending…" : contact.state === "error" ? "Couldn't send. Try again" : "Contact moderators"}
           </button>
         )}
       </div>
@@ -114,8 +113,4 @@ export function PayStatus({
       </button>
     </div>
   );
-}
-
-function listNames(names: string[]) {
-  return names.length <= 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }

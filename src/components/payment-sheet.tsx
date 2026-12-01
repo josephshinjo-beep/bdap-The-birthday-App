@@ -156,7 +156,7 @@ export function PaymentSheet({
             )}
           </div>
           <p id="pay-title" className="mt-3 text-sm text-plum-soft">
-            Paying <b className="text-on-plum">{payee.name}</b>
+            Paying <b className="text-on-plum">the moderators</b>
           </p>
           <p className="mt-0.5 truncate font-mono text-[13px] text-on-plum">{payee.upiId}</p>
         </header>
@@ -170,7 +170,7 @@ export function PaymentSheet({
             </span>
             <b className="font-display text-xl text-plum">Sent for approval</b>
             <p className="max-w-[28ch] text-center text-sm text-muted">
-              {payee.name.split(" ")[0]} confirms it once {amount ? formatRupees(amount) : "your payment"} arrives.
+              A moderator confirms it once {amount ? formatRupees(amount) : "your payment"} arrives.
             </p>
           </div>
         ) : step === "sending" ? (
@@ -213,7 +213,7 @@ export function PaymentSheet({
               <div className="rounded-md border border-line bg-surface p-2">
                 {qrSrc ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={qrSrc} alt={`UPI QR code to pay ${payee.name}`} width={200} height={200} className="h-[200px] w-[200px] object-contain" />
+                  <img src={qrSrc} alt="UPI QR code" width={200} height={200} className="h-[200px] w-[200px] object-contain" />
                 ) : (
                   <div className="h-[200px] w-[200px]" />
                 )}
@@ -251,7 +251,7 @@ export function PaymentSheet({
             <button type="button" className="btn-secondary w-full" onClick={paid}>
               I&apos;ve paid
             </button>
-            <p className="text-center text-xs text-muted">Money goes straight to {payee.name.split(" ")[0]} over UPI. A moderator confirms it.</p>
+            <p className="text-center text-xs text-muted">Money goes straight over UPI. A moderator confirms it.</p>
           </div>
         )}
       </div>
