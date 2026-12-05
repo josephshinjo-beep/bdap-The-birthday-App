@@ -7,6 +7,7 @@ import { data } from "@/lib/data";
 import { useAsync } from "@/lib/use-async";
 import type { Session } from "@/lib/types";
 import { ChevronIcon } from "@/components/icons";
+import { BirthdayCard, featured } from "@/components/birthday-card";
 
 export function RoomsView() {
   return <AuthGate>{(s) => <Rooms session={s} />}</AuthGate>;
@@ -15,6 +16,14 @@ export function RoomsView() {
 function Rooms({ session }: { session: Session }) {
   const rooms = useAsync(() => data.myRooms(), [session.userId]);
   const first = session.profile?.fullName.split(" ")[0];
+  // The next birthday across your rooms (never your own: upcomingCelebrations leaves it out).
+  const approvedIds = (rooms.data ?? []).filter((r) => r.myStatus === "approved").map((r) => r.id).join(",");
+  const upcoming = useAsync(
+    async () => (approvedIds ? (await Promise.all(approvedIds.split(",").map((id) => data.upcomingCelebrations(id)))).flat() : []),
+    [approvedIds],
+  );
+  const roomName = (id: string) => rooms.data?.find((r) => r.id === id)?.name;
+  const shown = featured(upcoming.data ?? []);
 
   return (
     <Page size="wide">
@@ -22,6 +31,13 @@ function Rooms({ session }: { session: Session }) {
         Hey <span className="hl">{first}</span>
       </h1>
       <p className="a-sub enter-2">Your class, hostel and club rooms.</p>
+      {shown.length > 0 && (
+        <div className="grid gap-3 lg:max-w-xl">
+          {shown.map((c) => (
+            <BirthdayCard key={c.id} celebration={c} roomName={(rooms.data?.length ?? 0) > 1 ? roomName(c.roomId) : undefined} />
+          ))}
+        </div>
+      )}
       <div className="lg:max-w-xl">
         <PushPrompt />
       </div>

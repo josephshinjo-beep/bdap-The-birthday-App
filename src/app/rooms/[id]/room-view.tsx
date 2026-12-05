@@ -1,15 +1,16 @@
 "use client";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AuthGate } from "@/components/auth-gate";
 import { ExpensesPanel } from "@/components/expenses-panel";
-import { Avatar, BackLink, Columns, Countdown, DateBlock, EmptyState, ErrorNote, Loading, Page, TabPanel, Tabs, roleLabel } from "@/components/ui";
+import { Avatar, BackLink, Columns, DateBlock, EmptyState, ErrorNote, Loading, Page, TabPanel, Tabs, roleLabel } from "@/components/ui";
 import { data } from "@/lib/data";
 import { daysBetween, nextBirthday, parseISODate, relativeDays, todayIST } from "@/lib/dates";
 import { useAsync } from "@/lib/use-async";
 import { isAdminRole, type Celebration, type Member, type Room, type Session } from "@/lib/types";
 import { ChevronIcon } from "@/components/icons";
+import { BirthdayCard, featured } from "@/components/birthday-card";
 
 export function RoomView() {
   return <AuthGate>{(s) => <RoomLoader session={s} />}</AuthGate>;
@@ -198,23 +199,16 @@ function Upcoming({ room, members, celebrations, me }: { room: Room; members: Me
 }
 
 /** The pink "next secret celebration" card (or the next birthday if none is this week). */
-function NextCard({ room, members, celebrations, me }: { room: Room; members: Member[]; celebrations: Celebration[]; me: string }) {
-  const headingId = useId();
+function NextCard({ members, celebrations, me }: { room?: Room; members: Member[]; celebrations: Celebration[]; me: string }) {
   const today = todayIST();
-  const next = celebrations[0];
-  if (next) {
-    const first = next.birthdayName.split(" ")[0];
+  const shown = featured(celebrations);
+  if (shown.length) {
     return (
-      <section aria-labelledby={headingId} className="relative flex flex-col gap-2.5 overflow-hidden rounded-[20px] bg-accent p-4 text-white lg:gap-3.5 lg:p-6">
-        <span className="pill pill-glass self-start">Top secret · {first} can&apos;t see this</span>
-        <h2 id={headingId} className="font-display text-2xl font-extrabold leading-[1.05] text-white lg:text-[28px]">
-          {first}&apos;s birthday is {relativeDays(daysBetween(today, next.date))}
-        </h2>
-        <Countdown date={next.date} tone="pink" />
-        <Link href={`/rooms/${room.id}/surprise/${next.id}`} className="btn-on-pink">
-          Open the surprise
-        </Link>
-      </section>
+      <div className="flex flex-col gap-3">
+        {shown.map((c) => (
+          <BirthdayCard key={c.id} celebration={c} />
+        ))}
+      </div>
     );
   }
   const other = members
