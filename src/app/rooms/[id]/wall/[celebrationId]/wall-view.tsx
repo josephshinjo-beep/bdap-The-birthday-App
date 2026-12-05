@@ -89,7 +89,10 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
               : `Stick a note for ${first}. Drag your own notes to move them. ${first} sees the wall on their birthday.`}
           </p>
         </div>
-        <ShareCardButton info={info} wishes={wishes} />
+        <div className="flex flex-wrap gap-2">
+          {isMe && info.revealed && <WhatsAppShare info={info} first={first!} />}
+          <ShareCardButton info={info} wishes={wishes} />
+        </div>
       </div>
 
       {info.plan && (
@@ -299,6 +302,20 @@ function Composer({ celebrationId, firstName, onAdded }: { celebrationId: string
 }
 
 /** One tap: a designed story card (with the plan) for Instagram. */
+/** Opens WhatsApp with the wall link. Only the birthday person sees this, on their day. */
+function WhatsAppShare({ info, first }: { info: WallInfo; first: string }) {
+  function open() {
+    const url = `${window.location.origin}/rooms/${info.roomId}/wall/${info.celebrationId}`;
+    const text = `Thank you for the birthday wishes, ${info.roomName}! Here's my wall on bdap: ${url}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
+  }
+  return (
+    <button type="button" className="btn" onClick={open} aria-label={`Share ${first}'s wall on WhatsApp`}>
+      Share on WhatsApp
+    </button>
+  );
+}
+
 function ShareCardButton({ info, wishes }: { info: WallInfo; wishes: Wish[] }) {
   const [open, setOpen] = useState(false);
   const [theme, setTheme] = useState<CardTheme>("party");

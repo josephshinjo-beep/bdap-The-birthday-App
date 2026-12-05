@@ -5,6 +5,7 @@ import { PushPrompt } from "@/components/push-prompt";
 import { EmptyState, Loading, Page, RoomBadge, roleLabel } from "@/components/ui";
 import { data } from "@/lib/data";
 import { useAsync } from "@/lib/use-async";
+import { todayIST } from "@/lib/dates";
 import type { Session } from "@/lib/types";
 import { ChevronIcon } from "@/components/icons";
 import { BirthdayCard, featured } from "@/components/birthday-card";
@@ -22,6 +23,8 @@ function Rooms({ session }: { session: Session }) {
     async () => (approvedIds ? (await Promise.all(approvedIds.split(",").map((id) => data.upcomingCelebrations(id)))).flat() : []),
     [approvedIds],
   );
+  const myWalls = useAsync(() => data.myBirthdayWalls(), [session.userId]);
+  const todayWalls = (myWalls.data ?? []).filter((w) => w.date === todayIST());
   const roomName = (id: string) => rooms.data?.find((r) => r.id === id)?.name;
   const shown = featured(upcoming.data ?? []);
 
@@ -31,6 +34,17 @@ function Rooms({ session }: { session: Session }) {
         Hey <span className="hl">{first}</span>
       </h1>
       <p className="a-sub enter-2">Your class, hostel and club rooms.</p>
+      {todayWalls.map((w) => (
+        <Link key={w.celebrationId} href={`/rooms/${w.roomId}/wall/${w.celebrationId}`} className="tilt pop-in flex items-center justify-between gap-3 rounded-[20px] bg-accent p-4 text-white lg:max-w-xl lg:p-6">
+          <span>
+            <b className="block font-display text-2xl font-extrabold">Happy birthday, {first}!</b>
+            <span className="text-sm text-white/90">
+              {w.wishCount ? `${w.wishCount} ${w.wishCount === 1 ? "note" : "notes"} from ${w.roomName} are waiting.` : `Your wall in ${w.roomName} is ready.`}
+            </span>
+          </span>
+          <ChevronIcon className="text-2xl" />
+        </Link>
+      ))}
       {shown.length > 0 && (
         <div className="grid gap-3 lg:max-w-xl">
           {shown.map((c) => (

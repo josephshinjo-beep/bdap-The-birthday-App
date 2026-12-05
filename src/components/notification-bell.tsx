@@ -112,16 +112,17 @@ export function NotificationBell() {
                       setOpen(false);
                       if (!n.readAt) void data.markNotificationsRead([n.id]).then(() => setItems((l) => l.map((x) => (x.id === n.id ? { ...x, readAt: new Date().toISOString() } : x))));
                     }}
-                    className={`flex gap-3 border-b border-line px-4 py-3 hover:bg-surface-2 ${n.priority && !n.readAt ? "bg-[var(--pill-pink-bg)]" : ""}`}
+                    className={`flex gap-3 border-b border-line px-4 py-3 hover:bg-surface-2 ${n.kind === "birthday_wish" ? "bg-accent text-white hover:bg-accent" : n.priority && !n.readAt ? "bg-[var(--pill-pink-bg)]" : ""}`}
                   >
                     <span aria-hidden="true" className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${n.readAt ? "bg-transparent" : "bg-accent"}`} />
                     <span className="min-w-0">
-                      <span className="block text-sm font-bold text-plum">
-                        {n.priority && !n.readAt && <span className="mr-1.5 rounded-full bg-accent px-1.5 py-0.5 align-middle text-[10px] font-bold text-white">Priority</span>}
+                      <span className={`block text-sm font-bold ${n.kind === "birthday_wish" ? "font-display text-base text-white" : "text-plum"}`}>
+                        {n.kind !== "birthday_wish" && n.priority && !n.readAt && <span className="mr-1.5 rounded-full bg-accent px-1.5 py-0.5 align-middle text-[10px] font-bold text-white">Priority</span>}
                         {n.title}
                       </span>
-                      <span className="block text-sm text-muted">{n.body}</span>
-                      <span className="block text-xs text-muted">{timeAgo(n.createdAt)}{!n.readAt && <span className="sr-only">, unread</span>}</span>
+                      <span className={`block text-sm ${n.kind === "birthday_wish" ? "text-white" : "text-muted"}`}>{n.body}</span>
+                      {n.kind === "birthday_wish" && <span className="mt-1.5 inline-block rounded-full bg-surface px-3 py-1 text-xs font-bold text-plum">Open your wall</span>}
+                      <span className={`block text-xs ${n.kind === "birthday_wish" ? "text-white/80" : "text-muted"}`}>{timeAgo(n.createdAt)}{!n.readAt && <span className="sr-only">, unread</span>}</span>
                     </span>
                   </Link>
                 </li>
