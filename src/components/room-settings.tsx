@@ -35,13 +35,18 @@ export function settingsValid(s: RoomSettingsInput) {
 
 /** Room name, amount mode, payers per UPI ID and reminder switches. */
 export function RoomSettingsFields({ value, onChange }: { value: RoomSettingsInput; onChange: (v: RoomSettingsInput) => void }) {
-  const ids = { name: useId(), amount: useId(), payers: useId(), payersHint: useId() };
+  const ids = { name: useId(), amount: useId(), payers: useId(), payersHint: useId(), payersError: useId() };
   const set = <K extends keyof RoomSettingsInput>(k: K, v: RoomSettingsInput[K]) => onChange({ ...value, [k]: v });
   // What's typed in "Other amount". Kept separately so typing 200 isn't wiped when it
   // passes through 20 (a chip value) on the way.
   const [custom, setCustom] = useState("");
   const customShown =
     custom !== "" && Number(custom) === value.amount ? custom : value.amount != null && !AMOUNTS.includes(value.amount) ? String(value.amount) : "";
+  // Same idea for "Payers per UPI ID": keep the raw text so clearing the box doesn't
+  // snap it back to 1 and typing "2" doesn't turn into "12".
+  const [payersText, setPayersText] = useState(String(value.payersPerUpi));
+  const payersNum = Number(payersText);
+  const payersBad = payersText === "" || !Number.isInteger(payersNum) || payersNum < 1 || payersNum > 1000;
 
   return (
     <div className="flex flex-col gap-3.5">
@@ -104,16 +109,28 @@ export function RoomSettingsFields({ value, onChange }: { value: RoomSettingsInp
         <input
           id={ids.payers}
           className="field"
-          type="number"
+          type="text"
           inputMode="numeric"
-          min={1}
-          max={1000}
-          aria-describedby={ids.payersHint}
-          value={value.payersPerUpi}
-          onChange={(e) => set("payersPerUpi", Math.max(1, Math.round(Number(e.target.value) || 1)))}
+          pattern="[0-9]*"
+          maxLength={4}
+          aria-describedby={payersBad ? `${ids.payersHint} ${ids.payersError}` : ids.payersHint}
+          aria-invalid={payersBad || undefined}
+          value={payersText}
+          onChange={(e) => {
+            const text = e.target.value.replace(/\D/g, "").slice(0, 4);
+            setPayersText(text);
+            set("payersPerUpi", text === "" ? 0 : Number(text));
+          }}
         />
       </div>
-      <p id={ids.payersHint} className="hint -mt-2.5">Once a UPI ID has this many people, the next payer gets the next UPI ID.</p>
+      <ErrorNote>
+        {payersBad ? (
+          <span id={ids.payersError}>
+            {payersText === "" ? "Enter a number between 1 and 1000." : payersNum > 1000 ? "Keep it between 1 and 1000." : "It has to be at least 1."}
+          </span>
+        ) : null}
+      </ErrorNote>
+      <p id={ids.payersHint} className={payersBad ? "hint" : "hint -mt-2.5"}>Once a UPI ID has this many people, the next payer gets the next UPI ID.</p>
 
       <fieldset className="card">
         <legend className="sr-only">Reminders and their times</legend>
