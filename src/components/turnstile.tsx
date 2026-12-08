@@ -81,5 +81,5 @@ export function Turnstile({ siteKey, onToken }: { siteKey: string; onToken: (tok
     };
   }, [siteKey]);
 
-  return <div ref={holder} className="mt-4 min-h-[65px] w-full" />;
+  return <div ref={holder} className="min-h-[65px] w-full" />;
 }
