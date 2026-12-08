@@ -9,6 +9,10 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Let a phone on the same Wi-Fi load the dev server (Next blocks non-localhost
+  // origins by default, which leaves the page unhydrated and buttons dead).
+  // If your laptop's LAN IP changes, update this entry and restart `npm run dev`.
+  allowedDevOrigins: ["192.168.1.4"],
   experimental: {
     // Vercel restores .next/cache between deploys; a warm Turbopack build cache shipped a
     // stale globals.css (new rules missing on the live site). Builds take seconds, so skip it.
