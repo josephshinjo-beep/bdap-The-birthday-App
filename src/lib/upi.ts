@@ -86,6 +86,17 @@ export function formatRupees(amount: number): string {
   return "₹" + amount.toLocaleString("en-IN");
 }
 
+/**
+ * WhatsApp has no public link that starts a UPI payment, so "Pay by WhatsApp" opens a
+ * chat with the payee details and the upi:// pay link in the message, ready to send.
+ */
+export function buildWhatsAppPayLink({ upiId, payeeName, amount, note }: UpiLinkInput): string {
+  const what = note ? (amount ? `Paying ${formatRupees(amount)} for ${note}.` : `Paying for ${note}.`) : "Paying my share.";
+  const to = payeeName ? `To ${payeeName} (${upiId})` : `To ${upiId}`;
+  const message = [what, to, buildUpiLink({ upiId, payeeName, amount, note })].join("\n");
+  return `https://wa.me/?text=${encodeURIComponent(message)}`;
+}
+
 /** Navi's Android app id. Navi lets a link pay a personal UPI ID that other apps block. */
 export const NAVI_PACKAGE = "com.naviapp";
 

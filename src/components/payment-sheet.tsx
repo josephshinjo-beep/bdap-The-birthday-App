@@ -6,7 +6,7 @@ import QRCode from "qrcode";
 import { useEffect, useRef, useState } from "react";
 import { isIOS } from "./install-prompt";
 import { LockIcon } from "./icons";
-import { buildUpiLink, formatRupees, naviLink } from "@/lib/upi";
+import { buildUpiLink, buildWhatsAppPayLink, formatRupees, naviLink } from "@/lib/upi";
 import { checkContribution } from "@/lib/split";
 import { BRAND } from "@/styles/brand-colors";
 
@@ -58,6 +58,7 @@ export function PaymentSheet({
   // Navi pays personal UPI IDs from a link; other apps block it (UPI Risk Policy).
   // The sheet only renders once opened (after hydration), so reading navigator is safe.
   const appLink = naviLink(link, typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent));
+  const whatsappLink = buildWhatsAppPayLink({ upiId: payee.upiId, payeeName: payee.name, amount, note });
   const qrSrc = payee.qrImageUrl ?? qr;
 
   useEffect(() => {
@@ -242,6 +243,17 @@ export function PaymentSheet({
               Pay {amount ? formatRupees(amount) : ""} with Navi
             </a>
             <p className="-mt-2 text-center text-xs text-muted">No Navi? Use the QR.</p>
+
+            <a
+              href={tooLow ? undefined : whatsappLink}
+              aria-disabled={tooLow ? true : undefined}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`btn-secondary w-full ${tooLow ? "pointer-events-none opacity-50" : ""}`}
+            >
+              Pay by WhatsApp
+            </a>
+            <p className="-mt-2 text-center text-xs text-muted">Opens WhatsApp with the UPI link ready to send.</p>
 
             {error && (
               <p className="text-center text-sm font-bold text-danger" role="alert">

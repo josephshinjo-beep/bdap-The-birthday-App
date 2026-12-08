@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildUpiLink, isValidUpiId, naviLink, pickUpiAccount, type RotationAccount } from "./upi";
+import { buildUpiLink, buildWhatsAppPayLink, isValidUpiId, naviLink, pickUpiAccount, type RotationAccount } from "./upi";
 
 const acc = (id: string, sortOrder: number, assignedCount = 0, ownerUserId: string | null = null, active = true): RotationAccount => ({
   id,
@@ -77,6 +77,25 @@ describe("buildUpiLink", () => {
     const link = buildUpiLink({ upiId: "a@ybl", payeeName: "🎂", amount: 1, note: "x".repeat(80) });
     expect(link).toContain("pn=Payee&");
     expect(link).toMatch(/tn=x{40}$/);
+  });
+});
+
+describe("buildWhatsAppPayLink", () => {
+  const text = (url: string) => decodeURIComponent(url.slice("https://wa.me/?text=".length));
+
+  it("opens WhatsApp with the amount, payee and UPI link in the message", () => {
+    const url = buildWhatsAppPayLink({ upiId: "aarav@okaxis", payeeName: "Aarav S", amount: 50, note: "Riya birthday" });
+    expect(url.startsWith("https://wa.me/?text=")).toBe(true);
+    const msg = text(url);
+    expect(msg).toContain("Paying ₹50 for Riya birthday.");
+    expect(msg).toContain("To Aarav S (aarav@okaxis)");
+    expect(msg).toContain("upi://pay?pa=aarav@okaxis&pn=Aarav%20S&am=50.00&cu=INR&tn=Riya%20birthday");
+  });
+
+  it("handles any-amount rooms and a missing payee name", () => {
+    const msg = text(buildWhatsAppPayLink({ upiId: "a@ybl", payeeName: "", amount: null, note: "Bus trip" }));
+    expect(msg).toContain("Paying for Bus trip.");
+    expect(msg).toContain("To a@ybl");
   });
 });
 
