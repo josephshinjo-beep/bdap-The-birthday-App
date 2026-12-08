@@ -47,7 +47,8 @@ function RoomHome({ room, session }: { room: Room; session: Session }) {
   const initialTab = params.get("tab") as Tab | null;
   const [tab, setTab] = useState<Tab>(initialTab && TABS.includes(initialTab) ? initialTab : "upcoming");
   const walls = useAsync(() => data.myBirthdayWalls(), [session.userId]);
-  const myWall = (walls.data ?? []).find((w) => w.roomId === room.id);
+  // Don't tell the birthday person their wall is "ready" while it's still empty.
+  const myWall = (walls.data ?? []).find((w) => w.roomId === room.id && w.wishCount > 0);
   const members = useAsync(() => data.listMembers(room.id), [room.id]);
   const celebrations = useAsync(() => data.upcomingCelebrations(room.id), [room.id]);
   const isAdmin = isAdminRole(room.myRole) && !viewAsMember;
@@ -80,7 +81,7 @@ function RoomHome({ room, session }: { room: Room; session: Session }) {
           <span>
             <b className="block font-display text-xl">Happy birthday! Your wall is ready</b>
             <span className="text-sm text-plum-soft">
-              {myWall.wishCount ? `${myWall.wishCount} notes from ${room.name} are waiting for you.` : `Your classmates are writing on it.`}
+              {myWall.wishCount} {myWall.wishCount === 1 ? "note" : "notes"} from {room.name} {myWall.wishCount === 1 ? "is" : "are"} waiting for you.
             </span>
           </span>
           <ChevronIcon className="text-2xl" />

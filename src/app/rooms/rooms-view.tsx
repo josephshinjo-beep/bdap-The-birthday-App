@@ -24,7 +24,8 @@ function Rooms({ session }: { session: Session }) {
     [approvedIds],
   );
   const myWalls = useAsync(() => data.myBirthdayWalls(), [session.userId]);
-  const todayWalls = (myWalls.data ?? []).filter((w) => w.date === todayIST());
+  // Only announce a wall once someone has actually written on it.
+  const todayWalls = (myWalls.data ?? []).filter((w) => w.date === todayIST() && w.wishCount > 0);
   const roomName = (id: string) => rooms.data?.find((r) => r.id === id)?.name;
   const shown = featured(upcoming.data ?? []);
 
@@ -39,7 +40,7 @@ function Rooms({ session }: { session: Session }) {
           <span>
             <b className="block font-display text-2xl font-extrabold">Happy birthday, {first}!</b>
             <span className="text-sm text-white/90">
-              {w.wishCount ? `${w.wishCount} ${w.wishCount === 1 ? "note" : "notes"} from ${w.roomName} are waiting.` : `Your wall in ${w.roomName} is ready.`}
+              {w.wishCount} {w.wishCount === 1 ? "note" : "notes"} from {w.roomName} {w.wishCount === 1 ? "is" : "are"} waiting.
             </span>
           </span>
           <ChevronIcon className="text-2xl" />
