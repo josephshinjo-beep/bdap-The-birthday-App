@@ -33,6 +33,7 @@ describe("pickWinner", () => {
 describe("priority and birth year", () => {
   it("marks birthday reminders as priority", () => {
     expect(isPriority("day_before")).toBe(true);
+    expect(isPriority("expense_reminder")).toBe(true);
     expect(isPriority("join_request")).toBe(false);
   });
   it("requires a birth year before the current year", () => {

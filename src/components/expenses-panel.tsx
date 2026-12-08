@@ -109,9 +109,13 @@ function ExpenseCard({ expense: e, room, isRep, isAdmin, reload }: { expense: Ex
   const closeSheet = useCallback(() => setSheet(false), []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const status = STATUS[e.status];
   const pct = e.eligibleCount ? Math.round((e.paidCount / e.eligibleCount) * 100) : 0;
+  const unpaid = Math.max(0, e.eligibleCount - e.paidCount);
+  // The admin who presses the button is never notified, so don't count them.
+  const unpaidOthers = Math.max(0, unpaid - (e.myPaidAt ? 0 : 1));
   const overdue = e.status === "approved" && e.dueDate && e.dueDate < todayIST() && !e.myPaidAt;
 
   async function run(fn: () => Promise<void>) {
@@ -122,6 +126,24 @@ function ExpenseCard({ expense: e, room, isRep, isAdmin, reload }: { expense: Ex
       reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "That didn't work.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remindUnpaid() {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const told = await data.remindExpenseUnpaid(e.id);
+      setNotice(
+        told === 0
+          ? "Everyone else has paid, so no reminder was sent."
+          : `Reminder pushed to ${told} ${told === 1 ? "person" : "people"} who haven't paid yet.`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't send the reminder.");
     } finally {
       setBusy(false);
     }
@@ -241,9 +263,19 @@ function ExpenseCard({ expense: e, room, isRep, isAdmin, reload }: { expense: Ex
         </div>
       )}
       {isAdmin && e.status === "approved" && (
-        <button type="button" className="btn-secondary btn-sm self-start" disabled={busy} onClick={() => run(() => data.closeExpense(e.id))}>
-          Close collection
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn-secondary btn-sm" disabled={busy || unpaidOthers === 0} onClick={remindUnpaid}>
+            Remind unpaid{unpaidOthers > 0 ? ` (${unpaidOthers})` : ""}
+          </button>
+          <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={() => run(() => data.closeExpense(e.id))}>
+            Close collection
+          </button>
+        </div>
+      )}
+      {notice && (
+        <p role="status" className="rounded-sm bg-[var(--pill-mint-bg)] px-3 py-2 text-sm font-bold text-[var(--pill-mint-ink)]">
+          {notice}
+        </p>
       )}
       {(isAdmin || (isRep && e.status === "requested")) &&
         (confirmDelete ? (

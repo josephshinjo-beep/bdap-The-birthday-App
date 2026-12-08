@@ -1239,6 +1239,27 @@ export const mockApi: DataApi = {
     persist(store);
   },
 
+  async remindExpenseUnpaid(expenseId) {
+    const me = requireUser();
+    const store = load();
+    const e = store.expenses.find((x) => x.id === expenseId);
+    if (!e || e.status !== "approved" || !isAdmin(store, e.roomId, me)) throw new DataError("not_allowed");
+    let count = 0;
+    for (const m of store.memberships) {
+      if (m.roomId !== e.roomId || m.status !== "approved" || m.userId === me) continue;
+      const paid = store.expensePayments.some((x) => x.expenseId === expenseId && x.userId === m.userId && x.paidAt);
+      if (paid) continue;
+      notify(store, m.userId, {
+        roomId: e.roomId, celebrationId: null, kind: "expense_reminder", title: `Reminder: ${e.title}`,
+        body: `Your ₹${e.splitAmount ?? e.totalAmount} share is still pending${e.dueDate ? ` · due ${formatISODayMonth(e.dueDate)}` : ""}. Tap to pay.`,
+        url: `/rooms/${e.roomId}?tab=expenses`,
+      });
+      count++;
+    }
+    persist(store);
+    return delay(count, 250);
+  },
+
   async closeExpense(expenseId) {
     const me = requireUser();
     const store = load();

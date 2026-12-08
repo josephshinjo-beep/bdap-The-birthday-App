@@ -107,6 +107,8 @@ export interface DataApi {
   markExpensePaid(expenseId: string, paid: boolean, amount?: number | null): Promise<void>;
   getExpensePayers(expenseId: string): Promise<Payer[]>;
   recordExpensePayment(expenseId: string, userId: string, paid: boolean, amount?: number | null): Promise<void>;
+  /** Admins: push a reminder to everyone in the split who hasn't paid yet. Returns how many were told. */
+  remindExpenseUnpaid(expenseId: string): Promise<number>;
   closeExpense(expenseId: string): Promise<void>;
   deleteExpense(expenseId: string): Promise<void>;
 

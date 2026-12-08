@@ -514,6 +514,12 @@ export const supabaseApi: DataApi = {
     if (error) fail(error);
   },
 
+  async remindExpenseUnpaid(expenseId) {
+    const { data, error } = await sb().rpc("remind_expense_unpaid", { p_expense: expenseId });
+    if (error) fail(error);
+    return (data ?? 0) as number;
+  },
+
   async closeExpense(expenseId) {
     const { error } = await sb().rpc("close_expense", { p_expense: expenseId });
     if (error) fail(error);

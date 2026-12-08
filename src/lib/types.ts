@@ -32,6 +32,7 @@ export type NotificationKind =
   | "birthday_wish"
   | "expense_request"
   | "expense_approved"
+  | "expense_reminder"
   | "poll_open"
   | "wall_ready"
   | "payment_claimed"
