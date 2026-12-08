@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AuthGate } from "@/components/auth-gate";
 import { GiftArt } from "@/components/gift";
@@ -75,6 +75,7 @@ const UNWRAP_KEY = (id: string) => `bdap-unwrapped-${id}`;
 
 function SurpriseFlow({ room, celebration }: { room: Room; celebration: Celebration }) {
   const first = celebration.birthdayName.split(" ")[0]!;
+  const router = useRouter();
   const [taps, setTaps] = useState(0);
   const [shaking, setShaking] = useState(false);
   const [surprise, setSurprise] = useState<Surprise | null>(null);
@@ -85,6 +86,7 @@ function SurpriseFlow({ room, celebration }: { room: Room; celebration: Celebrat
   const [myPaid, setMyPaid] = useState<MyPayment>({ paidAt: null, claimedAt: null, rejectedAt: null });
   const [justUnwrapped, setJustUnwrapped] = useState(false);
   const [poolTick, setPoolTick] = useState(0);
+  const routedToWall = useRef(false);
 
   function receive(s: Surprise) {
     setAmount(s.myAmount ?? s.splitAmount ?? (s.amountMode === "suggested" ? s.amount : null));
@@ -208,7 +210,14 @@ function SurpriseFlow({ room, celebration }: { room: Room; celebration: Celebrat
                       surprise.splitAmount != null ? amount ?? surprise.splitAmount : surprise.amountMode === "fixed" ? null : amount,
                     );
                     setMyPaid({ paidAt: null, claimedAt: paid ? new Date().toISOString() : null, rejectedAt: null });
-                    if (paid) celebrate();
+                    if (paid) {
+                      celebrate();
+                      // Let the "Sent for approval" tick land, then head to the wall to leave a note.
+                      if (!routedToWall.current) {
+                        routedToWall.current = true;
+                        setTimeout(() => router.push(`/rooms/${room.id}/wall/${celebration.id}?paid=1`), 1800);
+                      }
+                    }
                     setPoolTick((t) => t + 1);
                   }}
                 />

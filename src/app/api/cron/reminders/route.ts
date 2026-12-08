@@ -9,6 +9,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { hasCronSecret } from "@/lib/cron-auth";
 import { pushConfigProblem } from "@/lib/push";
 import { dispatchPendingPushes, pushNotifications, type DispatchResult, type PendingPush } from "@/lib/push-dispatch";
+import { cleanupWishMedia } from "@/lib/wish-media";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 
 const SWEEP_WINDOW_MS = 60 * 60 * 1000;
@@ -28,6 +29,16 @@ async function run(request: NextRequest) {
     return NextResponse.json({ error: "prepare_due_reminders failed" }, { status: 500 });
   }
   const created = (data ?? []) as PendingPush[];
+
+  // Wall photos are only meant to live until the birthday is over. A failure
+  // here must never stop reminders, so it is reported separately.
+  let cleanup: Awaited<ReturnType<typeof cleanupWishMedia>> | { error: string } = { expired: 0, removed: 0, orphans: 0 };
+  try {
+    cleanup = await cleanupWishMedia(admin);
+  } catch (error) {
+    console.error("wish media cleanup failed", error instanceof Error ? error.message : error);
+    cleanup = { error: "cleanup failed" };
+  }
 
   // Reported on every run, so a bad VAPID setting shows up before a reminder is actually due.
   const pushProblem = pushConfigProblem();
@@ -53,6 +64,7 @@ async function run(request: NextRequest) {
     at: at.toISOString(),
     notifications: created.length,
     push: { pushed: push.notifications, sent: push.sent, failed: push.failed, gone: push.gone },
+    cleanup,
     ...(pushProblem ? { pushProblem } : {}),
   });
 }

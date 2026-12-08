@@ -1,12 +1,13 @@
 "use client";
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useParams, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AuthGate } from "@/components/auth-gate";
 import { BackLink, EmptyState, ErrorNote, Loading, Page } from "@/components/ui";
 import { data } from "@/lib/data";
 import { celebrate } from "@/lib/confetti";
 import { formatISODayMonth } from "@/lib/dates";
+import { compressImage } from "@/lib/image";
 import { drawStoryCard, shareStoryCard, type CardTheme } from "@/lib/share-card";
 import { useAsync } from "@/lib/use-async";
 import type { Session, WallInfo, Wish, WishColor } from "@/lib/types";
@@ -47,6 +48,9 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
   const first = info.birthdayName.split(" ")[0];
   const isMe = info.isBirthdayPerson;
   const celebrated = useRef(false);
+  const params = useSearchParams();
+  const [paidOpen, setPaidOpen] = useState(params.get("paid") === "1" && !isMe);
+  const closePaid = useCallback(() => setPaidOpen(false), []);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -60,10 +64,24 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
     }
   }, [isMe, info.revealed]);
 
+  useEffect(() => {
+    if (!paidOpen) return;
+    // Don't replay the "payment sent" celebration on refresh or back.
+    window.history.replaceState(null, "", window.location.pathname);
+  }, [paidOpen]);
+
   const canMove = (w: Wish) => w.mine || (isMe && info.revealed);
 
   return (
     <Page size="wide">
+      {paidOpen && (
+        <PaidOverlay
+          info={info}
+          firstName={first!}
+          onClose={closePaid}
+          onAdded={() => reload()}
+        />
+      )}
       <BackLink href={`/rooms/${info.roomId}`}>{info.roomName}</BackLink>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
@@ -106,6 +124,118 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
 
       {!isMe && <Composer celebrationId={info.celebrationId} firstName={first!} onAdded={reload} />}
     </Page>
+  );
+}
+
+/** Right after "I've paid": celebrate, then let them write straight onto the wall. */
+function PaidOverlay({
+  info,
+  firstName,
+  onClose,
+  onAdded,
+}: {
+  info: WallInfo;
+  firstName: string;
+  onClose: () => void;
+  onAdded: () => void;
+}) {
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    celebrate();
+    const focus = setTimeout(() => noteRef.current?.focus(), 350);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    document.documentElement.style.overflow = "hidden";
+    return () => {
+      clearTimeout(focus);
+      window.removeEventListener("keydown", onKey);
+      document.documentElement.style.overflow = "";
+    };
+  }, [onClose]);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!message.trim()) return setError("Write a little something first.");
+    setBusy(true);
+    setError(null);
+    try {
+      await data.addWish(info.celebrationId, { message: message.trim(), isPrivate: false, color: "sun" });
+      setSent(true);
+      onAdded();
+      setTimeout(onClose, 1400);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't stick it up.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-plum/45 p-4 backdrop-blur-[2px]" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="paid-title"
+        className="pop-in relative my-8 w-full max-w-md rounded-xl border-2 border-plum bg-surface p-5 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button
+          type="button"
+          className="absolute right-2 top-2 grid h-10 w-10 place-items-center rounded-full text-lg font-bold text-muted hover:text-plum"
+          aria-label="Close"
+          onClick={onClose}
+        >
+          ✕
+        </button>
+        <div aria-hidden="true" className="mb-2 flex items-center justify-center gap-3 text-3xl">
+          <span className="float">🎉</span>
+          <span className="bob">🎂</span>
+          <span className="float">🎈</span>
+        </div>
+        <h2 id="paid-title" className="text-center font-display text-2xl font-bold text-plum">
+          {sent ? "Stuck on the wall!" : "You're in!"}
+        </h2>
+        <p className="mt-1 text-center text-sm text-muted" role={sent ? "status" : undefined}>
+          {sent
+            ? `${firstName} will see your note on the big day.`
+            : `Payment sent for approval. While you're here, leave a note on ${firstName}'s wall.`}
+        </p>
+
+        {sent ? (
+          <p aria-hidden="true" className="mt-4 text-center text-4xl">
+            🥳
+          </p>
+        ) : (
+          <form onSubmit={submit} className="mt-4 flex flex-col gap-3" noValidate>
+            <label htmlFor="paid-note" className="sr-only">
+              Your note for {firstName}
+            </label>
+            <textarea
+              ref={noteRef}
+              id="paid-note"
+              className="field min-h-24"
+              maxLength={500}
+              placeholder={`Happy birthday ${firstName}! …`}
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              style={{ background: colorBg("sun") }}
+            />
+            <ErrorNote>{error}</ErrorNote>
+            <button type="submit" className="btn w-full" disabled={busy || !message.trim()}>
+              {busy ? "Sticking…" : "Stick it on the wall"}
+            </button>
+            <button type="button" className="btn-secondary w-full" onClick={onClose}>
+              Maybe later
+            </button>
+          </form>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -205,12 +335,21 @@ function Board({
             onKeyUp={(e) => e.key.startsWith("Arrow") && void save(w.id)}
           >
             <span aria-hidden="true" className="absolute -top-2.5 left-1/2 h-5 w-16 -translate-x-1/2 rotate-[-3deg] bg-white/70 shadow-sm" />
+            {w.imageUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={w.imageUrl}
+                alt={`Photo or sticker from ${w.authorName.split(" ")[0]}`}
+                draggable={false}
+                className="mb-2 max-h-44 w-full rounded-sm border border-black/5 bg-white object-cover"
+              />
+            )}
             {w.isPrivate && (
               <span className="mb-1 inline-block rounded-full bg-plum px-2 py-0.5 text-[10px] font-bold text-white">
                 <LockIcon /> {isMe ? "Only you can read this" : "Private"}
               </span>
             )}
-            <p className="whitespace-pre-wrap break-words">{w.message}</p>
+            {w.message && <p className="whitespace-pre-wrap break-words">{w.message}</p>}
             <p className="mt-2 text-right text-xs font-bold text-muted">{w.authorName.split(" ")[0]}</p>
             {w.mine && (
               <button
@@ -238,16 +377,52 @@ function Composer({ celebrationId, firstName, onAdded }: { celebrationId: string
   const [isPrivate, setPrivate] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const photoUrlRef = useRef<string | null>(null);
+
+  useEffect(() => () => {
+    if (photoUrlRef.current) URL.revokeObjectURL(photoUrlRef.current);
+  }, []);
+
+  function clearPhoto() {
+    if (photoUrlRef.current) URL.revokeObjectURL(photoUrlRef.current);
+    photoUrlRef.current = null;
+    setPhotoUrl(null);
+    setPhoto(null);
+    if (fileRef.current) fileRef.current.value = "";
+  }
+
+  async function pickPhoto(file: File) {
+    setPreparing(true);
+    setError(null);
+    try {
+      const small = await compressImage(file);
+      clearPhoto();
+      photoUrlRef.current = URL.createObjectURL(small);
+      setPhoto(small);
+      setPhotoUrl(photoUrlRef.current);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't use that image.");
+    } finally {
+      setPreparing(false);
+    }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!message.trim()) return setError("Write something first.");
+    if (!message.trim() && !photo) return setError("Write something or add a photo.");
     setBusy(true);
     setError(null);
     try {
-      await data.addWish(celebrationId, { message: message.trim(), isPrivate, color });
+      let imageUrl: string | null = null;
+      if (photo) imageUrl = await data.uploadWishPhoto(celebrationId, photo);
+      await data.addWish(celebrationId, { message: message.trim(), isPrivate, color, imageUrl });
       setMessage("");
       setPrivate(false);
+      clearPhoto();
       onAdded();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't stick it up.");
@@ -286,6 +461,34 @@ function Composer({ celebrationId, firstName, onAdded }: { celebrationId: string
         </fieldset>
         <span className="hint">{message.length}/500</span>
       </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={(e) => e.target.files?.[0] && pickPhoto(e.target.files[0])}
+        />
+        <button type="button" className="btn-secondary btn-sm" disabled={busy || preparing} onClick={() => fileRef.current?.click()}>
+          {preparing ? "Preparing photo…" : photo ? "Change photo" : "Add photo or sticker"}
+        </button>
+        {photo && (
+          <button type="button" className="text-[13px] font-bold text-danger underline underline-offset-2" disabled={busy} onClick={clearPhoto}>
+            Remove
+          </button>
+        )}
+        <span className="hint">Shrunk before upload, removed after the birthday.</span>
+      </div>
+      {photoUrl && (
+        <div className="w-fit rounded-md border border-line bg-surface-2 p-1.5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={photoUrl} alt="Preview of the photo or sticker you're adding" className="max-h-40 max-w-full rounded-sm object-contain" />
+        </div>
+      )}
+
       <label className="flex min-h-11 cursor-pointer items-start gap-2.5 text-sm">
         <input type="checkbox" className="mt-0.5 h-5 w-5 accent-[var(--plum)]" checked={isPrivate} onChange={(e) => setPrivate(e.target.checked)} />
         <span>
@@ -294,7 +497,7 @@ function Composer({ celebrationId, firstName, onAdded }: { celebrationId: string
         </span>
       </label>
       <ErrorNote>{error}</ErrorNote>
-      <button type="submit" className="btn" disabled={busy || !message.trim()}>
+      <button type="submit" className="btn" disabled={busy || preparing || (!message.trim() && !photo)}>
         {busy ? "Sticking…" : isPrivate ? `Send privately to ${firstName}` : "Stick it on the wall"}
       </button>
     </form>

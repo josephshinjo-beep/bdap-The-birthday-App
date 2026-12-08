@@ -118,6 +118,7 @@ interface StoredWish {
   celebrationId: string;
   authorId: string;
   message: string;
+  imageUrl?: string | null;
   isPrivate: boolean;
   color: WishColor;
   x: number;
@@ -1299,8 +1300,17 @@ export const mockApi: DataApi = {
         plan: !isMe && (decision === "celebrate" || isAdmin(store, roomId, me)) ? store.celDetails[celebrationId]?.plan ?? null : null,
         wishCount: all.length,
       },
-      wishes: visible.map((w) => ({ ...w, authorName: store.profiles.find((x) => x.id === w.authorId)?.fullName ?? "A classmate", mine: w.authorId === me })),
+      wishes: visible.map((w) => ({ ...w, imageUrl: w.imageUrl ?? null, authorName: store.profiles.find((x) => x.id === w.authorId)?.fullName ?? "A classmate", mine: w.authorId === me })),
     }, 80);
+  },
+
+  async uploadWishPhoto(_celebrationId, file) {
+    return new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(new DataError("unknown", "Could not read the image."));
+      reader.readAsDataURL(file);
+    });
   },
 
   async addWish(celebrationId, input) {
@@ -1308,10 +1318,11 @@ export const mockApi: DataApi = {
     const store = load();
     const [, roomId, bdayId] = celebrationId.split(".");
     if (!roomId || bdayId === me || !isMember(store, roomId, me)) throw new DataError("not_found");
-    if (!input.message.trim()) throw new DataError("invalid_input", "Write something first.");
+    const message = input.message.trim();
+    if (!message && !input.imageUrl) throw new DataError("invalid_input", "Write something or add a photo.");
     if (store.wishes.filter((w) => w.celebrationId === celebrationId && w.authorId === me).length >= 5) throw new DataError("invalid_input", "Up to 5 notes each.");
     store.wishes.push({
-      id: uid("wish"), celebrationId, authorId: me, message: input.message.trim().slice(0, 500), isPrivate: input.isPrivate, color: input.color,
+      id: uid("wish"), celebrationId, authorId: me, message: message.slice(0, 500), imageUrl: input.imageUrl ?? null, isPrivate: input.isPrivate, color: input.color,
       x: 4 + Math.random() * 70, y: 4 + Math.random() * 72, rotation: -6 + Math.random() * 12, createdAt: new Date().toISOString(),
     });
     persist(store);

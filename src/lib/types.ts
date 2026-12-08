@@ -301,6 +301,8 @@ export interface Wish {
   authorId: string;
   authorName: string;
   message: string;
+  /** A photo or sticker uploaded with the note (removed after the birthday). */
+  imageUrl: string | null;
   /** Only the birthday person (and the author) can read it. */
   isPrivate: boolean;
   color: WishColor;
@@ -315,6 +317,7 @@ export interface WishInput {
   message: string;
   isPrivate: boolean;
   color: WishColor;
+  imageUrl?: string | null;
 }
 
 export interface WallInfo {

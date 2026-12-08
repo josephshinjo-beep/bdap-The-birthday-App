@@ -547,14 +547,30 @@ export const supabaseApi: DataApi = {
         revealed: i.revealed, isBirthdayPerson: i.is_birthday_person, plan: i.plan, wishCount: i.wish_count,
       },
       wishes: (wishRows as Row[]).map((w) => ({
-        id: w.id, celebrationId, authorId: w.author_id, authorName: w.author_name, message: w.message, isPrivate: w.is_private,
-        color: w.color, x: w.x, y: w.y, rotation: w.rotation, createdAt: w.created_at, mine: w.author_id === me,
+        id: w.id, celebrationId, authorId: w.author_id, authorName: w.author_name, message: w.message, imageUrl: w.image_url ?? null,
+        isPrivate: w.is_private, color: w.color, x: w.x, y: w.y, rotation: w.rotation, createdAt: w.created_at, mine: w.author_id === me,
       })),
     };
   },
 
+  async uploadWishPhoto(celebrationId, file) {
+    const me = await uid();
+    const ext = file.type === "image/png" ? "png" : "jpg";
+    const unique = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const path = `${me}/${celebrationId}-${unique}.${ext}`;
+    const { error } = await sb().storage.from("wish-media").upload(path, file, { contentType: file.type, upsert: false });
+    if (error) fail(error);
+    return sb().storage.from("wish-media").getPublicUrl(path).data.publicUrl;
+  },
+
   async addWish(celebrationId, input) {
-    const { error } = await sb().rpc("add_wish", { p_celebration: celebrationId, p_message: input.message, p_private: input.isPrivate, p_color: input.color });
+    const { error } = await sb().rpc("add_wish", {
+      p_celebration: celebrationId,
+      p_message: input.message,
+      p_private: input.isPrivate,
+      p_color: input.color,
+      p_image_url: input.imageUrl ?? null,
+    });
     if (error) fail(error);
   },
 

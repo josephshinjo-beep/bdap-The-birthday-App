@@ -114,6 +114,8 @@ export interface DataApi {
 
   // the birthday wall (revealed to the birthday person on the day)
   getWall(celebrationId: string): Promise<{ info: WallInfo; wishes: Wish[] } | null>;
+  /** Upload a photo or sticker for a wall note. The client compresses it first; returns its public URL. */
+  uploadWishPhoto(celebrationId: string, file: File): Promise<string>;
   addWish(celebrationId: string, input: WishInput): Promise<void>;
   moveWish(wishId: string, x: number, y: number): Promise<void>;
   deleteWish(wishId: string): Promise<void>;
