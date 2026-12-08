@@ -119,6 +119,8 @@ export interface DataApi {
   addWish(celebrationId: string, input: WishInput): Promise<void>;
   moveWish(wishId: string, x: number, y: number): Promise<void>;
   deleteWish(wishId: string): Promise<void>;
+  /** Remove an uploaded note photo from storage. Best-effort; the note is already gone. */
+  deleteWishPhoto(imageUrl: string): Promise<void>;
   /** The caller's own walls from the last 30 days (for the "your wall is ready" banner). */
   myBirthdayWalls(): Promise<{ celebrationId: string; roomId: string; roomName: string; date: string; wishCount: number }[]>;
 

@@ -1352,6 +1352,11 @@ export const mockApi: DataApi = {
     persist(store);
   },
 
+  async deleteWishPhoto() {
+    // Mock photos are data URLs stored inside the note itself, so deleting the
+    // note already removes them.
+  },
+
   async myBirthdayWalls() {
     const me = currentUserId();
     if (!me) return [];

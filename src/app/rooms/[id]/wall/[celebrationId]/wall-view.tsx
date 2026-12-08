@@ -195,7 +195,6 @@ function PhotoField({
             Remove
           </button>
         )}
-        <span className="hint">Shrunk before upload, removed after the birthday.</span>
       </div>
       {photo && preview && (
         <div className="w-fit rounded-md border border-line bg-surface-2 p-1.5">
@@ -442,7 +441,14 @@ function Board({
                 className="absolute -right-2 -top-2 grid h-7 w-7 place-items-center rounded-full bg-plum text-xs font-bold text-white"
                 aria-label="Delete your note"
                 onClick={async () => {
-                  await data.deleteWish(w.id).catch(() => {});
+                  const gone = await data.deleteWish(w.id).then(
+                    () => true,
+                    () => false,
+                  );
+                  // The note is gone, so bin its picture too. If storage says no
+                  // (e.g. it was uploaded from another account), the scheduled
+                  // sweep still removes it.
+                  if (gone && w.imageUrl) await data.deleteWishPhoto(w.imageUrl).catch(() => {});
                   onDeleted();
                 }}
               >

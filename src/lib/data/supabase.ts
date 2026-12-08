@@ -5,6 +5,7 @@
 import { addDays, todayIST } from "@/lib/dates";
 import { DECISION_WINDOW_DAYS } from "@/lib/reminders";
 import { splitAmount } from "@/lib/split";
+import { wishMediaPath } from "@/lib/wish-media-url";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import {
   DataError,
@@ -582,6 +583,18 @@ export const supabaseApi: DataApi = {
   async deleteWish(wishId) {
     const { error } = await sb().rpc("delete_wish", { p_wish: wishId });
     if (error) fail(error);
+  },
+
+  async deleteWishPhoto(imageUrl) {
+    const path = wishMediaPath(imageUrl);
+    if (!path) return;
+    // Best effort: the note is already gone, so a failure here only leaves the
+    // file for the scheduled sweep to remove.
+    try {
+      await sb().storage.from("wish-media").remove([path]);
+    } catch {
+      // ignore
+    }
   },
 
   async myBirthdayWalls() {
