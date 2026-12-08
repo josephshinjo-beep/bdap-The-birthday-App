@@ -127,6 +127,87 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
   );
 }
 
+/** Photo/sticker picker shared by the wall composer and the post-payment overlay. */
+function PhotoField({
+  photo,
+  onChange,
+  disabled = false,
+}: {
+  photo: File | null;
+  onChange: (file: File | null) => void;
+  disabled?: boolean;
+}) {
+  const [preview, setPreview] = useState<string | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const previewRef = useRef<string | null>(null);
+
+  useEffect(() => () => {
+    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+  }, []);
+
+  async function pick(file: File) {
+    setPreparing(true);
+    setError(null);
+    try {
+      const small = await compressImage(file);
+      if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+      previewRef.current = URL.createObjectURL(small);
+      setPreview(previewRef.current);
+      // Let the same file be picked again after a reset.
+      if (inputRef.current) inputRef.current.value = "";
+      onChange(small);
+    } catch (err) {
+      if (inputRef.current) inputRef.current.value = "";
+      setError(err instanceof Error ? err.message : "Couldn't use that image.");
+    } finally {
+      setPreparing(false);
+    }
+  }
+
+  function clear() {
+    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+    previewRef.current = null;
+    setPreview(null);
+    setError(null);
+    if (inputRef.current) inputRef.current.value = "";
+    onChange(null);
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={(e) => e.target.files?.[0] && pick(e.target.files[0])}
+        />
+        <button type="button" className="btn-secondary btn-sm" disabled={disabled || preparing} onClick={() => inputRef.current?.click()}>
+          {preparing ? "Preparing photo…" : photo ? "Change photo" : "Add photo or sticker"}
+        </button>
+        {photo && (
+          <button type="button" className="text-[13px] font-bold text-danger underline underline-offset-2" disabled={disabled} onClick={clear}>
+            Remove
+          </button>
+        )}
+        <span className="hint">Shrunk before upload, removed after the birthday.</span>
+      </div>
+      {photo && preview && (
+        <div className="w-fit rounded-md border border-line bg-surface-2 p-1.5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={preview} alt="Preview of the photo or sticker you're adding" className="max-h-40 max-w-full rounded-sm object-contain" />
+        </div>
+      )}
+      <ErrorNote>{error}</ErrorNote>
+    </div>
+  );
+}
+
 /** Right after "I've paid": celebrate, then let them write straight onto the wall. */
 function PaidOverlay({
   info,
@@ -140,6 +221,7 @@ function PaidOverlay({
   onAdded: () => void;
 }) {
   const [message, setMessage] = useState("");
+  const [photo, setPhoto] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -160,11 +242,13 @@ function PaidOverlay({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!message.trim()) return setError("Write a little something first.");
+    if (!message.trim() && !photo) return setError("Write something or add a photo.");
     setBusy(true);
     setError(null);
     try {
-      await data.addWish(info.celebrationId, { message: message.trim(), isPrivate: false, color: "sun" });
+      let imageUrl: string | null = null;
+      if (photo) imageUrl = await data.uploadWishPhoto(info.celebrationId, photo);
+      await data.addWish(info.celebrationId, { message: message.trim(), isPrivate: false, color: "sun", imageUrl });
       setSent(true);
       onAdded();
       setTimeout(onClose, 1400);
@@ -225,8 +309,9 @@ function PaidOverlay({
               onChange={(e) => setMessage(e.target.value)}
               style={{ background: colorBg("sun") }}
             />
+            <PhotoField photo={photo} onChange={setPhoto} disabled={busy} />
             <ErrorNote>{error}</ErrorNote>
-            <button type="submit" className="btn w-full" disabled={busy || !message.trim()}>
+            <button type="submit" className="btn w-full" disabled={busy || (!message.trim() && !photo)}>
               {busy ? "Sticking…" : "Stick it on the wall"}
             </button>
             <button type="button" className="btn-secondary w-full" onClick={onClose}>
@@ -378,38 +463,6 @@ function Composer({ celebrationId, firstName, onAdded }: { celebrationId: string
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [photo, setPhoto] = useState<File | null>(null);
-  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
-  const [preparing, setPreparing] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const photoUrlRef = useRef<string | null>(null);
-
-  useEffect(() => () => {
-    if (photoUrlRef.current) URL.revokeObjectURL(photoUrlRef.current);
-  }, []);
-
-  function clearPhoto() {
-    if (photoUrlRef.current) URL.revokeObjectURL(photoUrlRef.current);
-    photoUrlRef.current = null;
-    setPhotoUrl(null);
-    setPhoto(null);
-    if (fileRef.current) fileRef.current.value = "";
-  }
-
-  async function pickPhoto(file: File) {
-    setPreparing(true);
-    setError(null);
-    try {
-      const small = await compressImage(file);
-      clearPhoto();
-      photoUrlRef.current = URL.createObjectURL(small);
-      setPhoto(small);
-      setPhotoUrl(photoUrlRef.current);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't use that image.");
-    } finally {
-      setPreparing(false);
-    }
-  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -422,7 +475,7 @@ function Composer({ celebrationId, firstName, onAdded }: { celebrationId: string
       await data.addWish(celebrationId, { message: message.trim(), isPrivate, color, imageUrl });
       setMessage("");
       setPrivate(false);
-      clearPhoto();
+      setPhoto(null);
       onAdded();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't stick it up.");
@@ -462,32 +515,7 @@ function Composer({ celebrationId, firstName, onAdded }: { celebrationId: string
         <span className="hint">{message.length}/500</span>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/png,image/jpeg,image/webp"
-          className="sr-only"
-          tabIndex={-1}
-          aria-hidden="true"
-          onChange={(e) => e.target.files?.[0] && pickPhoto(e.target.files[0])}
-        />
-        <button type="button" className="btn-secondary btn-sm" disabled={busy || preparing} onClick={() => fileRef.current?.click()}>
-          {preparing ? "Preparing photo…" : photo ? "Change photo" : "Add photo or sticker"}
-        </button>
-        {photo && (
-          <button type="button" className="text-[13px] font-bold text-danger underline underline-offset-2" disabled={busy} onClick={clearPhoto}>
-            Remove
-          </button>
-        )}
-        <span className="hint">Shrunk before upload, removed after the birthday.</span>
-      </div>
-      {photoUrl && (
-        <div className="w-fit rounded-md border border-line bg-surface-2 p-1.5">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={photoUrl} alt="Preview of the photo or sticker you're adding" className="max-h-40 max-w-full rounded-sm object-contain" />
-        </div>
-      )}
+      <PhotoField photo={photo} onChange={setPhoto} disabled={busy} />
 
       <label className="flex min-h-11 cursor-pointer items-start gap-2.5 text-sm">
         <input type="checkbox" className="mt-0.5 h-5 w-5 accent-[var(--plum)]" checked={isPrivate} onChange={(e) => setPrivate(e.target.checked)} />
@@ -497,7 +525,7 @@ function Composer({ celebrationId, firstName, onAdded }: { celebrationId: string
         </span>
       </label>
       <ErrorNote>{error}</ErrorNote>
-      <button type="submit" className="btn" disabled={busy || preparing || (!message.trim() && !photo)}>
+      <button type="submit" className="btn" disabled={busy || (!message.trim() && !photo)}>
         {busy ? "Sticking…" : isPrivate ? `Send privately to ${firstName}` : "Stick it on the wall"}
       </button>
     </form>
