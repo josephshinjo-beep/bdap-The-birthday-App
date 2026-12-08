@@ -1297,6 +1297,7 @@ export const mockApi: DataApi = {
     return delay({
       info: {
         celebrationId, roomId, roomName: room.name, birthdayName: bday.fullName, date, revealed: today >= date, isBirthdayPerson: isMe,
+        canModerate: isAdmin(store, roomId, me),
         plan: !isMe && (decision === "celebrate" || isAdmin(store, roomId, me)) ? store.celDetails[celebrationId]?.plan ?? null : null,
         wishCount: all.length,
       },
@@ -1350,11 +1351,6 @@ export const mockApi: DataApi = {
     if (!(w.authorId === me || (isAdmin(store, roomId!, me) && bdayId !== me))) throw new DataError("not_allowed");
     store.wishes = store.wishes.filter((v) => v.id !== wishId);
     persist(store);
-  },
-
-  async deleteWishPhoto() {
-    // Mock photos are data URLs stored inside the note itself, so deleting the
-    // note already removes them.
   },
 
   async myBirthdayWalls() {

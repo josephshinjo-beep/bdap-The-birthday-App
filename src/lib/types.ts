@@ -329,6 +329,8 @@ export interface WallInfo {
   /** The birthday has arrived (the birthday person can see the wall). */
   revealed: boolean;
   isBirthdayPerson: boolean;
+  /** The viewer runs the room, so they can remove anyone's note. */
+  canModerate: boolean;
   plan: string | null;
   wishCount: number;
 }

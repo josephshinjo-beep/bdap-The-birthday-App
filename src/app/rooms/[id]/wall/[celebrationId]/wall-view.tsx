@@ -50,6 +50,7 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
   const celebrated = useRef(false);
   const params = useSearchParams();
   const [paidOpen, setPaidOpen] = useState(params.get("paid") === "1" && !isMe);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const closePaid = useCallback(() => setPaidOpen(false), []);
 
   useEffect(() => {
@@ -71,6 +72,8 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
   }, [paidOpen]);
 
   const canMove = (w: Wish) => w.mine || (isMe && info.revealed);
+  // Same rule the server enforces: your own note, or any note as a moderator.
+  const canDelete = (w: Wish) => w.mine || (info.canModerate && !isMe);
 
   return (
     <Page size="wide">
@@ -120,7 +123,8 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
         </p>
       )}
 
-      <Board wishes={wishes} setWishes={setWishes} canMove={canMove} isMe={isMe} firstName={first!} onDeleted={reload} />
+      <Board wishes={wishes} setWishes={setWishes} canMove={canMove} canDelete={canDelete} isMe={isMe} firstName={first!} onDeleted={reload} onError={setDeleteError} />
+      <ErrorNote>{deleteError}</ErrorNote>
 
       {!isMe && <Composer celebrationId={info.celebrationId} firstName={first!} onAdded={reload} />}
     </Page>
@@ -328,20 +332,35 @@ function Board({
   wishes,
   setWishes,
   canMove,
+  canDelete,
   isMe,
   firstName,
   onDeleted,
+  onError,
 }: {
   wishes: Wish[];
   setWishes: React.Dispatch<React.SetStateAction<Wish[]>>;
   canMove: (w: Wish) => boolean;
+  canDelete: (w: Wish) => boolean;
   isMe: boolean;
   firstName: string;
   onDeleted: () => void;
+  onError: (message: string | null) => void;
 }) {
   const boardRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: string; dx: number; dy: number; moved: boolean } | null>(null);
   const [top, setTop] = useState<string | null>(null);
+
+  async function remove(w: Wish) {
+    onError(null);
+    try {
+      // The server deletes the note and its uploaded photo in one go.
+      await data.deleteWish(w.id);
+      onDeleted();
+    } catch (err) {
+      onError(err instanceof Error ? err.message : "Couldn't delete that note. Try again.");
+    }
+  }
 
   function toPercent(clientX: number, clientY: number) {
     const r = boardRef.current!.getBoundingClientRect();
@@ -435,22 +454,12 @@ function Board({
             )}
             {w.message && <p className="whitespace-pre-wrap break-words">{w.message}</p>}
             <p className="mt-2 text-right text-xs font-bold text-muted">{w.authorName.split(" ")[0]}</p>
-            {w.mine && (
+            {canDelete(w) && (
               <button
                 type="button"
                 className="absolute -right-2 -top-2 grid h-7 w-7 place-items-center rounded-full bg-plum text-xs font-bold text-white"
-                aria-label="Delete your note"
-                onClick={async () => {
-                  const gone = await data.deleteWish(w.id).then(
-                    () => true,
-                    () => false,
-                  );
-                  // The note is gone, so bin its picture too. If storage says no
-                  // (e.g. it was uploaded from another account), the scheduled
-                  // sweep still removes it.
-                  if (gone && w.imageUrl) await data.deleteWishPhoto(w.imageUrl).catch(() => {});
-                  onDeleted();
-                }}
+                aria-label={w.mine ? "Delete your note" : `Delete the note from ${w.authorName.split(" ")[0]}`}
+                onClick={() => remove(w)}
               >
                 ✕
               </button>

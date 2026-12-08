@@ -5,7 +5,6 @@
 import { addDays, todayIST } from "@/lib/dates";
 import { DECISION_WINDOW_DAYS } from "@/lib/reminders";
 import { splitAmount } from "@/lib/split";
-import { wishMediaPath } from "@/lib/wish-media-url";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import {
   DataError,
@@ -542,10 +541,12 @@ export const supabaseApi: DataApi = {
     if (!i) return null;
     const { data: wishRows, error: wishError } = await sb().rpc("wall_wishes", { p_celebration: celebrationId });
     if (wishError) fail(wishError);
+    const { data: myRow } = await sb().from("memberships").select("role, status").eq("room_id", i.room_id).eq("user_id", me).maybeSingle();
     return {
       info: {
         celebrationId: i.celebration_id, roomId: i.room_id, roomName: i.room_name, birthdayName: i.birthday_name, date: i.celebration_date,
-        revealed: i.revealed, isBirthdayPerson: i.is_birthday_person, plan: i.plan, wishCount: i.wish_count,
+        revealed: i.revealed, isBirthdayPerson: i.is_birthday_person, canModerate: myRow?.status === "approved" && isAdminRole(myRow.role),
+        plan: i.plan, wishCount: i.wish_count,
       },
       wishes: (wishRows as Row[]).map((w) => ({
         id: w.id, celebrationId, authorId: w.author_id, authorName: w.author_name, message: w.message, imageUrl: w.image_url ?? null,
@@ -581,20 +582,18 @@ export const supabaseApi: DataApi = {
   },
 
   async deleteWish(wishId) {
-    const { error } = await sb().rpc("delete_wish", { p_wish: wishId });
-    if (error) fail(error);
-  },
-
-  async deleteWishPhoto(imageUrl) {
-    const path = wishMediaPath(imageUrl);
-    if (!path) return;
-    // Best effort: the note is already gone, so a failure here only leaves the
-    // file for the scheduled sweep to remove.
-    try {
-      await sb().storage.from("wish-media").remove([path]);
-    } catch {
-      // ignore
-    }
+    // One server call: it applies the same rule as delete_wish and also removes
+    // the note's uploaded photo, which the browser isn't allowed to do.
+    const res = await fetch("/api/wishes/delete", {
+      method: "DELETE",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ wishId }),
+    });
+    if (res.ok) return;
+    // Already gone: the wall just needs to reload.
+    if (res.status === 404) return;
+    const body = (await res.json().catch(() => null)) as { error?: string } | null;
+    fail({ message: body?.error ?? (res.status === 401 ? "not_signed_in" : "unknown") });
   },
 
   async myBirthdayWalls() {
