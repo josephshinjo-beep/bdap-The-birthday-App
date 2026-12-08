@@ -2,11 +2,14 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useSession } from "@/components/providers";
+import { Turnstile } from "@/components/turnstile";
 import { ErrorNote, Page } from "@/components/ui";
 import { GiftArt } from "@/components/gift";
 import { data, dataMode } from "@/lib/data";
 import { DEMO_USERS, setDemoUser, type DemoUserId } from "@/lib/data/mock";
 import { safeNext } from "@/lib/safe-next";
+
+const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 
 export function LoginView() {
   const params = useSearchParams();
@@ -14,7 +17,14 @@ export function LoginView() {
   const router = useRouter();
   const { session, loading } = useSession();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(params.get("error") ? "Sign-in didn't finish. Please try again." : null);
+  const [token, setToken] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(
+    params.get("error") === "check"
+      ? "The quick check expired. Please tick it again, then continue."
+      : params.get("error")
+        ? "Sign-in didn't finish. Please try again."
+        : null,
+  );
 
   useEffect(() => {
     if (loading || !session) return;
@@ -22,6 +32,26 @@ export function LoginView() {
   }, [loading, session, next, router]);
 
   async function google() {
+    if (TURNSTILE_SITE_KEY) {
+      if (!token) return setError("Please finish the quick check below, then try again.");
+      setBusy(true);
+      setError(null);
+      try {
+        const res = await fetch("/api/auth/google", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ token }),
+        });
+        if (!res.ok) {
+          const body = (await res.json().catch(() => null)) as { error?: string } | null;
+          throw new Error(body?.error ?? "The quick check didn't pass. Please try again.");
+        }
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Could not start Google sign-in.");
+        setBusy(false);
+        return;
+      }
+    }
     setBusy(true);
     setError(null);
     try {
@@ -40,6 +70,9 @@ export function LoginView() {
         </div>
         <h1 className="a-h mt-3">Log in to <span className="hl">bdap</span></h1>
         <p className="a-sub">Use your Google account. No passwords to remember.</p>
+        {TURNSTILE_SITE_KEY && (
+          <Turnstile siteKey={TURNSTILE_SITE_KEY} onToken={setToken} />
+        )}
         <button type="button" onClick={google} disabled={busy} className="btn-secondary mt-4 w-full">
           <svg aria-hidden="true" width="20" height="20" viewBox="0 0 48 48">
             <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
