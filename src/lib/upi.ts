@@ -15,6 +15,12 @@ export interface RotationResult {
   allFull: boolean;
 }
 
+/** Divide eligible payers evenly across active eligible UPI IDs (at least 1 per UPI ID). */
+export function autoPayersPerUpi(eligiblePayerCount: number, eligibleUpiCount: number): number {
+  if (eligibleUpiCount <= 0) return 1;
+  return Math.max(1, Math.ceil(Math.max(1, eligiblePayerCount) / eligibleUpiCount));
+}
+
 /**
  * Pick the UPI account for the next payer of a celebration.
  * 1. Skip inactive accounts and any account owned by the birthday person.

@@ -9,8 +9,8 @@ import { ErrorNote, Toggle } from "./ui";
 export const DEFAULT_SETTINGS: RoomSettingsInput = {
   name: "",
   college: "",
-  amountMode: "suggested",
-  amount: 50,
+  amountMode: "any",
+  amount: null,
   payersPerUpi: 20,
   remindWeekBefore: false,
   remindDayBefore: true,
@@ -31,23 +31,26 @@ const MODES: { id: AmountMode; label: string; hint: string }[] = [
 const AMOUNTS = [20, 50, 100];
 
 export function settingsValid(s: RoomSettingsInput) {
-  return s.name.trim().length > 0 && s.payersPerUpi >= 1 && s.payersPerUpi <= 1000 && (s.amountMode === "any" || (s.amount != null && s.amount >= 1 && s.amount <= 100000));
+  return s.name.trim().length > 0 && (s.amountMode === "any" || (s.amount != null && s.amount >= 1 && s.amount <= 100000));
 }
 
-/** Room name, amount mode, payers per UPI ID and reminder switches. */
-export function RoomSettingsFields({ value, onChange }: { value: RoomSettingsInput; onChange: (v: RoomSettingsInput) => void }) {
-  const ids = { name: useId(), college: useId(), amount: useId(), payers: useId(), payersHint: useId(), payersError: useId() };
+/** Room name, college, optional amount mode, and reminder switches. */
+export function RoomSettingsFields({
+  value,
+  onChange,
+  showAmount = false,
+}: {
+  value: RoomSettingsInput;
+  onChange: (v: RoomSettingsInput) => void;
+  showAmount?: boolean;
+}) {
+  const ids = { name: useId(), college: useId(), amount: useId() };
   const set = <K extends keyof RoomSettingsInput>(k: K, v: RoomSettingsInput[K]) => onChange({ ...value, [k]: v });
   // What's typed in "Other amount". Kept separately so typing 200 isn't wiped when it
   // passes through 20 (a chip value) on the way.
   const [custom, setCustom] = useState("");
   const customShown =
     custom !== "" && Number(custom) === value.amount ? custom : value.amount != null && !AMOUNTS.includes(value.amount) ? String(value.amount) : "";
-  // Same idea for "Payers per UPI ID": keep the raw text so clearing the box doesn't
-  // snap it back to 1 and typing "2" doesn't turn into "12".
-  const [payersText, setPayersText] = useState(String(value.payersPerUpi));
-  const payersNum = Number(payersText);
-  const payersBad = payersText === "" || !Number.isInteger(payersNum) || payersNum < 1 || payersNum > 1000;
 
   return (
     <div className="flex flex-col gap-3.5">
@@ -61,82 +64,58 @@ export function RoomSettingsFields({ value, onChange }: { value: RoomSettingsInp
         <input id={ids.college} className="field" placeholder="Your college name" maxLength={120} value={value.college} onChange={(e) => set("college", e.target.value)} />
       </div>
 
-      <fieldset>
-        <legend className="label mb-[5px]">How people chip in</legend>
-        <div className="seg">
-          {MODES.map((m) => (
-            <label key={m.id}>
-              <input type="radio" name="amount-mode" className="sr-only" checked={value.amountMode === m.id} onChange={() => set("amountMode", m.id)} />
-              {m.label}
-            </label>
-          ))}
-        </div>
-        <p className="hint mt-1">{MODES.find((m) => m.id === value.amountMode)?.hint}</p>
-      </fieldset>
+      {showAmount && (
+        <>
+          <fieldset>
+            <legend className="label mb-[5px]">How people chip in</legend>
+            <div className="seg">
+              {MODES.map((m) => (
+                <label key={m.id}>
+                  <input type="radio" name="amount-mode" className="sr-only" checked={value.amountMode === m.id} onChange={() => set("amountMode", m.id)} />
+                  {m.label}
+                </label>
+              ))}
+            </div>
+            <p className="hint mt-1">{MODES.find((m) => m.id === value.amountMode)?.hint}</p>
+          </fieldset>
 
-      {value.amountMode !== "any" && (
-        <fieldset>
-          <legend className="label mb-[5px]">{value.amountMode === "fixed" ? "Amount per person" : "Suggested amount"}</legend>
-          <div className="seg">
-            {AMOUNTS.map((a) => (
-              <button
-                key={a}
-                type="button"
-                aria-pressed={value.amount === a && customShown === ""}
-                onClick={() => {
-                  setCustom("");
-                  set("amount", a);
+          {value.amountMode !== "any" && (
+            <fieldset>
+              <legend className="label mb-[5px]">{value.amountMode === "fixed" ? "Amount per person" : "Suggested amount"}</legend>
+              <div className="seg">
+                {AMOUNTS.map((a) => (
+                  <button
+                    key={a}
+                    type="button"
+                    aria-pressed={value.amount === a && customShown === ""}
+                    onClick={() => {
+                      setCustom("");
+                      set("amount", a);
+                    }}
+                  >
+                    ₹{a}
+                  </button>
+                ))}
+              </div>
+              <label htmlFor={ids.amount} className="sr-only">Other amount in rupees</label>
+              <input
+                id={ids.amount}
+                className="field mt-1.5"
+                type="number"
+                inputMode="numeric"
+                placeholder="Other amount (₹)"
+                min={1}
+                max={100000}
+                value={customShown}
+                onChange={(e) => {
+                  setCustom(e.target.value);
+                  set("amount", e.target.value === "" ? null : Math.round(Number(e.target.value)));
                 }}
-              >
-                ₹{a}
-              </button>
-            ))}
-          </div>
-          <label htmlFor={ids.amount} className="sr-only">Other amount in rupees</label>
-          <input
-            id={ids.amount}
-            className="field mt-1.5"
-            type="number"
-            inputMode="numeric"
-            placeholder="Other amount (₹)"
-            min={1}
-            max={100000}
-            value={customShown}
-            onChange={(e) => {
-              setCustom(e.target.value);
-              set("amount", e.target.value === "" ? null : Math.round(Number(e.target.value)));
-            }}
-          />
-        </fieldset>
+              />
+            </fieldset>
+          )}
+        </>
       )}
-
-      <div>
-        <label htmlFor={ids.payers} className="label">Payers per UPI ID</label>
-        <input
-          id={ids.payers}
-          className="field"
-          type="text"
-          inputMode="numeric"
-          pattern="[0-9]*"
-          maxLength={4}
-          aria-describedby={payersBad ? `${ids.payersHint} ${ids.payersError}` : ids.payersHint}
-          aria-invalid={payersBad || undefined}
-          value={payersText}
-          onChange={(e) => {
-            const text = e.target.value.replace(/\D/g, "").slice(0, 4);
-            setPayersText(text);
-            set("payersPerUpi", text === "" ? 0 : Number(text));
-          }}
-        />
-      </div>
-      <ErrorNote>
-        {payersBad ? (
-          <span id={ids.payersError}>
-            {payersText === "" ? "Enter a number between 1 and 1000." : payersNum > 1000 ? "Keep it between 1 and 1000." : "It has to be at least 1."}
-          </span>
-        ) : null}
-      </ErrorNote>
-      <p id={ids.payersHint} className={payersBad ? "hint" : "hint -mt-2.5"}>Once a UPI ID has this many people, the next payer gets the next UPI ID.</p>
 
       <fieldset className="card">
         <legend className="sr-only">Reminders and their times</legend>
@@ -288,7 +267,7 @@ export function UpiFields({
 export function ownerOptions(members: Member[], meId: string) {
   return [
     ...members.filter((m) => m.status === "approved").map((m) => ({ id: m.userId as string | null, label: m.userId === meId ? `Me (${m.fullName})` : m.fullName })),
-    { id: null, label: "Not a member of this room" },
+    { id: null, label: "Someone else (link them later)" },
   ];
 }
 

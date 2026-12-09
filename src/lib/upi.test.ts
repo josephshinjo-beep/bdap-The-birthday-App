@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildUpiLink, isValidUpiId, naviLink, pickUpiAccount, type RotationAccount } from "./upi";
+import { autoPayersPerUpi, buildUpiLink, isValidUpiId, naviLink, pickUpiAccount, type RotationAccount } from "./upi";
 
 const acc = (id: string, sortOrder: number, assignedCount = 0, ownerUserId: string | null = null, active = true): RotationAccount => ({
   id,
@@ -48,6 +48,17 @@ describe("pickUpiAccount", () => {
   it("returns null when nothing is eligible", () => {
     expect(pickUpiAccount([acc("mod", 0, 0, "bday")], "bday", 20)).toEqual({ accountId: null, allFull: false });
     expect(pickUpiAccount([], "bday", 20)).toEqual({ accountId: null, allFull: false });
+  });
+});
+
+describe("autoPayersPerUpi", () => {
+  it("divides eligible payers evenly across active eligible UPI IDs", () => {
+    expect(autoPayersPerUpi(60, 3)).toBe(20);
+    expect(autoPayersPerUpi(59, 3)).toBe(20);
+    expect(autoPayersPerUpi(10, 3)).toBe(4);
+    expect(autoPayersPerUpi(9, 1)).toBe(9);
+    expect(autoPayersPerUpi(0, 2)).toBe(1);
+    expect(autoPayersPerUpi(10, 0)).toBe(1);
   });
 });
 

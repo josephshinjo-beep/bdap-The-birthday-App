@@ -7,7 +7,7 @@
 import { addDays, birthdayInYear, daysBetween, formatISODayMonth, nextBirthday, parseISODate, timeIST, todayIST } from "@/lib/dates";
 import { checkContribution, isPriority, pickWinner, splitAmount } from "@/lib/split";
 import { DECISION_WINDOW_DAYS, dueReminders, reminderText } from "@/lib/reminders";
-import { pickUpiAccount } from "@/lib/upi";
+import { pickUpiAccount, autoPayersPerUpi } from "@/lib/upi";
 import {
   DataError,
   isAdminRole,
@@ -954,13 +954,17 @@ export const mockApi: DataApi = {
     let allFull = false;
     const activeIds = new Set(store.upi.filter((u) => u.roomId === c.roomId && u.active).map((u) => u.id));
     if (!mine || !mine.upiAccountId || !activeIds.has(mine.upiAccountId)) {
+      const roomUpis = store.upi.filter((u) => u.roomId === c.roomId);
+      const eligiblePayers = store.memberships.filter((m) => m.roomId === c.roomId && m.status === "approved" && m.userId !== c.birthdayUserId).length;
+      const eligibleUpis = roomUpis.filter((u) => u.active && u.ownerUserId !== c.birthdayUserId).length;
+      const perUpi = autoPayersPerUpi(eligiblePayers, eligibleUpis);
       const pick = pickUpiAccount(
-        store.upi.filter((u) => u.roomId === c.roomId).map((u) => ({
+        roomUpis.map((u) => ({
           id: u.id, ownerUserId: u.ownerUserId, sortOrder: u.sortOrder, active: u.active,
           assignedCount: store.contributions.filter((x) => x.celebrationId === id && x.upiAccountId === u.id).length,
         })),
         c.birthdayUserId,
-        room.payersPerUpi,
+        perUpi,
       );
       allFull = pick.allFull;
       if (!mine) {
@@ -970,7 +974,7 @@ export const mockApi: DataApi = {
       if (allFull) {
         for (const m of store.memberships) {
           if (m.roomId === room.id && m.status === "approved" && isAdminRole(m.role) && m.userId !== c.birthdayUserId) {
-            notify(store, m.userId, { roomId: room.id, celebrationId: id, kind: "upi_full", title: "All UPI IDs are full", body: `Every UPI ID in ${room.name} has reached ${room.payersPerUpi} payers. Add another one.`, url: `/rooms/${room.id}/manage/edit` });
+            notify(store, m.userId, { roomId: room.id, celebrationId: id, kind: "upi_full", title: "All UPI IDs are full", body: `Every UPI ID in ${room.name} has reached ${perUpi} payers. Add another one.`, url: `/rooms/${room.id}/manage/edit` });
           }
         }
       }

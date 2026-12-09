@@ -7,6 +7,7 @@ import { CodeTicket } from "@/components/code-ticket";
 import { RoomSettingsFields, UpiFields, ownerOptions, settingsValid, upiDraftValid, type UpiDraft } from "@/components/room-settings";
 import { BackLink, Columns, EmptyState, ErrorNote, Loading, Page, roleLabel } from "@/components/ui";
 import { data } from "@/lib/data";
+import { autoPayersPerUpi } from "@/lib/upi";
 import { useAsync } from "@/lib/use-async";
 import { isAdminRole, type Member, type Room, type RoomSettingsInput, type Session, type UpiAccount } from "@/lib/types";
 
@@ -80,6 +81,9 @@ function Edit({
   const [confirmCode, setConfirmCode] = useState(false);
   const owners = ownerOptions(members, session.userId);
   const isModerator = room.myRole === "moderator";
+  const approvedCount = members.filter((m) => m.status === "approved").length;
+  const activeUpiCount = upis.filter((u) => u.active).length;
+  const perUpi = autoPayersPerUpi(Math.max(1, approvedCount - 1), activeUpiCount);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -118,7 +122,7 @@ function Edit({
         main={
           <>
             <form onSubmit={save} className="flex flex-col gap-3.5" noValidate>
-              <RoomSettingsFields value={settings} onChange={setSettings} />
+              <RoomSettingsFields value={settings} onChange={setSettings} showAmount />
               <ErrorNote>{error}</ErrorNote>
               <button type="submit" className="btn" disabled={saving}>
                 {saving ? "Saving…" : saved ? "Saved ✓" : "Save changes"}
@@ -132,7 +136,11 @@ function Edit({
               <h2 id="upis" className="label">
                 UPI IDs
               </h2>
-              <p className="hint -mt-1.5">Payers fill these in order, {settings.payersPerUpi} per UPI ID. Paused IDs get no new payers.</p>
+              <p className="hint -mt-1.5">
+                {activeUpiCount > 0
+                  ? `Payers are divided automatically across active UPI IDs (${perUpi} per UPI ID right now for ${approvedCount} members). Paused IDs get no new payers.`
+                  : "Add 2–3 UPI IDs so no single account hits its limit, and so there's a backup on the owner's own birthday."}
+              </p>
               {upis.map((u, i) => (
                 <ExistingUpi key={u.id} roomId={room.id} account={u} index={i} owners={owners} onChanged={reloadUpis} />
               ))}
@@ -304,6 +312,7 @@ function ExistingUpi({
 
   return (
     <div className={account.active ? "" : "opacity-70"}>
+      {account.ownerUserId === null && <span className="pill pill-sun mb-2 inline-flex">Unlinked · pick a member below</span>}
       <UpiFields draft={draft} onChange={setDraft} owners={owners} roomId={roomId} index={index} />
       <div className="mt-2 flex flex-wrap gap-2">
         {dirty && (

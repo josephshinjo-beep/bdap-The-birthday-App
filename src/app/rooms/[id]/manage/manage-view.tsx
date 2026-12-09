@@ -11,7 +11,7 @@ import { daysBetween, formatDayMonth, formatTime, parseISODate, relativeDays, to
 import { onMockChange } from "@/lib/data/mock";
 import { dataMode } from "@/lib/data";
 import { useAsync } from "@/lib/use-async";
-import { isAdminRole, type Celebration, type CelebrationDecision, type Member, type Room, type Session } from "@/lib/types";
+import { isAdminRole, type Celebration, type CelebrationDecision, type Member, type Room, type Session, type UpiAccount } from "@/lib/types";
 import { CakeIcon, ChevronIcon } from "@/components/icons";
 
 export function ManageView() {
@@ -57,12 +57,14 @@ function Manage({ room, session }: { room: Room; session: Session }) {
   const members = useAsync(() => data.listMembers(room.id), [room.id]);
   const birthdays = useAsync(() => data.adminCelebrations(room.id), [room.id]);
   const expenses = useAsync(() => data.listExpenses(room.id), [room.id, tab]);
+  const upis = useAsync(() => data.listUpiAccounts(room.id).catch(() => [] as UpiAccount[]), [room.id, tab]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [announce, setAnnounce] = useState("");
   const isModerator = room.myRole === "moderator";
   const reloadMembers = members.reload;
   const reloadBirthdays = birthdays.reload;
+  const reloadUpis = upis.reload;
 
   function setTab(t: AdminTab) {
     setTabState(t);
@@ -81,13 +83,14 @@ function Manage({ room, session }: { room: Room; session: Session }) {
         ? onMockChange(() => {
             reloadMembers();
             reloadBirthdays();
+            reloadUpis();
           })
         : () => {};
     return () => {
       offNotes();
       offMock();
     };
-  }, [room.id, reloadMembers, reloadBirthdays]);
+  }, [room.id, reloadMembers, reloadBirthdays, reloadUpis]);
 
   async function act(key: string, fn: () => Promise<void>, done: string, after: () => void = reloadMembers) {
     setBusy(key);
@@ -105,6 +108,7 @@ function Manage({ room, session }: { room: Room; session: Session }) {
 
   const pending = (members.data ?? []).filter((m) => m.status === "pending");
   const approved = (members.data ?? []).filter((m) => m.status === "approved");
+  const unlinkedUpis = (upis.data ?? []).filter((u) => u.ownerUserId === null);
   const cels = birthdays.data ?? [];
   const undecided = cels.filter((c) => c.decision === "pending");
   const splitRequests = (expenses.data ?? []).filter((e) => e.status === "requested");
@@ -176,6 +180,9 @@ function Manage({ room, session }: { room: Room; session: Session }) {
                   </button>
                 )}
                 <JoinRequests room={room} pending={pending} loading={members.loading} busy={busy} act={act} />
+                {unlinkedUpis.length > 0 && (
+                  <UnlinkedUpisCard roomId={room.id} upis={unlinkedUpis} members={approved} meId={session.userId} onLinked={reloadUpis} />
+                )}
               </>
             }
             side={
@@ -263,7 +270,7 @@ function Manage({ room, session }: { room: Room; session: Session }) {
       {tab === "settings" && (
         <TabPanel id="settings">
           <div className="grid gap-3.5 md:grid-cols-2 lg:grid-cols-3 lg:gap-5">
-            <SettingsLink href={`/rooms/${room.id}/manage/edit`} title="Room settings" body="Name, college, amount, payers per UPI ID, reminder times, approval and birthday wish." />
+            <SettingsLink href={`/rooms/${room.id}/manage/edit`} title="Room settings" body="Name, college, amount, reminder times, approval and birthday wish." />
             <SettingsLink href={`/rooms/${room.id}/manage/edit#upis`} title="UPI IDs" body="Add, edit, pause or delete the UPI IDs that collect money." />
             <SettingsLink href={`/rooms/${room.id}/manage/edit#code`} title="Room code" body="Copy, share or make a new code if it leaked." />
             {isModerator && (
@@ -678,5 +685,89 @@ function BirthdayEditor({
         </div>
       )}
     </div>
+  );
+}
+
+/** Link UPI IDs that were added as "Someone else (link them later)" to a room member. */
+function UnlinkedUpisCard({
+  roomId,
+  upis,
+  members,
+  meId,
+  onLinked,
+}: {
+  roomId: string;
+  upis: UpiAccount[];
+  members: Member[];
+  meId: string;
+  onLinked: () => void;
+}) {
+  const [choices, setChoices] = useState<Record<string, string>>({});
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function link(u: UpiAccount) {
+    const ownerUserId = choices[u.id];
+    if (!ownerUserId) return;
+    setSavingId(u.id);
+    setError(null);
+    try {
+      await data.updateUpiAccount(roomId, u.id, { ownerUserId });
+      onLinked();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't link that UPI ID.");
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  return (
+    <section aria-labelledby="unlinked-upis-h" className="card">
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="unlinked-upis-h" className="label">
+          Unlinked UPI IDs ({upis.length})
+        </h2>
+        <Link href={`/rooms/${roomId}/manage/edit#upis`} className="text-xs font-bold text-plum">
+          Edit all
+        </Link>
+      </div>
+      <p className="hint mt-0.5">Link each UPI ID to its owner once they join so it&apos;s skipped on their own birthday.</p>
+      <ErrorNote>{error}</ErrorNote>
+      <ul className="dashed-list mt-1">
+        {upis.map((u) => {
+          const picked = choices[u.id] ?? "";
+          return (
+            <li key={u.id} className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <b className="block truncate text-sm text-plum">{u.upiId}</b>
+                <span className="hint">{u.payeeName}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <label htmlFor={`link-upi-${u.id}`} className="sr-only">
+                  Owner for {u.upiId}
+                </label>
+                <select
+                  id={`link-upi-${u.id}`}
+                  className="field !min-h-10 !py-1.5 text-[13px]"
+                  value={picked}
+                  disabled={savingId === u.id}
+                  onChange={(e) => setChoices((c) => ({ ...c, [u.id]: e.target.value }))}
+                >
+                  <option value="">Pick a member…</option>
+                  {members.map((m) => (
+                    <option key={m.userId} value={m.userId}>
+                      {m.userId === meId ? `Me (${m.fullName})` : m.fullName}
+                    </option>
+                  ))}
+                </select>
+                <button type="button" className="btn btn-sm" disabled={!picked || savingId === u.id} onClick={() => link(u)}>
+                  {savingId === u.id ? "Linking…" : "Link"}
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

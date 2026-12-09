@@ -19,17 +19,17 @@ const blankUpi = (owner: string | null, payee = ""): UpiDraft => ({ key: `u${++k
 function Create({ session }: { session: Session }) {
   const me = session.profile!;
   const [settings, setSettings] = useState<RoomSettingsInput>(DEFAULT_SETTINGS);
-  const [upis, setUpis] = useState<UpiDraft[]>(() => [blankUpi(me.id, me.fullName)]);
+  const [upis, setUpis] = useState<UpiDraft[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<{ roomId: string; code: string } | null>(null);
 
-  // At creation the only member is you; link classmates' UPI IDs from Edit room later.
+  // At creation the only member is you; link classmates' UPI IDs from the admin page later.
   const owners = [
     { id: me.id as string | null, label: `Me (${me.fullName})` },
     { id: null, label: "Someone else (link them later)" },
   ];
-  const upisOk = upis.length > 0 && upis.every(upiDraftValid);
+  const upisOk = upis.every(upiDraftValid);
   const canSubmit = settingsValid(settings) && settings.college.trim().length > 0 && upisOk && !saving;
 
   async function submit(e: React.FormEvent) {
@@ -74,14 +74,14 @@ function Create({ session }: { session: Session }) {
       <p className="a-sub enter-2">You&apos;ll be the moderator. It takes a minute.</p>
       <form onSubmit={submit} className="grid gap-3.5 lg:grid-cols-2 lg:items-start lg:gap-x-10 lg:gap-y-5" noValidate>
         <section aria-label="Room settings" className="flex flex-col gap-3.5">
-          <RoomSettingsFields value={settings} onChange={setSettings} />
+          <RoomSettingsFields value={settings} onChange={setSettings} showAmount={false} />
         </section>
 
         <section aria-labelledby="upi-heading" className="flex flex-col gap-2.5">
           <h2 id="upi-heading" className="label">
             Where the money goes
           </h2>
-          <p className="hint -mt-1.5">Add 2–3 UPI IDs so no single account gets swamped, and so there&apos;s a backup on the owner&apos;s own birthday.</p>
+          <p className="hint -mt-1.5">Add 2–3 UPI IDs so no single account hits its limit, and so there&apos;s a backup on the owner&apos;s own birthday.</p>
           {upis.map((u, i) => (
             <UpiFields
               key={u.key}
@@ -90,12 +90,16 @@ function Create({ session }: { session: Session }) {
               roomId="new"
               owners={owners}
               onChange={(d) => setUpis((list) => list.map((x) => (x.key === u.key ? d : x)))}
-              onRemove={upis.length > 1 ? () => setUpis((list) => list.filter((x) => x.key !== u.key)) : undefined}
+              onRemove={() => setUpis((list) => list.filter((x) => x.key !== u.key))}
             />
           ))}
           {upis.length < 5 && (
-            <button type="button" className="btn-secondary" onClick={() => setUpis((l) => [...l, blankUpi(null)])}>
-              + Add another UPI ID
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => setUpis((l) => [...l, l.length === 0 ? blankUpi(me.id, me.fullName) : blankUpi(null)])}
+            >
+              {upis.length === 0 ? "+ Add UPI ID" : "+ Add another UPI ID"}
             </button>
           )}
         </section>
@@ -105,7 +109,13 @@ function Create({ session }: { session: Session }) {
           <button type="submit" className="btn" disabled={!canSubmit}>
             {saving ? "Creating…" : "Create room"}
           </button>
-          {!canSubmit && !saving && <p className="hint text-center">Add a room name, college, an amount and at least one valid UPI ID.</p>}
+          {!canSubmit && !saving && (
+            <p className="hint text-center">
+              {upis.length > 0 && !upisOk
+                ? "Add a room name, college, and valid UPI details (or remove unfinished UPI IDs)."
+                : "Add a room name and college."}
+            </p>
+          )}
         </div>
       </form>
     </Page>
