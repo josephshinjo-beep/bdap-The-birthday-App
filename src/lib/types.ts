@@ -77,6 +77,7 @@ export interface RoomPreview {
 export interface Room {
   id: string;
   name: string;
+  college: string | null;
   /** Visible to admins only (null for members). */
   code: string | null;
   amountMode: AmountMode;
@@ -136,6 +137,7 @@ export interface UpiAccountInput {
 
 export interface CreateRoomInput {
   name: string;
+  college: string;
   amountMode: AmountMode;
   amount: number | null;
   payersPerUpi: number;

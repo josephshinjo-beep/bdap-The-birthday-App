@@ -113,7 +113,7 @@ const hhmm = (t: string | null | undefined, fallback: string) => (t ? String(t).
 
 function roomSettingsRow(input: RoomSettingsInput): Row {
   return {
-    name: input.name.trim(), amount_mode: input.amountMode, amount: input.amountMode === "any" ? null : input.amount,
+    name: input.name.trim(), college: input.college.trim() || null, amount_mode: input.amountMode, amount: input.amountMode === "any" ? null : input.amount,
     payers_per_upi: input.payersPerUpi, remind_week_before: input.remindWeekBefore,
     remind_day_before: input.remindDayBefore, remind_on_day: input.remindOnDay,
     remind_week_before_at: input.remindWeekBeforeAt, remind_day_before_at: input.remindDayBeforeAt,
@@ -231,7 +231,7 @@ export const supabaseApi: DataApi = {
     if (!r || !m) return null;
     const admin = m.status === "approved" && isAdminRole(m.role);
     return {
-      id: r.id, name: r.name, code: admin ? r.code : null, amountMode: r.amount_mode, amount: r.amount,
+      id: r.id, name: r.name, college: r.college ?? null, code: admin ? r.code : null, amountMode: r.amount_mode, amount: r.amount,
       payersPerUpi: r.payers_per_upi, remindWeekBefore: r.remind_week_before, remindDayBefore: r.remind_day_before,
       remindOnDay: r.remind_on_day, remindWeekBeforeAt: hhmm(r.remind_week_before_at, "18:00"),
       remindDayBeforeAt: hhmm(r.remind_day_before_at, "18:00"), remindOnDayAt: hhmm(r.remind_on_day_at, "07:30"),
@@ -250,6 +250,7 @@ export const supabaseApi: DataApi = {
       p_remind_day_before: input.remindDayBefore,
       p_remind_on_day: input.remindOnDay,
       p_upi_accounts: input.upiAccounts.map((a) => ({ upi_id: a.upiId, payee_name: a.payeeName, owner_user_id: a.ownerUserId, qr_image_url: a.qrImageUrl ?? "" })),
+      p_college: input.college.trim() || null,
     });
     if (error) fail(error);
     const roomId = data as string;

@@ -60,6 +60,7 @@ function Edit({
 }) {
   const [settings, setSettings] = useState<RoomSettingsInput>({
     name: room.name,
+    college: room.college ?? "",
     amountMode: room.amountMode,
     amount: room.amount,
     payersPerUpi: room.payersPerUpi,

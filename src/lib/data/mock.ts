@@ -58,6 +58,7 @@ interface StoredProfile extends Profile {
 interface StoredRoom {
   id: string;
   name: string;
+  college: string | null;
   code: string;
   amountMode: Room["amountMode"];
   amount: number | null;
@@ -189,13 +190,13 @@ function seed(): Store {
 
   const rooms: StoredRoom[] = [
     {
-      id: "r-cseb", name: "CSE B · 3rd year", code: "CSEB26", amountMode: "suggested", amount: 50,
+      id: "r-cseb", name: "CSE B · 3rd year", college: "College of Engineering", code: "CSEB26", amountMode: "suggested", amount: 50,
       payersPerUpi: 20, remindWeekBefore: false, remindDayBefore: true, remindOnDay: true,
       remindWeekBeforeAt: "18:00", remindDayBeforeAt: "18:00", remindOnDayAt: "07:30", sendBirthdayWish: true, autoCelebrate: false,
       createdBy: "u-aarav",
     },
     {
-      id: "r-hostel", name: "Hostel Block C", code: "HSTLC7", amountMode: "fixed", amount: 30,
+      id: "r-hostel", name: "Hostel Block C", college: "College of Engineering", code: "HSTLC7", amountMode: "fixed", amount: 30,
       payersPerUpi: 20, remindWeekBefore: true, remindDayBefore: true, remindOnDay: true,
       remindWeekBeforeAt: "19:00", remindDayBeforeAt: "21:00", remindOnDayAt: "08:00", sendBirthdayWish: true, autoCelebrate: true,
       createdBy: "u-meera",
@@ -556,7 +557,7 @@ function runReminders(store: Store) {
 function toRoom(r: StoredRoom, m: StoredMembership): Room {
   const admin = m.status === "approved" && isAdminRole(m.role);
   return {
-    id: r.id, name: r.name, code: admin ? r.code : null, amountMode: r.amountMode, amount: r.amount,
+    id: r.id, name: r.name, college: r.college ?? null, code: admin ? r.code : null, amountMode: r.amountMode, amount: r.amount,
     payersPerUpi: r.payersPerUpi, remindWeekBefore: r.remindWeekBefore, remindDayBefore: r.remindDayBefore,
     remindOnDay: r.remindOnDay, remindWeekBeforeAt: r.remindWeekBeforeAt, remindDayBeforeAt: r.remindDayBeforeAt,
     remindOnDayAt: r.remindOnDayAt, sendBirthdayWish: r.sendBirthdayWish, autoCelebrate: r.autoCelebrate,
@@ -694,7 +695,7 @@ export const mockApi: DataApi = {
     const store = load();
     const me = requireProfile(store);
     const room: StoredRoom = {
-      id: uid("r"), name: input.name.trim(), code: newCode(store), amountMode: input.amountMode,
+      id: uid("r"), name: input.name.trim(), college: input.college.trim() || null, code: newCode(store), amountMode: input.amountMode,
       amount: input.amountMode === "any" ? null : input.amount, payersPerUpi: input.payersPerUpi,
       remindWeekBefore: input.remindWeekBefore, remindDayBefore: input.remindDayBefore, remindOnDay: input.remindOnDay,
       remindWeekBeforeAt: input.remindWeekBeforeAt, remindDayBeforeAt: input.remindDayBeforeAt, remindOnDayAt: input.remindOnDayAt,
@@ -715,7 +716,7 @@ export const mockApi: DataApi = {
     const store = load();
     if (!isAdmin(store, roomId, me)) throw new DataError("not_allowed");
     const r = store.rooms.find((x) => x.id === roomId)!;
-    Object.assign(r, { ...input, name: input.name.trim(), amount: input.amountMode === "any" ? null : input.amount });
+    Object.assign(r, { ...input, name: input.name.trim(), college: input.college.trim() || null, amount: input.amountMode === "any" ? null : input.amount });
     runReminders(store);
     persist(store);
   },

@@ -263,7 +263,7 @@ function Manage({ room, session }: { room: Room; session: Session }) {
       {tab === "settings" && (
         <TabPanel id="settings">
           <div className="grid gap-3.5 md:grid-cols-2 lg:grid-cols-3 lg:gap-5">
-            <SettingsLink href={`/rooms/${room.id}/manage/edit`} title="Room settings" body="Name, amount, payers per UPI ID, reminder times, approval and birthday wish." />
+            <SettingsLink href={`/rooms/${room.id}/manage/edit`} title="Room settings" body="Name, college, amount, payers per UPI ID, reminder times, approval and birthday wish." />
             <SettingsLink href={`/rooms/${room.id}/manage/edit#upis`} title="UPI IDs" body="Add, edit, pause or delete the UPI IDs that collect money." />
             <SettingsLink href={`/rooms/${room.id}/manage/edit#code`} title="Room code" body="Copy, share or make a new code if it leaked." />
             {isModerator && (

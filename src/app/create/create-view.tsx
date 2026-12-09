@@ -30,7 +30,7 @@ function Create({ session }: { session: Session }) {
     { id: null, label: "Someone else (link them later)" },
   ];
   const upisOk = upis.length > 0 && upis.every(upiDraftValid);
-  const canSubmit = settingsValid(settings) && upisOk && !saving;
+  const canSubmit = settingsValid(settings) && settings.college.trim().length > 0 && upisOk && !saving;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -105,7 +105,7 @@ function Create({ session }: { session: Session }) {
           <button type="submit" className="btn" disabled={!canSubmit}>
             {saving ? "Creating…" : "Create room"}
           </button>
-          {!canSubmit && !saving && <p className="hint text-center">Add a room name, an amount and at least one valid UPI ID.</p>}
+          {!canSubmit && !saving && <p className="hint text-center">Add a room name, college, an amount and at least one valid UPI ID.</p>}
         </div>
       </form>
     </Page>

@@ -8,6 +8,7 @@ import { ErrorNote, Toggle } from "./ui";
 
 export const DEFAULT_SETTINGS: RoomSettingsInput = {
   name: "",
+  college: "",
   amountMode: "suggested",
   amount: 50,
   payersPerUpi: 20,
@@ -35,7 +36,7 @@ export function settingsValid(s: RoomSettingsInput) {
 
 /** Room name, amount mode, payers per UPI ID and reminder switches. */
 export function RoomSettingsFields({ value, onChange }: { value: RoomSettingsInput; onChange: (v: RoomSettingsInput) => void }) {
-  const ids = { name: useId(), amount: useId(), payers: useId(), payersHint: useId(), payersError: useId() };
+  const ids = { name: useId(), college: useId(), amount: useId(), payers: useId(), payersHint: useId(), payersError: useId() };
   const set = <K extends keyof RoomSettingsInput>(k: K, v: RoomSettingsInput[K]) => onChange({ ...value, [k]: v });
   // What's typed in "Other amount". Kept separately so typing 200 isn't wiped when it
   // passes through 20 (a chip value) on the way.
@@ -53,6 +54,11 @@ export function RoomSettingsFields({ value, onChange }: { value: RoomSettingsInp
       <div>
         <label htmlFor={ids.name} className="label">Room name</label>
         <input id={ids.name} className="field" placeholder="CSE-B · 2nd Year" maxLength={80} value={value.name} onChange={(e) => set("name", e.target.value)} />
+      </div>
+
+      <div>
+        <label htmlFor={ids.college} className="label">Which college?</label>
+        <input id={ids.college} className="field" placeholder="Your college name" maxLength={120} value={value.college} onChange={(e) => set("college", e.target.value)} />
       </div>
 
       <fieldset>

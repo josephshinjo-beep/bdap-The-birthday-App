@@ -72,7 +72,10 @@ function RoomHome({ room, session }: { room: Room; session: Session }) {
         ) : null}
       </div>
       <div className="flex items-center justify-between gap-2">
-        <h1 className="a-h enter text-[24px] md:text-[34px]">{room.name}</h1>
+        <div>
+          <h1 className="a-h enter text-[24px] md:text-[34px]">{room.name}</h1>
+          {room.college && <p className="hint mt-0.5">{room.college}</p>}
+        </div>
         {members.data && <span className="pill">{approved.length} members</span>}
       </div>
 
