@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AuthGate } from "@/components/auth-gate";
 import { ProfileForm } from "@/components/profile-form";
 import { useSession } from "@/components/providers";
@@ -55,7 +55,7 @@ function Me({ session }: { session: Session }) {
         </div>
       </section>
 
-      <DeleteAccount username={p.username} />
+      <DeleteAccount />
 
       <button
         type="button"
@@ -74,14 +74,37 @@ function Me({ session }: { session: Session }) {
 }
 
 /** Erase the account. Payment records stay; everything personal goes. */
-function DeleteAccount({ username }: { username: string }) {
+function DeleteAccount() {
   const router = useRouter();
   const { refresh } = useSession();
   const [open, setOpen] = useState(false);
-  const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const matches = typed.trim() === username;
+  const opener = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+
+  // Focus starts on Cancel and returns to the button; the page behind can't scroll.
+  useEffect(() => {
+    if (!open) return;
+    const returnTo = opener.current;
+    cancelRef.current?.focus();
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = overflow;
+      returnTo?.focus();
+    };
+  }, [open]);
+
+  // Escape cancels, except while the request is in flight.
+  useEffect(() => {
+    if (!open || busy) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, busy]);
 
   async function remove() {
     setBusy(true);
@@ -104,39 +127,65 @@ function DeleteAccount({ username }: { username: string }) {
         Delete account
       </h2>
       <p className="text-[13px]">
-        <b>All your data is erased for good:</b> your profile and birthday, the notes and photos you added, your room
-        memberships, votes, notifications and devices. Payment records stay with each room (the amount and date only,
-        without your name) so their collection totals don&apos;t change. This can&apos;t be undone.
+        Deleting your account permanently removes your profile, birthday, notes, photos, room memberships, votes,
+        notifications, and linked devices. This can&apos;t be undone.
       </p>
-      {open ? (
-        <>
-          <label htmlFor="confirm-account" className="text-[13px] font-bold">
-            Type <span className="font-mono">@{username}</span> to confirm
-          </label>
-          <input id="confirm-account" className="field" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className="btn-secondary btn-sm !border-danger !text-danger" disabled={!matches || busy} onClick={remove}>
-              {busy ? "Deleting…" : "Delete my account forever"}
-            </button>
-            <button
-              type="button"
-              className="btn-secondary btn-sm"
-              disabled={busy}
-              onClick={() => {
-                setOpen(false);
-                setTyped("");
-              }}
-            >
-              Cancel
-            </button>
+      <p className="text-[13px]">
+        Payment records stay with each room, showing only the amount and date, with no personal details, so collection
+        totals remain accurate.
+      </p>
+      <button
+        ref={opener}
+        type="button"
+        className="btn-secondary btn-sm self-start !border-danger !text-danger"
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+      >
+        Delete my account
+      </button>
+
+      {open && (
+        <div className="pay-scrim" onClick={() => !busy && setOpen(false)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirm-delete-title"
+            aria-describedby="confirm-delete-body"
+            className="pay-sheet"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex flex-col gap-3 p-5">
+              <h3 id="confirm-delete-title" className="a-h text-[20px]">
+                Delete your account?
+              </h3>
+              <p id="confirm-delete-body" className="text-sm text-muted">
+                This will permanently erase your data. You won&apos;t be able to recover it or log back in to this
+                account.
+              </p>
+              <ErrorNote>{error}</ErrorNote>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  ref={cancelRef}
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  disabled={busy}
+                  onClick={() => setOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm !border-danger !text-danger"
+                  disabled={busy}
+                  onClick={remove}
+                >
+                  {busy ? "Deleting…" : "Yes, delete my account"}
+                </button>
+              </div>
+            </div>
           </div>
-        </>
-      ) : (
-        <button type="button" className="btn-secondary btn-sm self-start !border-danger !text-danger" onClick={() => setOpen(true)}>
-          Delete my account
-        </button>
+        </div>
       )}
-      <ErrorNote>{error}</ErrorNote>
     </section>
   );
 }
