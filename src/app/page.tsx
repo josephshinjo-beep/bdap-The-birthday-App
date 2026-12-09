@@ -157,7 +157,7 @@ export default function Home() {
         </div>
 
         <div className="mt-8 flex flex-col gap-2 border-t border-line pt-5 text-xs text-muted sm:flex-row sm:items-center sm:justify-between">
-          <p>© {new Date().getFullYear()} bdap. Made for classes that celebrate together.</p>
+          <p>© 2026 bdap. Made for classes that celebrate together.</p>
           <p>bdap coordinates reminders; UPI payments go directly to room moderators.</p>
         </div>
       </footer>
