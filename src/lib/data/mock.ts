@@ -598,6 +598,21 @@ export const mockApi: DataApi = {
     persist(store);
   },
 
+  async deleteAccount() {
+    const id = requireUser();
+    const store = load();
+    // Payment rows stay: they are the room's collection records, not profile data.
+    // Everything personal goes: profile, memberships, notes, votes, notifications.
+    store.profiles = store.profiles.filter((p) => p.id !== id);
+    delete store.emails[id];
+    store.memberships = store.memberships.filter((m) => m.userId !== id);
+    store.wishes = store.wishes.filter((w) => w.authorId !== id);
+    store.pollVotes = store.pollVotes.filter((v) => v.userId !== id);
+    store.notifications = store.notifications.filter((n) => n.userId !== id);
+    store.started = store.started?.filter((s) => s.userId !== id);
+    persist(store);
+  },
+
   async previewRoom(code): Promise<RoomPreview | null> {
     const me = requireUser();
     const store = load();

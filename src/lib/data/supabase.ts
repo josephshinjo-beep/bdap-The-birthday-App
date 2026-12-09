@@ -125,13 +125,17 @@ export const supabaseApi: DataApi = {
     const { data } = await sb().auth.getUser();
     const user = data.user;
     if (!user) return null;
-    const { data: p } = await sb().from("profiles").select("id, full_name, username, dob, avatar_url").eq("id", user.id).maybeSingle();
+    // `deleted_at` arrives with the delete-account migration. Fall back to the
+    // old column list so a deploy that lands first doesn't look like every
+    // profile vanished.
+    const first = await sb().from("profiles").select("id, full_name, username, dob, avatar_url, deleted_at").eq("id", user.id).maybeSingle();
+    const p = (first.data ?? (first.error ? (await sb().from("profiles").select("id, full_name, username, dob, avatar_url").eq("id", user.id).maybeSingle()).data : null)) as Row | null;
     const meta = user.user_metadata ?? {};
     return {
       userId: user.id,
       email: user.email ?? null,
       suggestedName: (meta.full_name as string) ?? (meta.name as string) ?? null,
-      profile: p ? { id: p.id, fullName: p.full_name, username: p.username, dob: p.dob, avatarUrl: p.avatar_url ?? (meta.avatar_url as string) ?? null } : null,
+      profile: p && !p.deleted_at ? { id: p.id, fullName: p.full_name, username: p.username, dob: p.dob, avatarUrl: p.avatar_url ?? (meta.avatar_url as string) ?? null } : null,
     };
   },
 
@@ -162,14 +166,33 @@ export const supabaseApi: DataApi = {
     };
     // Insert the first time, then update only the editable columns.
     // (No upsert: that would also try to update `id`, which users may not change.)
-    const { data: existing, error: readError } = await sb().from("profiles").select("id").eq("id", id).maybeSingle();
-    if (readError) fail(readError);
+    const read = await sb().from("profiles").select("id, deleted_at").eq("id", id).maybeSingle();
+    let existing: Row | null = read.data;
+    if (read.error) {
+      // Pre-migration database: no `deleted_at` column yet.
+      const retry = await sb().from("profiles").select("id").eq("id", id).maybeSingle();
+      if (retry.error) fail(retry.error);
+      existing = retry.data;
+    }
     // The date of birth is locked once saved, so updates never send it.
     const { dob: _dob, ...editable } = fields;
+    // A deleted account leaves an anonymous tombstone so its payment rows keep
+    // their foreign key. Signing up again reclaims that row (and the history);
+    // only the definer function may clear `deleted_at` and restore the birth date.
     const { error } = existing
-      ? await sb().from("profiles").update(editable).eq("id", id)
+      ? existing.deleted_at
+        ? await sb().rpc("restore_my_profile", { p_full_name: fields.full_name, p_username: fields.username, p_dob: fields.dob })
+        : await sb().from("profiles").update(editable).eq("id", id)
       : await sb().from("profiles").insert({ id, ...fields });
     if (error) fail(error);
+  },
+
+  async deleteAccount() {
+    const res = await fetch("/api/account/delete", { method: "POST" });
+    if (res.ok) return;
+    const body = (await res.json().catch(() => null)) as { error?: string } | null;
+    if (res.status === 401) throw new DataError("not_signed_in");
+    throw new DataError("unknown", body?.error ?? "Couldn't delete your account. Try again.");
   },
 
   async previewRoom(code) {
