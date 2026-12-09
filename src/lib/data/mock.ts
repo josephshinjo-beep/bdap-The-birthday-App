@@ -451,6 +451,11 @@ function toExpense(store: Store, e: StoredExpense, me: string): Expense {
     upi: acc ? { id: acc.id, upiId: acc.upiId, payeeName: acc.payeeName, qrImageUrl: acc.qrImageUrl } : null,
     dueDate: e.dueDate, status: e.status, createdById: e.createdBy, createdByName: store.profiles.find((x) => x.id === e.createdBy)?.fullName ?? null,
     paidCount: paid.length, eligibleCount: memberCount(store, e.roomId), collected: paid.reduce((n, x) => n + (x.amount ?? e.splitAmount ?? 0), 0),
+    // Same people remindExpenseUnpaid() notifies: unpaid, approved, not the caller.
+    unpaidCount: store.memberships.filter((m) =>
+      m.roomId === e.roomId && m.status === "approved" && m.userId !== me &&
+      !store.expensePayments.some((x) => x.expenseId === e.id && x.userId === m.userId && x.paidAt)
+    ).length,
     myPaidAt: mine?.paidAt ?? null, myClaimedAt: mine?.claimedAt ?? null, myRejectedAt: mine?.rejectedAt ?? null, myAmount: mine?.amount ?? null,
   };
 }
@@ -1075,7 +1080,7 @@ export const mockApi: DataApi = {
       store.contributions.push(k);
     }
     const was = k.paidAt;
-    const rejecting = !paid && Boolean(k.claimedAt) && !was;
+    const rejecting = !paid && Boolean(k.claimedAt || was);
     k.paidAt = paid ? k.paidAt ?? new Date().toISOString() : null;
     k.claimedAt = paid ? k.claimedAt ?? new Date().toISOString() : null;
     k.rejectedAt = paid ? null : rejecting ? new Date().toISOString() : k.rejectedAt ?? null;
@@ -1259,7 +1264,7 @@ export const mockApi: DataApi = {
     if (problem) throw new DataError("invalid_input", problem);
     const k = expensePayment(store, expenseId, userId);
     const was = k.paidAt;
-    const rejecting = !paid && Boolean(k.claimedAt) && !was;
+    const rejecting = !paid && Boolean(k.claimedAt || was);
     k.paidAt = paid ? k.paidAt ?? new Date().toISOString() : null;
     k.claimedAt = paid ? k.claimedAt ?? new Date().toISOString() : null;
     k.rejectedAt = paid ? null : rejecting ? new Date().toISOString() : k.rejectedAt ?? null;

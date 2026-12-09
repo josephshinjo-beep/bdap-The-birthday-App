@@ -115,9 +115,8 @@ function ExpenseCard({ expense: e, room, isRep, isAdmin, reload }: { expense: Ex
   const [confirmDelete, setConfirmDelete] = useState(false);
   const status = STATUS[e.status];
   const pct = e.eligibleCount ? Math.round((e.paidCount / e.eligibleCount) * 100) : 0;
-  const unpaid = Math.max(0, e.eligibleCount - e.paidCount);
-  // The admin who presses the button is never notified, so don't count them.
-  const unpaidOthers = Math.max(0, unpaid - (e.myPaidAt ? 0 : 1));
+  // The database counts the people a reminder actually reaches (never the caller).
+  const unpaidOthers = e.unpaidCount;
   const overdue = e.status === "approved" && e.dueDate && e.dueDate < todayIST() && !e.myPaidAt;
 
   async function run(fn: () => Promise<void>) {

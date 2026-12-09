@@ -274,6 +274,12 @@ export interface Expense {
   createdByName: string | null;
   paidCount: number;
   eligibleCount: number;
+  /**
+   * Exactly who "Remind unpaid" will notify: approved members without a confirmed
+   * payment, not counting the caller. Comes from the database so the button and
+   * the reminder can't disagree.
+   */
+  unpaidCount: number;
   collected: number;
   /** Confirmed by an admin. */
   myPaidAt: string | null;
