@@ -608,12 +608,11 @@ export const mockApi: DataApi = {
     const id = requireUser();
     const store = load();
     // Payment rows stay: they are the room's collection records, not profile data.
-    // Everything personal goes: memberships, notes, votes, notifications, and the
-    // profile becomes an anonymous tombstone so those payment rows still resolve.
+    // Everything personal goes: memberships, notes, votes, notifications. The
+    // name stays on the placeholder row so those payment rows still read right.
     const me = store.profiles.find((p) => p.id === id);
     if (me) {
       Object.assign(me, {
-        fullName: "Deleted user",
         username: `deleted_${id.replace(/\W/g, "").slice(0, 16)}`,
         dob: "1900-01-02",
         avatarUrl: null,

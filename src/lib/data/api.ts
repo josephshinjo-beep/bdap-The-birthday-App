@@ -44,8 +44,8 @@ export interface DataApi {
   saveProfile(input: ProfileInput): Promise<void>;
   /**
    * Erase the caller's account: profile, birthday, notes and their photos, room
-   * memberships, votes, notifications and push subscriptions. Payment rows are
-   * kept (amount and date only, no name) so the rooms' collections stay right.
+   * memberships, votes, notifications and push subscriptions. The name and
+   * payment rows (amount and date) are kept so the rooms' collections stay right.
    */
   deleteAccount(): Promise<void>;
 

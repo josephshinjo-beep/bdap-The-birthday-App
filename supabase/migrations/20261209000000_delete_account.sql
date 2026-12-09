@@ -1,14 +1,16 @@
 -- bdap: "delete my account".
 --
--- What goes: name, username, date of birth, avatar; room memberships; the
--- birthday celebrations (and their walls); the notes this person wrote, with
--- their photos; votes; notifications; push subscriptions.
+-- What goes: username, date of birth, avatar; room memberships; the birthday
+-- celebrations (and their walls); the notes this person wrote, with their
+-- photos; votes; notifications; push subscriptions.
 --
--- What stays: contributions and expense payments. They are the room's collection
--- records (amount + date), so the totals admins already saw keep adding up. They
--- point at a blank "Deleted user" profile row so the foreign keys still hold;
--- nothing personal is left on that row. If the person signs up again, onboarding
--- reclaims the same row (and can see their own past payments).
+-- What stays: the name, and the payment rows (contributions and expense
+-- payments). Payment rows are the room's collection records (amount + date), so
+-- the totals admins already saw keep adding up; they point at the profile row,
+-- which keeps only the name so each payer still reads correctly. The handle is
+-- released, so @username becomes free for someone else.
+-- If the person signs up again, onboarding reclaims the same row (and can see
+-- their own past payments).
 --
 -- Wish photo files live in storage, which SQL can't delete: /api/account/delete
 -- removes them with the service role, using the URLs this function returns.
@@ -84,10 +86,10 @@ begin
    where r.created_by = v_me
      and not exists (select 1 from memberships m where m.room_id = r.id);
 
-  -- Tombstone: no personal data, but the id survives so payment rows still join.
+  -- Placeholder profile. The name stays so the room's payment lists still read
+  -- correctly; the handle is released, and the birthday and photo are gone.
   update profiles
-     set full_name = 'Deleted user',
-         username = 'deleted_' || left(replace(v_me::text, '-', ''), 16),
+     set username = 'deleted_' || left(replace(v_me::text, '-', ''), 16),
          dob = date '1900-01-02',
          avatar_url = null,
          deleted_at = now(),

@@ -176,8 +176,8 @@ export const supabaseApi: DataApi = {
     }
     // The date of birth is locked once saved, so updates never send it.
     const { dob: _dob, ...editable } = fields;
-    // A deleted account leaves an anonymous tombstone so its payment rows keep
-    // their foreign key. Signing up again reclaims that row (and the history);
+    // A deleted account leaves a placeholder row (name only) so its payment rows
+    // keep their foreign key. Signing up again reclaims that row (and the history);
     // only the definer function may clear `deleted_at` and restore the birth date.
     const { error } = existing
       ? existing.deleted_at

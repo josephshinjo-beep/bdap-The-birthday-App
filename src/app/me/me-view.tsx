@@ -130,10 +130,6 @@ function DeleteAccount() {
         Deleting your account permanently removes your profile, birthday, notes, photos, room memberships, votes,
         notifications, and linked devices. This can&apos;t be undone.
       </p>
-      <p className="text-[13px]">
-        Payment records stay with each room, showing only the amount and date, with no personal details, so collection
-        totals remain accurate.
-      </p>
       <button
         ref={opener}
         type="button"
@@ -159,8 +155,7 @@ function DeleteAccount() {
                 Delete your account?
               </h3>
               <p id="confirm-delete-body" className="text-sm text-muted">
-                This will permanently erase your data. You won&apos;t be able to recover it or log back in to this
-                account.
+                This will permanently erase your data. You won&apos;t be able to recover the data
               </p>
               <ErrorNote>{error}</ErrorNote>
               <div className="flex flex-wrap gap-2">
