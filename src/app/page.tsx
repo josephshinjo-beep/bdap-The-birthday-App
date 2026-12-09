@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BalloonField } from "@/components/balloons";
 import { LiveClock } from "@/components/live-clock";
-import { OPEN_GRAPH } from "@/lib/site";
+import { CONTACT_EMAILS, OPEN_GRAPH, SUPPORT_EMAIL } from "@/lib/site";
 import { StructuredData } from "@/components/structured-data";
 import { HowItWorks } from "./home-steps";
 
@@ -123,16 +123,43 @@ export default function Home() {
       </ul>
 
       <StructuredData />
-      <footer className="mt-4 flex flex-col items-center gap-2 text-center text-xs text-muted md:text-sm">
-        <nav aria-label="Get started" className="flex gap-4">
-          <Link href="/join" className="font-bold text-plum underline-offset-2 hover:underline">
-            Join a room
-          </Link>
-          <Link href="/create" className="font-bold text-plum underline-offset-2 hover:underline">
-            Create a room
-          </Link>
-        </nav>
-        <p>bdap · made for classes that celebrate together</p>
+      <footer className="mt-6 border-t border-line pt-8 text-ink">
+        <div className="grid grid-cols-2 gap-6 md:grid-cols-[1.5fr_1fr_1fr] md:gap-8">
+          <div className="col-span-2 flex flex-col gap-2.5 md:col-span-1">
+            <Link href="/" className="inline-flex w-fit items-center font-display text-2xl font-extrabold tracking-[-0.03em] text-plum">
+              bd<span className="text-accent">ap</span>
+            </Link>
+            <p className="max-w-xs text-sm text-muted">
+              Secret birthday reminders and UPI chip-ins for college classes. The birthday person never finds out.
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <h2 className="label">Support</h2>
+            <ul className="flex flex-col gap-1.5 text-sm font-bold text-muted">
+              {[SUPPORT_EMAIL, ...CONTACT_EMAILS].map((email) => (
+                <li key={email}>
+                  <a href={`mailto:${email}`} className="underline-offset-2 hover:text-plum hover:underline">
+                    {email}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <nav aria-label="Legal" className="flex flex-col gap-2">
+            <h2 className="label">Legal</h2>
+            <ul className="flex flex-col gap-1.5 text-sm font-bold text-muted">
+              <li><Link href="/privacy" className="underline-offset-2 hover:text-plum hover:underline">Privacy Policy</Link></li>
+              <li><Link href="/terms" className="underline-offset-2 hover:text-plum hover:underline">Terms of Service</Link></li>
+            </ul>
+          </nav>
+        </div>
+
+        <div className="mt-8 flex flex-col gap-2 border-t border-line pt-5 text-xs text-muted sm:flex-row sm:items-center sm:justify-between">
+          <p>© {new Date().getFullYear()} bdap. Made for classes that celebrate together.</p>
+          <p>bdap coordinates reminders; UPI payments go directly to room moderators.</p>
+        </div>
       </footer>
     </main>
   );

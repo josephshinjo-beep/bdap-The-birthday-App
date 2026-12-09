@@ -7,7 +7,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { SITE_HOST } from "@/lib/site";
 
-const PROTECTED = ["/rooms", "/create", "/me", "/onboarding"];
+const PROTECTED = ["/rooms", "/create", "/me", "/onboarding", "/set-password"];
 
 export async function proxy(request: NextRequest) {
   const response = await session(request);

@@ -1,14 +1,19 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AuthGate } from "@/components/auth-gate";
+import { PasswordFields } from "@/components/password-fields";
 import { ProfileForm } from "@/components/profile-form";
 import { useSession } from "@/components/providers";
 import { InstallCard, useInstall } from "@/components/install-prompt";
 import { PushPrompt } from "@/components/push-prompt";
 import { Avatar, BackLink, ErrorNote, Page } from "@/components/ui";
-import { data } from "@/lib/data";
+import { data, dataMode } from "@/lib/data";
+import { checkPassword, passwordError } from "@/lib/password";
 import { releaseDevice } from "@/lib/push-device";
+import { CONTACT_EMAILS, SUPPORT_EMAIL } from "@/lib/site";
+import { getBrowserSupabase } from "@/lib/supabase/client";
 import type { Session } from "@/lib/types";
 
 export function MeView() {
@@ -55,6 +60,8 @@ function Me({ session }: { session: Session }) {
         </div>
       </section>
 
+      <ChangePassword />
+
       <DeleteAccount />
 
       <button
@@ -69,6 +76,8 @@ function Me({ session }: { session: Session }) {
       >
         Log out
       </button>
+
+      <SupportSection />
     </Page>
   );
 }
@@ -193,6 +202,92 @@ function InstallSection() {
     <section aria-labelledby="install" className="flex flex-col gap-2">
       <h2 id="install" className="label">App</h2>
       <InstallCard />
+    </section>
+  );
+}
+
+/** Optional small password-change drawer for email accounts (or setting one later). */
+function ChangePassword() {
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const canSubmit = checkPassword(password).ok && password === confirm && !saving;
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    const problem = passwordError(password);
+    if (problem) return setError(problem);
+    if (password !== confirm) return setError("Passwords don't match.");
+    setSaving(true);
+    setError(null);
+    try {
+      if (dataMode !== "mock") {
+        const { error: updateErr } = await getBrowserSupabase().auth.updateUser({ password });
+        if (updateErr) throw new Error(updateErr.message);
+      }
+      setPassword("");
+      setConfirm("");
+      setOpen(false);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2400);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't update password.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby="password-sec" className="card flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <h2 id="password-sec" className="label">Password</h2>
+          <p className="hint">{saved ? "Password updated ✓" : "Set or change your email login password."}</p>
+        </div>
+        <button type="button" className="btn-secondary btn-sm" onClick={() => { setOpen((o) => !o); setError(null); }}>
+          {open ? "Close" : "Change password"}
+        </button>
+      </div>
+      {open && (
+        <form onSubmit={save} className="mt-1 flex flex-col gap-3" noValidate>
+          <PasswordFields password={password} confirm={confirm} onPassword={setPassword} onConfirm={setConfirm} label="New password" />
+          <ErrorNote>{error}</ErrorNote>
+          <button type="submit" className="btn btn-sm self-start" disabled={!canSubmit}>
+            {saving ? "Saving…" : "Save password"}
+          </button>
+        </form>
+      )}
+    </section>
+  );
+}
+
+/** Support emails and legal links inside the user's profile. */
+function SupportSection() {
+  return (
+    <section aria-labelledby="support-sec" className="card flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <h2 id="support-sec" className="label">Support</h2>
+          <p className="hint">Need help or want to report a problem?</p>
+        </div>
+        <a href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("bdap support")}`} className="btn-secondary btn-sm shrink-0">
+          Email support
+        </a>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-bold text-muted">
+        {[SUPPORT_EMAIL, ...CONTACT_EMAILS].map((email) => (
+          <a key={email} href={`mailto:${email}`} className="underline-offset-2 hover:text-plum hover:underline">
+            {email}
+          </a>
+        ))}
+      </div>
+      <div className="flex gap-4 border-t border-dashed border-line pt-2 text-xs font-bold text-muted">
+        <Link href="/privacy" className="underline-offset-2 hover:text-plum hover:underline">Privacy Policy</Link>
+        <Link href="/terms" className="underline-offset-2 hover:text-plum hover:underline">Terms of Service</Link>
+      </div>
     </section>
   );
 }

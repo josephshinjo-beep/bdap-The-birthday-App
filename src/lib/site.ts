@@ -4,6 +4,8 @@
 export const SITE_URL = "https://www.bdap.surf";
 export const SITE_HOST = "www.bdap.surf";
 export const SITE_NAME = "bdap";
+export const SUPPORT_EMAIL = "support@bdap.surf";
+export const CONTACT_EMAILS = ["abhi@bdap.surf", "joseph@bdap.surf"] as const;
 
 export const SITE_TITLE = "bdap — class birthday reminders and UPI chip-ins";
 export const SHARE_DESCRIPTION = "Secret birthday reminders and UPI chip-ins for your class. The birthday person never finds out.";

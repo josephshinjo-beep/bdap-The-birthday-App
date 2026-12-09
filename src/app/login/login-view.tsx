@@ -1,35 +1,118 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useSession } from "@/components/providers";
 import { Turnstile } from "@/components/turnstile";
 import { ErrorNote, Page } from "@/components/ui";
 import { GiftArt } from "@/components/gift";
 import { data, dataMode } from "@/lib/data";
 import { DEMO_USERS, setDemoUser, type DemoUserId } from "@/lib/data/mock";
+import { isValidEmail } from "@/lib/password";
 import { safeNext } from "@/lib/safe-next";
 
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+
+type Step = "email" | "password" | "sent" | "forgot" | "forgot_sent";
+
+const URL_ERROR: Record<string, string> = {
+  check: "The quick check expired. Please tick it again, then continue.",
+  link: "That email link expired or was already used. Enter your email to get a new one.",
+};
 
 export function LoginView() {
   const params = useSearchParams();
   const next = safeNext(params.get("next"));
   const router = useRouter();
-  const { session, loading } = useSession();
+  const { session, loading, refresh } = useSession();
+
+  const ids = { email: useId(), pass: useId() };
+  const [step, setStep] = useState<Step>("email");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPass, setShowPass] = useState(false);
   const [busy, setBusy] = useState(false);
   const [token, setToken] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(
-    params.get("error") === "check"
-      ? "The quick check expired. Please tick it again, then continue."
-      : params.get("error")
-        ? "Sign-in didn't finish. Please try again."
-        : null,
-  );
+  const urlErr = params.get("error");
+  const [error, setError] = useState<string | null>(urlErr ? URL_ERROR[urlErr] ?? "Sign-in didn't finish. Please try again." : null);
 
   useEffect(() => {
     if (loading || !session) return;
     router.replace(session.profile ? next : `/onboarding?next=${encodeURIComponent(next)}`);
   }, [loading, session, next, router]);
+
+  function normalizedEmail() {
+    return email.trim().toLowerCase();
+  }
+
+  async function submitEmail(e?: React.FormEvent) {
+    e?.preventDefault();
+    const target = normalizedEmail();
+    if (!isValidEmail(target)) return setError("Enter a valid email address.");
+    if (TURNSTILE_SITE_KEY && !token && step === "email") {
+      return setError("Please finish the quick check below, then continue.");
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/auth/email/start", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: target, next, token: token ?? "" }),
+      });
+      const body = (await res.json().catch(() => null)) as { status?: string; error?: string } | null;
+      if (!res.ok) throw new Error(body?.error ?? "Couldn't continue with that email.");
+      if (body?.status === "password") {
+        setPassword("");
+        setStep("password");
+      } else {
+        setStep("sent");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't check your email.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitPassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (!password) return setError("Enter your password.");
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/auth/email/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: normalizedEmail(), password, next }),
+      });
+      const body = (await res.json().catch(() => null)) as { ok?: boolean; redirectTo?: string; error?: string } | null;
+      if (!res.ok) throw new Error(body?.error ?? "Wrong password. Try again.");
+      await refresh();
+      router.replace(body?.redirectTo ?? next);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't log you in.");
+      setBusy(false);
+    }
+  }
+
+  async function sendResetLink() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/auth/email/reset", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: normalizedEmail(), next, token: token ?? "" }),
+      });
+      const body = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!res.ok) throw new Error(body?.error ?? "Couldn't send the reset link.");
+      setStep("forgot_sent");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't send the reset link.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function google() {
     if (TURNSTILE_SITE_KEY) {
@@ -62,25 +145,171 @@ export function LoginView() {
     }
   }
 
+  function resetToEmail() {
+    setStep("email");
+    setPassword("");
+    setError(null);
+  }
+
   return (
     <Page narrow>
       <div className="card enter mt-4 flex flex-col items-center gap-1 p-6 text-center">
         <div className="float">
           <GiftArt size={110} />
         </div>
-        <h1 className="a-h mt-3">Log in to <span className="hl">bdap</span></h1>
-        <p className="a-sub">Use your Google account. No passwords to remember.</p>
-        <button type="button" onClick={google} disabled={busy} className="btn-secondary mt-4 w-full">
-          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 48 48">
-            <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
-            <path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
-            <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z" />
-            <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
-          </svg>
-          {busy ? "Opening Google…" : "Continue with Google"}
-        </button>
+
+        {step === "email" && (
+          <>
+            <h1 className="a-h mt-3">
+              Log in to <span className="hl">bdap</span>
+            </h1>
+            <p className="a-sub">Enter your email to get started or sign back in.</p>
+
+            <form onSubmit={submitEmail} className="mt-4 flex w-full flex-col gap-3 text-left" noValidate>
+              <div>
+                <label htmlFor={ids.email} className="label">Email</label>
+                <input
+                  id={ids.email}
+                  type="email"
+                  className="field"
+                  autoComplete="email"
+                  inputMode="email"
+                  placeholder="you@college.edu"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </div>
+              <button type="submit" className="btn w-full" disabled={busy}>
+                {busy ? "Checking…" : "Continue with email"}
+              </button>
+            </form>
+
+            <div className="my-3 flex w-full items-center gap-3 text-xs font-bold uppercase tracking-wider text-muted">
+              <span className="h-px flex-1 bg-line" />
+              or
+              <span className="h-px flex-1 bg-line" />
+            </div>
+
+            <button type="button" onClick={google} disabled={busy} className="btn-secondary w-full">
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 48 48">
+                <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
+                <path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+                <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+                <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
+              </svg>
+              {busy ? "Opening Google…" : "Continue with Google"}
+            </button>
+          </>
+        )}
+
+        {step === "password" && (
+          <>
+            <h1 className="a-h mt-3">Welcome back</h1>
+            <p className="a-sub">{normalizedEmail()}</p>
+
+            <form onSubmit={submitPassword} className="mt-4 flex w-full flex-col gap-3 text-left" noValidate>
+              <div>
+                <div className="flex items-center justify-between">
+                  <label htmlFor={ids.pass} className="label">Password</label>
+                  <button type="button" className="text-xs font-bold text-plum" onClick={() => setShowPass((s) => !s)}>
+                    {showPass ? "Hide" : "Show"}
+                  </button>
+                </div>
+                <input
+                  id={ids.pass}
+                  type={showPass ? "text" : "password"}
+                  className="field"
+                  autoComplete="current-password"
+                  autoFocus
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </div>
+              <button type="submit" className="btn w-full" disabled={busy}>
+                {busy ? "Logging in…" : "Log in"}
+              </button>
+              <button
+                type="button"
+                className="self-center text-xs font-bold text-plum hover:underline"
+                disabled={busy}
+                onClick={() => {
+                  setError(null);
+                  setStep("forgot");
+                }}
+              >
+                Forgot password?
+              </button>
+            </form>
+
+            <button type="button" className="mt-3 text-xs font-bold text-muted hover:text-plum" onClick={resetToEmail}>
+              Use a different email
+            </button>
+          </>
+        )}
+
+        {step === "sent" && (
+          <>
+            <span className="pill pill-mint mt-3">Check your email</span>
+            <h1 className="a-h mt-2">Verify your email</h1>
+            <p className="a-sub">
+              We sent a magic link to <b className="text-plum">{normalizedEmail()}</b>. Click the button inside to verify your email and set your password.
+            </p>
+            <button type="button" className="btn-secondary mt-4 w-full" disabled={busy} onClick={() => void submitEmail()}>
+              {busy ? "Sending…" : "Resend magic link"}
+            </button>
+            <button type="button" className="mt-3 text-xs font-bold text-muted hover:text-plum" onClick={resetToEmail}>
+              Use a different email
+            </button>
+          </>
+        )}
+
+        {step === "forgot" && (
+          <>
+            <h1 className="a-h mt-3">Reset your password</h1>
+            <p className="a-sub">
+              We&apos;ll send a magic link to <b className="text-plum">{normalizedEmail()}</b> so you can change your password (or choose to change it later).
+            </p>
+            <button type="button" className="btn mt-4 w-full" disabled={busy} onClick={sendResetLink}>
+              {busy ? "Sending link…" : "Send magic link"}
+            </button>
+            <button
+              type="button"
+              className="mt-3 text-xs font-bold text-muted hover:text-plum"
+              onClick={() => {
+                setError(null);
+                setStep("password");
+              }}
+            >
+              Back to password
+            </button>
+          </>
+        )}
+
+        {step === "forgot_sent" && (
+          <>
+            <span className="pill pill-mint mt-3">Check your email</span>
+            <h1 className="a-h mt-2">Reset link sent</h1>
+            <p className="a-sub">
+              Click the button in the email sent to <b className="text-plum">{normalizedEmail()}</b> to verify and set a new password (or change it later).
+            </p>
+            <button type="button" className="btn-secondary mt-4 w-full" disabled={busy} onClick={sendResetLink}>
+              {busy ? "Sending…" : "Resend magic link"}
+            </button>
+            <button
+              type="button"
+              className="mt-3 text-xs font-bold text-muted hover:text-plum"
+              onClick={() => {
+                setError(null);
+                setStep("password");
+              }}
+            >
+              Back to password
+            </button>
+          </>
+        )}
+
         {TURNSTILE_SITE_KEY && (
-          <div className="mt-3 w-full">
+          <div className={step === "email" ? "mt-3 w-full" : "sr-only"}>
             <Turnstile siteKey={TURNSTILE_SITE_KEY} onToken={setToken} />
           </div>
         )}
