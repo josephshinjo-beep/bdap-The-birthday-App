@@ -94,7 +94,6 @@ export function AvatarEditor({
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [inlineError, setInlineError] = useState<string | null>(null);
 
   function revokeCurrentUrl() {
     if (objectUrlRef.current) {
@@ -166,17 +165,18 @@ export function AvatarEditor({
     e.target.value = "";
     if (!file) return;
 
-    setInlineError(null);
+    setError(null);
     if (!ACCEPT_RE.test(file.type)) {
-      setInlineError("Use a PNG, JPG or WebP image.");
+      setOpen(true);
+      setError("Use a PNG, JPG or WebP image.");
       return;
     }
     if (file.size > MAX_SOURCE_BYTES) {
-      setInlineError("That image is too big. Pick one under 12 MB.");
+      setOpen(true);
+      setError("That image is too big. Pick one under 12 MB.");
       return;
     }
 
-    setError(null);
     setOpen(true);
     try {
       await openWithBlob(file, file.name);
@@ -186,12 +186,19 @@ export function AvatarEditor({
     }
   }
 
+  function openMenu() {
+    if (busy) return;
+    setError(null);
+    setImg(null);
+    revokeCurrentUrl();
+    setOpen(true);
+  }
+
   async function openEditExisting() {
     if (!url) {
       fileRef.current?.click();
       return;
     }
-    setInlineError(null);
     setError(null);
     setImg(null);
     setOpen(true);
@@ -205,7 +212,7 @@ export function AvatarEditor({
       }
       await openWithBlob(blob, "avatar.jpg");
     } catch {
-      setError("This photo can't be edited directly. Choose a photo from your device below.");
+      setError("This photo can't be edited directly. Use Upload image below to pick one from your device.");
     } finally {
       setLoadingRemote(false);
     }
@@ -213,13 +220,16 @@ export function AvatarEditor({
 
   async function removePhoto() {
     if (busy) return;
-    setInlineError(null);
+    setError(null);
     setBusy(true);
     try {
       await data.removeAvatar();
       await onChange();
+      setOpen(false);
+      setImg(null);
+      revokeCurrentUrl();
     } catch (err) {
-      setInlineError(err instanceof Error ? err.message : "Couldn't remove photo.");
+      setError(err instanceof Error ? err.message : "Couldn't delete photo.");
     } finally {
       setBusy(false);
     }
@@ -284,41 +294,25 @@ export function AvatarEditor({
         onChange={handleFileChange}
       />
 
-      <div className="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        className="group relative shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-plum"
+        aria-label="Edit profile photo"
+        aria-haspopup="dialog"
+        disabled={busy}
+        onClick={openMenu}
+      >
         <Avatar name={name} url={url} size={64} />
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            className="btn-secondary btn-sm"
-            disabled={busy}
-            onClick={() => fileRef.current?.click()}
-          >
-            {url ? "Change photo" : "Upload photo"}
-          </button>
-          {url && (
-            <>
-              <button
-                type="button"
-                className="btn-secondary btn-sm"
-                disabled={busy}
-                onClick={openEditExisting}
-              >
-                Edit
-              </button>
-              <button
-                type="button"
-                className="btn-secondary btn-sm !text-danger"
-                disabled={busy}
-                onClick={removePhoto}
-              >
-                Remove
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-
-      <ErrorNote>{inlineError}</ErrorNote>
+        <span
+          aria-hidden="true"
+          className="absolute -bottom-0.5 -right-0.5 grid h-6 w-6 place-items-center rounded-full border-2 border-surface bg-plum text-on-plum shadow-sm transition group-hover:scale-105"
+        >
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+            <path d="m15 5 4 4" />
+          </svg>
+        </span>
+      </button>
 
       {open && (
         <div className="pay-scrim" onClick={closeModal}>
@@ -331,7 +325,7 @@ export function AvatarEditor({
           >
             <header className="pay-sheet__head flex items-center justify-between gap-2">
               <h2 id="avatar-editor-title" className="font-display text-lg font-extrabold">
-                Edit profile photo
+                Profile photo
               </h2>
               <button
                 type="button"
@@ -424,42 +418,81 @@ export function AvatarEditor({
                         disabled={busy}
                         onClick={() => fileRef.current?.click()}
                       >
-                        Choose another
+                        Upload image
                       </button>
                     </div>
                   </div>
                 </>
               ) : (
-                <div className="flex flex-col items-center gap-3 py-4 text-center">
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    onClick={() => fileRef.current?.click()}
-                  >
-                    Choose photo from device
-                  </button>
+                <div className="flex w-full flex-col items-center gap-4 py-2">
+                  <Avatar name={name} url={url} size={104} />
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={busy}
+                      onClick={() => fileRef.current?.click()}
+                    >
+                      Upload image
+                    </button>
+                    {url && (
+                      <>
+                        <button
+                          type="button"
+                          className="btn-secondary btn-sm"
+                          disabled={busy}
+                          onClick={openEditExisting}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-secondary btn-sm !border-danger !text-danger"
+                          disabled={busy}
+                          onClick={removePhoto}
+                        >
+                          {busy ? "Deleting…" : "Delete"}
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
               )}
 
               <ErrorNote>{error}</ErrorNote>
 
               <div className="flex w-full justify-end gap-2 border-t border-dashed border-line pt-3">
-                <button
-                  type="button"
-                  className="btn-secondary btn-sm"
-                  disabled={busy}
-                  onClick={closeModal}
-                >
-                  Cancel
-                </button>
-                {img && (
+                {img ? (
+                  <>
+                    <button
+                      type="button"
+                      className="btn-secondary btn-sm"
+                      disabled={busy}
+                      onClick={() => {
+                        setImg(null);
+                        setError(null);
+                        revokeCurrentUrl();
+                      }}
+                    >
+                      Back
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={busy}
+                      onClick={saveCropped}
+                    >
+                      {busy ? "Compressing & saving…" : "Save photo"}
+                    </button>
+                  </>
+                ) : (
                   <button
                     type="button"
-                    className="btn btn-sm"
+                    className="btn-secondary btn-sm"
                     disabled={busy}
-                    onClick={saveCropped}
+                    onClick={closeModal}
                   >
-                    {busy ? "Compressing & saving…" : "Save photo"}
+                    Close
                   </button>
                 )}
               </div>

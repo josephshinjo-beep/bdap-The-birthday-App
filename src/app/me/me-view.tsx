@@ -27,12 +27,12 @@ function Me({ session }: { session: Session }) {
   return (
     <Page>
       <BackLink href="/rooms">My rooms</BackLink>
-      <div className="card flex flex-col gap-3">
+      <div className="card flex items-center gap-3.5">
+        <AvatarEditor name={p.fullName} url={p.avatarUrl} onChange={refresh} />
         <div className="min-w-0">
           <h1 className="a-h truncate text-[24px] md:text-[30px]">{p.fullName}</h1>
           <p className="hint truncate">@{p.username}{session.email && <> · {session.email}</>}</p>
         </div>
-        <AvatarEditor name={p.fullName} url={p.avatarUrl} onChange={refresh} />
       </div>
 
       <InstallSection />
