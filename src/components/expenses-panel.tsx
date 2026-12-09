@@ -420,7 +420,7 @@ function ExpenseForm({ room, memberCount, meId, onDone, onCancel }: { room: Room
           ))}
           <option value="">No UPI ID (pay the rep directly)</option>
         </select>
-        {!addingUpi ? (
+        {!isAdminRole(room.myRole) ? null : !addingUpi ? (
           <button type="button" className="mt-2 text-[13px] font-bold text-plum underline underline-offset-2" onClick={() => setAddingUpi(true)}>
             + Add a UPI ID or QR for this split
           </button>

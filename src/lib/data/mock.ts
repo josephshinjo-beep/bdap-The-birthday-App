@@ -51,6 +51,10 @@ export const DEMO_USERS = [
 ] as const;
 export type DemoUserId = (typeof DEMO_USERS)[number]["id"];
 
+/** A profile row. Deleted accounts keep an anonymous row so payment records still join. */
+interface StoredProfile extends Profile {
+  deletedAt?: string | null;
+}
 interface StoredRoom {
   id: string;
   name: string;
@@ -131,7 +135,7 @@ interface StoredNotification extends AppNotification {
 }
 interface Store {
   seededFor: string;
-  profiles: Profile[];
+  profiles: StoredProfile[];
   emails: Record<string, string>;
   rooms: StoredRoom[];
   memberships: StoredMembership[];
@@ -171,7 +175,7 @@ function username(name: string): string {
 function seed(): Store {
   const today = todayIST();
   const now = new Date().toISOString();
-  const profiles: Profile[] = [
+  const profiles: StoredProfile[] = [
     { id: "u-aarav", fullName: "Aarav Sharma", username: "aarav.s", dob: "2005-03-14", avatarUrl: null },
     { id: "u-kabir", fullName: "Kabir Mehta", username: "kabir.m", dob: "2005-07-02", avatarUrl: null },
     { id: "u-riya", fullName: "Riya Kapoor", username: "riya.k", dob: dobFromDate(today), avatarUrl: null },
@@ -567,7 +571,7 @@ export const mockApi: DataApi = {
     const id = currentUserId();
     if (!id) return null;
     const store = load();
-    const profile = store.profiles.find((p) => p.id === id) ?? null;
+    const profile = store.profiles.find((p) => p.id === id && !p.deletedAt) ?? null;
     return delay({ userId: id, email: store.emails[id] ?? `${id.slice(2)}@example.com`, suggestedName: profile ? null : "New Student", profile }, 40);
   },
 
@@ -592,9 +596,11 @@ export const mockApi: DataApi = {
     if (!/^[a-z0-9._]{3,24}$/.test(name)) throw new DataError("invalid_input", "Username must be 3–24 characters: a–z, 0–9, dot or underscore.");
     if (store.profiles.some((p) => p.username === name && p.id !== id)) throw new DataError("username_taken");
     const existing = store.profiles.find((p) => p.id === id);
-    // Date of birth is locked once saved (as in the database).
-    if (existing) Object.assign(existing, { fullName: input.fullName.trim(), username: name });
-    else store.profiles.push({ id, fullName: input.fullName.trim(), username: name, dob: input.dob, avatarUrl: null });
+    const fields = { fullName: input.fullName.trim(), username: name };
+    // Date of birth is locked once saved (as in the database). Signing up again
+    // after a deletion reclaims the tombstone row and sets it afresh.
+    if (existing) Object.assign(existing, existing.deletedAt ? { ...fields, dob: input.dob, avatarUrl: null, deletedAt: null } : fields);
+    else store.profiles.push({ id, fullName: fields.fullName, username: name, dob: input.dob, avatarUrl: null });
     persist(store);
   },
 
@@ -602,8 +608,18 @@ export const mockApi: DataApi = {
     const id = requireUser();
     const store = load();
     // Payment rows stay: they are the room's collection records, not profile data.
-    // Everything personal goes: profile, memberships, notes, votes, notifications.
-    store.profiles = store.profiles.filter((p) => p.id !== id);
+    // Everything personal goes: memberships, notes, votes, notifications, and the
+    // profile becomes an anonymous tombstone so those payment rows still resolve.
+    const me = store.profiles.find((p) => p.id === id);
+    if (me) {
+      Object.assign(me, {
+        fullName: "Deleted user",
+        username: `deleted_${id.replace(/\W/g, "").slice(0, 16)}`,
+        dob: "1900-01-02",
+        avatarUrl: null,
+        deletedAt: new Date().toISOString(),
+      });
+    }
     delete store.emails[id];
     store.memberships = store.memberships.filter((m) => m.userId !== id);
     store.wishes = store.wishes.filter((w) => w.authorId !== id);
