@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { formatRupees } from "@/lib/upi";
+import { playPaymentSound } from "@/lib/payment-sound";
 import type { Payer } from "@/lib/types";
 import { Avatar, ErrorNote } from "./ui";
 
@@ -27,6 +28,8 @@ export function PayersList({
 
   async function record(p: Payer, paid: boolean) {
     if (!onRecord) return;
+    // A moderator confirming someone's payment; undoing or rejecting stays quiet.
+    if (paid && !p.paidAt) playPaymentSound();
     setBusy(p.userId);
     setError(null);
     try {

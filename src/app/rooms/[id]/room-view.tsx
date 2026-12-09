@@ -109,7 +109,7 @@ function RoomHome({ room, session }: { room: Room; session: Session }) {
             )}
             {tab === "expenses" && (
               <TabPanel id="expenses">
-                {members.loading ? <Loading /> : <ExpensesPanel room={room} memberCount={approved.length} />}
+                {members.loading ? <Loading /> : <ExpensesPanel room={room} memberCount={approved.length} meId={session.userId} />}
               </TabPanel>
             )}
             {tab === "members" && <TabPanel id="members">{members.loading ? <Loading /> : <MemberList members={approved} me={session.userId} />}</TabPanel>}

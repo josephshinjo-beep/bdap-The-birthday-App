@@ -11,6 +11,7 @@ import { PaidClaim } from "./paid-claim";
 import { PaymentSheet } from "./payment-sheet";
 import { PayStatus } from "./pay-status";
 import { PayersList } from "./payers-list";
+import { UpiFields, ownerOptions, upiDraftValid, type UpiDraft } from "./room-settings";
 import { EmptyState, ErrorNote, Loading } from "./ui";
 
 const STATUS: Record<Expense["status"], { label: string; cls: string }> = {
@@ -24,7 +25,7 @@ const STATUS: Record<Expense["status"], { label: string; cls: string }> = {
  * Class expenses (not just birthdays): a moderator or co-moderator starts a split,
  * then everyone pays their equal share. Admins record who paid.
  */
-export function ExpensesPanel({ room, memberCount }: { room: Room; memberCount: number }) {
+export function ExpensesPanel({ room, memberCount, meId }: { room: Room; memberCount: number; meId: string }) {
   const expenses = useAsync(() => data.listExpenses(room.id), [room.id]);
   const isRep = isAdminRole(room.myRole);
   const isAdmin = isAdminRole(room.myRole);
@@ -64,6 +65,7 @@ export function ExpensesPanel({ room, memberCount }: { room: Room; memberCount: 
         <ExpenseForm
           room={room}
           memberCount={memberCount}
+          meId={meId}
           onDone={() => {
             setShowForm(false);
             expenses.reload();
@@ -314,8 +316,9 @@ function RecordBox({ expense: e, onChanged }: { expense: Expense; onChanged: () 
   );
 }
 
-function ExpenseForm({ room, memberCount, onDone, onCancel }: { room: Room; memberCount: number; onDone: () => void; onCancel: () => void }) {
+function ExpenseForm({ room, memberCount, meId, onDone, onCancel }: { room: Room; memberCount: number; meId: string; onDone: () => void; onCancel: () => void }) {
   const choices = useAsync(() => data.listUpiChoices(room.id), [room.id]);
+  const members = useAsync(() => data.listMembers(room.id), [room.id]);
   const [title, setTitle] = useState("");
   const [purpose, setPurpose] = useState("");
   const [total, setTotal] = useState("");
@@ -323,9 +326,45 @@ function ExpenseForm({ room, memberCount, onDone, onCancel }: { room: Room; memb
   const [due, setDue] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A moderator can add a UPI ID (and its QR) without leaving the split form.
+  const [addingUpi, setAddingUpi] = useState(false);
+  const [upiDraft, setUpiDraft] = useState<UpiDraft>({ key: "new", upiId: "", payeeName: "", ownerUserId: meId, qrImageUrl: null });
+  const [addedUpi, setAddedUpi] = useState<{ id: string; upiId: string; payeeName: string } | null>(null);
+  const [addBusy, setAddBusy] = useState(false);
+  const [upiError, setUpiError] = useState<string | null>(null);
   const totalNum = total ? Math.round(Number(total)) : null;
   const split = splitAmount(totalNum, memberCount);
-  const selected = upi || choices.data?.[0]?.id || "";
+  const options = [...(choices.data ?? [])];
+  if (addedUpi && !options.some((c) => c.id === addedUpi.id)) options.push(addedUpi);
+  const selected = upi || options[0]?.id || "";
+  const owners = ownerOptions(members.data ?? [], meId);
+
+  async function addUpi() {
+    if (!upiDraftValid(upiDraft)) return setUpiError("Add a UPI ID like name@bank and the payee name.");
+    setAddBusy(true);
+    setUpiError(null);
+    try {
+      await data.addUpiAccount(room.id, {
+        upiId: upiDraft.upiId.trim(),
+        payeeName: upiDraft.payeeName.trim(),
+        ownerUserId: upiDraft.ownerUserId,
+        qrImageUrl: upiDraft.qrImageUrl,
+      });
+      const list = await data.listUpiChoices(room.id);
+      const added = list.find((c) => c.upiId === upiDraft.upiId.trim() && c.payeeName === upiDraft.payeeName.trim());
+      if (added) {
+        setAddedUpi(added);
+        setUpi(added.id);
+      }
+      setUpiDraft({ key: "new", upiId: "", payeeName: "", ownerUserId: meId, qrImageUrl: null });
+      setAddingUpi(false);
+      choices.reload();
+    } catch (err) {
+      setUpiError(err instanceof Error ? err.message : "Couldn't add the UPI ID.");
+    } finally {
+      setAddBusy(false);
+    }
+  }
 
   async function submit(ev: React.FormEvent) {
     ev.preventDefault();
@@ -374,13 +413,26 @@ function ExpenseForm({ room, memberCount, onDone, onCancel }: { room: Room; memb
       <div>
         <label htmlFor="exp-upi" className="label">Collect on</label>
         <select id="exp-upi" className="field" value={selected} onChange={(e) => setUpi(e.target.value)} disabled={choices.loading}>
-          {(choices.data ?? []).map((c) => (
+          {options.map((c) => (
             <option key={c.id} value={c.id}>
               {c.upiId} · {c.payeeName}
             </option>
           ))}
           <option value="">No UPI ID (pay the rep directly)</option>
         </select>
+        {!addingUpi ? (
+          <button type="button" className="mt-2 text-[13px] font-bold text-plum underline underline-offset-2" onClick={() => setAddingUpi(true)}>
+            + Add a UPI ID or QR for this split
+          </button>
+        ) : (
+          <div className="mt-2 flex flex-col gap-2">
+            <UpiFields draft={upiDraft} onChange={setUpiDraft} owners={owners} roomId={room.id} index={options.length} onRemove={() => { setAddingUpi(false); setUpiError(null); }} />
+            <button type="button" className="btn-secondary btn-sm self-start" disabled={addBusy || !upiDraftValid(upiDraft)} onClick={addUpi}>
+              {addBusy ? "Adding…" : "Add UPI ID"}
+            </button>
+            <ErrorNote>{upiError}</ErrorNote>
+          </div>
+        )}
       </div>
       <ErrorNote>{error}</ErrorNote>
       <div className="flex flex-wrap gap-2">

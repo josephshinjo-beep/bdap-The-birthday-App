@@ -2,6 +2,7 @@
 // "I've paid" for a share (birthday chip-in or class split). Tapping it only asks the
 // moderators to confirm; it counts once a moderator marks it received.
 import { useState } from "react";
+import { playPaymentSound } from "@/lib/payment-sound";
 import { ErrorNote } from "./ui";
 
 export function PaidClaim({
@@ -21,6 +22,7 @@ export function PaidClaim({
   const [error, setError] = useState<string | null>(null);
 
   async function run(paid: boolean) {
+    if (paid) playPaymentSound();
     setBusy(true);
     setError(null);
     try {

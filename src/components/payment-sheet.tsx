@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { isIOS } from "./install-prompt";
 import { LockIcon } from "./icons";
 import { buildUpiLink, formatRupees, naviLink } from "@/lib/upi";
+import { playPaymentSound } from "@/lib/payment-sound";
 import { checkContribution } from "@/lib/split";
 import { BRAND } from "@/styles/brand-colors";
 
@@ -92,6 +93,7 @@ export function PaymentSheet({
 
   async function paid() {
     if (tooLow) return setError(tooLow);
+    playPaymentSound();
     setError(null);
     setStep("sending");
     try {
