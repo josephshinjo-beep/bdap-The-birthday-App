@@ -610,6 +610,31 @@ export const mockApi: DataApi = {
     persist(store);
   },
 
+  async uploadAvatar(file: File) {
+    const id = requireUser();
+    const url = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => (typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("Couldn't read image.")));
+      reader.onerror = () => reject(new Error("Couldn't read image."));
+      reader.readAsDataURL(file);
+    });
+    const store = load();
+    const me = store.profiles.find((p) => p.id === id);
+    if (!me) throw new DataError("profile_missing");
+    me.avatarUrl = url;
+    persist(store);
+    return url;
+  },
+
+  async removeAvatar() {
+    const id = requireUser();
+    const store = load();
+    const me = store.profiles.find((p) => p.id === id);
+    if (!me) throw new DataError("profile_missing");
+    me.avatarUrl = null;
+    persist(store);
+  },
+
   async deleteAccount() {
     const id = requireUser();
     const store = load();

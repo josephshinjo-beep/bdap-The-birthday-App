@@ -40,36 +40,22 @@ function buildEmailHtml({ kind, actionUrl, siteUrl }: { kind: AuthEmailKind; act
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(subject)}</title>
 </head>
-<body style="margin:0;padding:0;background-color:#1c1c1e;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#e4e4e7;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#1c1c1e;padding:28px 12px;">
+<body style="margin:0;padding:0;background-color:#fff8ec;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#221b3a;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#fff8ec;padding:28px 12px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:580px;background-color:#141414;border:1px solid #27272a;border-radius:8px;overflow:hidden;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:580px;background-color:#141414;border:1px solid #27272a;border-radius:14px;overflow:hidden;">
           <tr>
             <td style="padding:28px 32px 16px 32px;">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0">
                 <tr>
-                  <td align="left" valign="middle">
-                    <table role="presentation" cellspacing="0" cellpadding="0" border="0">
-                      <tr>
-                        <td style="width:34px;height:34px;border-radius:8px;border:2px solid #3b82f6;text-align:center;vertical-align:middle;font-size:16px;font-weight:800;color:#facc15;">
-                          &#9993;
-                        </td>
-                        <td style="padding-left:10px;font-size:20px;font-weight:800;color:#ffffff;letter-spacing:-0.3px;">
-                          ${escapeHtml(SITE_NAME)}
-                        </td>
-                      </tr>
-                    </table>
+                  <td valign="middle">
+                    <a href="${safeSite}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">
+                      <img src="${escapeHtml(SITE_URL)}/icons/icon-192.png" width="38" height="38" alt="${escapeHtml(SITE_NAME)}" style="display:block;width:38px;height:38px;border-radius:10px;border:0;" />
+                    </a>
                   </td>
-                  <td align="right" valign="middle">
-                    <table role="presentation" cellspacing="3" cellpadding="0" border="0">
-                      <tr>
-                        <td style="width:14px;height:14px;border:2px solid #ef4444;border-radius:3px;"></td>
-                        <td style="width:14px;height:14px;border:2px solid #22c55e;border-radius:3px;"></td>
-                        <td style="width:14px;height:14px;border:2px solid #3b82f6;border-radius:3px;"></td>
-                        <td style="width:14px;height:14px;border:2px solid #eab308;border-radius:3px;"></td>
-                      </tr>
-                    </table>
+                  <td valign="middle" style="padding-left:10px;font-size:24px;font-weight:800;letter-spacing:-0.03em;line-height:1;">
+                    <a href="${safeSite}" target="_blank" rel="noopener noreferrer" style="color:#ffffff;text-decoration:none;">bd<span style="color:#ff4f7b;">ap</span></a>
                   </td>
                 </tr>
               </table>
@@ -115,20 +101,22 @@ function buildEmailHtml({ kind, actionUrl, siteUrl }: { kind: AuthEmailKind; act
               </p>
             </td>
           </tr>
+        </table>
 
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:580px;">
           <tr>
-            <td style="background-color:#262629;padding:18px 24px;font-size:12px;line-height:1.6;color:#a1a1aa;">
-              <p style="margin:0 0 8px 0;">
-                You received this email because someone entered your address to sign in or reset a password on <strong style="color:#ffffff;">${escapeHtml(SITE_NAME)}</strong>.
+            <td align="center" style="padding:18px 16px 6px 16px;font-size:12px;line-height:1.6;color:#6b6385;">
+              <p style="margin:0 0 6px 0;">
+                You received this email because someone entered your address to sign in or reset a password on <strong style="color:#2a1f4f;">${escapeHtml(SITE_NAME)}</strong>.
               </p>
-              <p style="margin:0 0 8px 0;">
-                Questions? Contact <a href="mailto:${escapeHtml(SUPPORT_EMAIL)}" style="color:#60a5fa;text-decoration:underline;">${escapeHtml(SUPPORT_EMAIL)}</a>
+              <p style="margin:0 0 6px 0;">
+                Questions? Contact <a href="mailto:${escapeHtml(SUPPORT_EMAIL)}" style="color:#2a1f4f;font-weight:700;text-decoration:underline;">${escapeHtml(SUPPORT_EMAIL)}</a>
                 &nbsp;&middot;&nbsp;
-                <a href="${safeSite}/privacy" style="color:#d4d4d8;text-decoration:underline;">Privacy Policy</a>
+                <a href="${safeSite}/privacy" style="color:#2a1f4f;text-decoration:underline;">Privacy Policy</a>
                 &nbsp;&middot;&nbsp;
-                <a href="${safeSite}/terms" style="color:#d4d4d8;text-decoration:underline;">Terms</a>
+                <a href="${safeSite}/terms" style="color:#2a1f4f;text-decoration:underline;">Terms</a>
               </p>
-              <p style="margin:0;color:#71717a;">&copy; ${year} ${escapeHtml(SITE_NAME)} &middot; ${safeSite} &middot; Secret birthday reminders &amp; chip-ins for college classes.</p>
+              <p style="margin:0;">&copy; ${year} ${escapeHtml(SITE_NAME)} &middot; ${safeSite} &middot; Secret birthday reminders &amp; chip-ins for college classes.</p>
             </td>
           </tr>
         </table>

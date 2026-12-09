@@ -3,6 +3,7 @@
 // the SECURITY DEFINER RPCs in supabase/migrations. Backend-owned file.
 
 import { addDays, todayIST } from "@/lib/dates";
+import { AVATARS_BUCKET, avatarStoragePath } from "@/lib/avatar-url";
 import { DECISION_WINDOW_DAYS } from "@/lib/reminders";
 import { splitAmount } from "@/lib/split";
 import { getBrowserSupabase } from "@/lib/supabase/client";
@@ -50,7 +51,7 @@ async function uid(): Promise<string> {
 
 function toMember(r: Row): Member {
   return {
-    userId: r.user_id, fullName: r.full_name, username: r.username, avatarUrl: r.avatar_url,
+    userId: r.user_id, fullName: r.full_name, username: r.username, avatarUrl: r.avatar_url || null,
     birthMonth: r.birth_month, birthDay: r.birth_day, birthdayEdited: Boolean(r.birthday_edited), role: r.role, status: r.status, requestedAt: r.requested_at,
   };
 }
@@ -140,7 +141,15 @@ export const supabaseApi: DataApi = {
       userId: user.id,
       email: user.email ?? null,
       suggestedName: (meta.full_name as string) ?? (meta.name as string) ?? null,
-      profile: p && !p.deleted_at ? { id: p.id, fullName: p.full_name, username: p.username, dob: p.dob, avatarUrl: p.avatar_url ?? (meta.avatar_url as string) ?? null } : null,
+      profile: p && !p.deleted_at
+        ? {
+            id: p.id,
+            fullName: p.full_name,
+            username: p.username,
+            dob: p.dob,
+            avatarUrl: p.avatar_url === "" ? null : (p.avatar_url ?? (meta.avatar_url as string) ?? null),
+          }
+        : null,
     };
   },
 
@@ -179,8 +188,9 @@ export const supabaseApi: DataApi = {
       if (retry.error) fail(retry.error);
       existing = retry.data;
     }
-    // The date of birth is locked once saved, so updates never send it.
-    const { dob: _dob, ...editable } = fields;
+    // The date of birth is locked once saved, and editing the name/username
+    // should never overwrite a custom uploaded avatar (or cleared preference).
+    const editable = { full_name: fields.full_name, username: fields.username };
     // A deleted account leaves a placeholder row (name only) so its payment rows
     // keep their foreign key. Signing up again reclaims that row (and the history);
     // only the definer function may clear `deleted_at` and restore the birth date.
@@ -190,6 +200,48 @@ export const supabaseApi: DataApi = {
         : await sb().from("profiles").update(editable).eq("id", id)
       : await sb().from("profiles").insert({ id, ...fields });
     if (error) fail(error);
+  },
+
+  async uploadAvatar(file) {
+    const id = await uid();
+    const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+    const unique = typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const path = `${id}/avatar-${unique}.${ext}`;
+
+    const { data: prev } = await sb().from("profiles").select("avatar_url").eq("id", id).maybeSingle();
+    const { error: uploadErr } = await sb().storage.from(AVATARS_BUCKET).upload(path, file, {
+      contentType: file.type,
+      cacheControl: "31536000",
+      upsert: false,
+    });
+    if (uploadErr) fail(uploadErr);
+
+    const publicUrl = sb().storage.from(AVATARS_BUCKET).getPublicUrl(path).data.publicUrl;
+    const { error: dbErr } = await sb().from("profiles").update({ avatar_url: publicUrl }).eq("id", id);
+    if (dbErr) {
+      await sb().storage.from(AVATARS_BUCKET).remove([path]).catch(() => {});
+      fail(dbErr);
+    }
+
+    const oldPath = avatarStoragePath((prev as Row | null)?.avatar_url);
+    if (oldPath && oldPath !== path) {
+      await sb().storage.from(AVATARS_BUCKET).remove([oldPath]).catch(() => {});
+    }
+    return publicUrl;
+  },
+
+  async removeAvatar() {
+    const id = await uid();
+    const { data: prev } = await sb().from("profiles").select("avatar_url").eq("id", id).maybeSingle();
+    // Store "" so getSession knows the user explicitly cleared any Google photo.
+    const { error } = await sb().from("profiles").update({ avatar_url: "" }).eq("id", id);
+    if (error) fail(error);
+    const oldPath = avatarStoragePath((prev as Row | null)?.avatar_url);
+    if (oldPath) {
+      await sb().storage.from(AVATARS_BUCKET).remove([oldPath]).catch(() => {});
+    }
   },
 
   async deleteAccount() {

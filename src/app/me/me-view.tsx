@@ -3,17 +3,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AuthGate } from "@/components/auth-gate";
-import { PasswordFields } from "@/components/password-fields";
+import { AvatarEditor } from "@/components/avatar-editor";
 import { ProfileForm } from "@/components/profile-form";
 import { useSession } from "@/components/providers";
 import { InstallCard, useInstall } from "@/components/install-prompt";
 import { PushPrompt } from "@/components/push-prompt";
-import { Avatar, BackLink, ErrorNote, Page } from "@/components/ui";
-import { data, dataMode } from "@/lib/data";
-import { checkPassword, passwordError } from "@/lib/password";
+import { BackLink, ErrorNote, Page } from "@/components/ui";
+import { data } from "@/lib/data";
 import { releaseDevice } from "@/lib/push-device";
 import { CONTACT_EMAILS, SUPPORT_EMAIL } from "@/lib/site";
-import { getBrowserSupabase } from "@/lib/supabase/client";
 import type { Session } from "@/lib/types";
 
 export function MeView() {
@@ -29,12 +27,12 @@ function Me({ session }: { session: Session }) {
   return (
     <Page>
       <BackLink href="/rooms">My rooms</BackLink>
-      <div className="card flex items-center gap-3">
-        <Avatar name={p.fullName} url={p.avatarUrl} size={56} />
+      <div className="card flex flex-col gap-3">
         <div className="min-w-0">
           <h1 className="a-h truncate text-[24px] md:text-[30px]">{p.fullName}</h1>
           <p className="hint truncate">@{p.username}{session.email && <> · {session.email}</>}</p>
         </div>
+        <AvatarEditor name={p.fullName} url={p.avatarUrl} onChange={refresh} />
       </div>
 
       <InstallSection />
@@ -206,60 +204,17 @@ function InstallSection() {
   );
 }
 
-/** Optional small password-change drawer for email accounts (or setting one later). */
+/** Links to the dedicated password change page (current-password + rate limit + forgot link). */
 function ChangePassword() {
-  const [open, setOpen] = useState(false);
-  const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const canSubmit = checkPassword(password).ok && password === confirm && !saving;
-
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    const problem = passwordError(password);
-    if (problem) return setError(problem);
-    if (password !== confirm) return setError("Passwords don't match.");
-    setSaving(true);
-    setError(null);
-    try {
-      if (dataMode !== "mock") {
-        const { error: updateErr } = await getBrowserSupabase().auth.updateUser({ password });
-        if (updateErr) throw new Error(updateErr.message);
-      }
-      setPassword("");
-      setConfirm("");
-      setOpen(false);
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2400);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't update password.");
-    } finally {
-      setSaving(false);
-    }
-  }
-
   return (
-    <section aria-labelledby="password-sec" className="card flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h2 id="password-sec" className="label">Password</h2>
-          <p className="hint">{saved ? "Password updated ✓" : "Set or change your email login password."}</p>
-        </div>
-        <button type="button" className="btn-secondary btn-sm" onClick={() => { setOpen((o) => !o); setError(null); }}>
-          {open ? "Close" : "Change password"}
-        </button>
+    <section aria-labelledby="password-sec" className="card flex items-center justify-between gap-2">
+      <div>
+        <h2 id="password-sec" className="label">Password</h2>
+        <p className="hint">Update or reset your login password.</p>
       </div>
-      {open && (
-        <form onSubmit={save} className="mt-1 flex flex-col gap-3" noValidate>
-          <PasswordFields password={password} confirm={confirm} onPassword={setPassword} onConfirm={setConfirm} label="New password" />
-          <ErrorNote>{error}</ErrorNote>
-          <button type="submit" className="btn btn-sm self-start" disabled={!canSubmit}>
-            {saving ? "Saving…" : "Save password"}
-          </button>
-        </form>
-      )}
+      <Link href="/me/password" className="btn-secondary btn-sm shrink-0">
+        Change password
+      </Link>
     </section>
   );
 }

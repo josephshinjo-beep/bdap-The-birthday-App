@@ -6,6 +6,7 @@
 // The storage half needs the service role: public wish photos can only be
 // removed by a server, exactly like /api/wishes/delete.
 import { NextResponse } from "next/server";
+import { AVATARS_BUCKET } from "@/lib/avatar-url";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { hasSupabase } from "@/lib/supabase/env";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -30,14 +31,20 @@ export async function POST() {
   // Best effort: the rows are already gone, so a failed storage removal only
   // leaves an unlisted file behind. Never report the deletion as failed for it.
   const paths = ((urls as string[] | null) ?? []).map(wishMediaPath).filter((p): p is string => Boolean(p));
-  if (paths.length) {
-    try {
-      const admin = getAdminSupabase();
+  try {
+    const admin = getAdminSupabase();
+    if (paths.length) {
       const { error: storageError } = await admin.storage.from(WISH_MEDIA_BUCKET).remove(paths);
-      if (storageError) console.error("account delete: storage remove failed", storageError.message);
-    } catch (err) {
-      console.error("account delete: service role unavailable", err instanceof Error ? err.message : err);
+      if (storageError) console.error("account delete: wish storage remove failed", storageError.message);
     }
+    const { data: avatarFiles } = await admin.storage.from(AVATARS_BUCKET).list(user.id);
+    const avatarPaths = (avatarFiles ?? []).map((f) => `${user.id}/${f.name}`).filter(Boolean);
+    if (avatarPaths.length) {
+      const { error: avatarErr } = await admin.storage.from(AVATARS_BUCKET).remove(avatarPaths);
+      if (avatarErr) console.error("account delete: avatar storage remove failed", avatarErr.message);
+    }
+  } catch (err) {
+    console.error("account delete: service role unavailable", err instanceof Error ? err.message : err);
   }
 
   return NextResponse.json({ ok: true, photos: paths.length });

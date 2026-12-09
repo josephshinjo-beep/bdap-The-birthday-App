@@ -42,6 +42,8 @@ export interface DataApi {
   signOut(): Promise<void>;
   usernameAvailable(username: string): Promise<boolean>;
   saveProfile(input: ProfileInput): Promise<void>;
+  uploadAvatar(file: File): Promise<string>;
+  removeAvatar(): Promise<void>;
   /**
    * Erase the caller's account: profile, birthday, notes and their photos, room
    * memberships, votes, notifications and push subscriptions. The name and

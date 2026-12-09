@@ -11,6 +11,7 @@ import { isValidEmail } from "@/lib/password";
 import { safeNext } from "@/lib/safe-next";
 
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+const RESEND_COOLDOWN_SECONDS = 60;
 
 type Step = "email" | "password" | "sent" | "forgot" | "forgot_sent";
 
@@ -31,9 +32,16 @@ export function LoginView() {
   const [password, setPassword] = useState("");
   const [showPass, setShowPass] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [token, setToken] = useState<string | null>(null);
   const urlErr = params.get("error");
   const [error, setError] = useState<string | null>(urlErr ? URL_ERROR[urlErr] ?? "Sign-in didn't finish. Please try again." : null);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = setTimeout(() => setResendCooldown((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [resendCooldown]);
 
   useEffect(() => {
     if (loading || !session) return;
@@ -65,6 +73,7 @@ export function LoginView() {
         setPassword("");
         setStep("password");
       } else {
+        setResendCooldown(RESEND_COOLDOWN_SECONDS);
         setStep("sent");
       }
     } catch (err) {
@@ -106,6 +115,7 @@ export function LoginView() {
       });
       const body = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
       if (!res.ok) throw new Error(body?.error ?? "Couldn't send the reset link.");
+      setResendCooldown(RESEND_COOLDOWN_SECONDS);
       setStep("forgot_sent");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't send the reset link.");
@@ -148,6 +158,7 @@ export function LoginView() {
   function resetToEmail() {
     setStep("email");
     setPassword("");
+    setResendCooldown(0);
     setError(null);
   }
 
@@ -254,8 +265,8 @@ export function LoginView() {
             <p className="a-sub">
               We sent a magic link to <b className="text-plum">{normalizedEmail()}</b>. Click the button inside to verify your email and set your password.
             </p>
-            <button type="button" className="btn-secondary mt-4 w-full" disabled={busy} onClick={() => void submitEmail()}>
-              {busy ? "Sending…" : "Resend magic link"}
+            <button type="button" className="btn-secondary mt-4 w-full" disabled={busy || resendCooldown > 0} onClick={() => void submitEmail()}>
+              {busy ? "Sending…" : resendCooldown > 0 ? `Resend magic link in ${resendCooldown}s` : "Resend magic link"}
             </button>
             <button type="button" className="mt-3 text-xs font-bold text-muted hover:text-plum" onClick={resetToEmail}>
               Use a different email
@@ -269,8 +280,8 @@ export function LoginView() {
             <p className="a-sub">
               We&apos;ll send a magic link to <b className="text-plum">{normalizedEmail()}</b> so you can change your password (or choose to change it later).
             </p>
-            <button type="button" className="btn mt-4 w-full" disabled={busy} onClick={sendResetLink}>
-              {busy ? "Sending link…" : "Send magic link"}
+            <button type="button" className="btn mt-4 w-full" disabled={busy || resendCooldown > 0} onClick={sendResetLink}>
+              {busy ? "Sending link…" : resendCooldown > 0 ? `Send magic link in ${resendCooldown}s` : "Send magic link"}
             </button>
             <button
               type="button"
@@ -292,8 +303,8 @@ export function LoginView() {
             <p className="a-sub">
               Click the button in the email sent to <b className="text-plum">{normalizedEmail()}</b> to verify and set a new password (or change it later).
             </p>
-            <button type="button" className="btn-secondary mt-4 w-full" disabled={busy} onClick={sendResetLink}>
-              {busy ? "Sending…" : "Resend magic link"}
+            <button type="button" className="btn-secondary mt-4 w-full" disabled={busy || resendCooldown > 0} onClick={sendResetLink}>
+              {busy ? "Sending…" : resendCooldown > 0 ? `Resend magic link in ${resendCooldown}s` : "Resend magic link"}
             </button>
             <button
               type="button"

@@ -1,11 +1,12 @@
 // Send a password-reset magic link via Supabase + Resend.
 import { NextResponse, type NextRequest } from "next/server";
-import { attachAuthPass, guardAuthPost, readAuthJson, requestOrigin, tooMany } from "@/lib/auth-guard";
+import { attachAuthPass, clientIp, guardAuthPost, isSameSiteOrigin, readAuthJson, requestOrigin, tooMany } from "@/lib/auth-guard";
 import { isValidEmail } from "@/lib/password";
 import { sendAuthEmail } from "@/lib/resend";
 import { safeNext } from "@/lib/safe-next";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { hasSupabase } from "@/lib/supabase/env";
+import { getServerSupabase } from "@/lib/supabase/server";
 
 interface EmailStatusRow {
   user_exists: boolean;
@@ -19,18 +20,39 @@ export async function POST(request: NextRequest) {
   }
 
   const body = await readAuthJson<{ email?: unknown; next?: unknown; token?: unknown }>(request);
-  const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+  const rawEmail = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
   const next = safeNext(typeof body?.next === "string" ? body.next : null);
   const token = typeof body?.token === "string" ? body.token : "";
 
-  const guard = await guardAuthPost(request, token, { allowExistingPass: true });
-  if (!guard.ok) return guard.response;
+  const now = Date.now();
+  const serverSupabase = await getServerSupabase();
+  const { data: authData } = await serverSupabase.auth.getUser();
+  const signedInUser = authData.user;
+  const signedInEmail = signedInUser?.email?.trim().toLowerCase() ?? "";
+
+  // Signed-in users resetting their own password from /me/password don't have a Turnstile widget.
+  const isSelfReset = Boolean(signedInUser && signedInEmail && (!rawEmail || rawEmail === signedInEmail));
+  const email = isSelfReset ? signedInEmail : rawEmail;
+
+  let shouldAttachPass = false;
+  if (isSelfReset && signedInUser) {
+    if (!isSameSiteOrigin(request)) {
+      return NextResponse.json({ error: "Bad origin." }, { status: 403 });
+    }
+    if (tooMany(`reset-user:${signedInUser.id}`, now, 4) || tooMany(`reset-ip:${clientIp(request)}`, now, 12)) {
+      return NextResponse.json({ error: "We already sent a reset link recently. Check your inbox or wait a few minutes." }, { status: 429 });
+    }
+  } else {
+    const guard = await guardAuthPost(request, token, { allowExistingPass: true });
+    if (!guard.ok) return guard.response;
+    shouldAttachPass = true;
+  }
 
   if (!isValidEmail(email)) {
     return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 });
   }
 
-  if (tooMany(`reset:${email}`, guard.now, 5)) {
+  if (tooMany(`reset:${email}`, now, 5)) {
     return NextResponse.json({ error: "We already sent a reset link recently. Check your inbox or wait a few minutes." }, { status: 429 });
   }
 
@@ -67,5 +89,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: err instanceof Error ? err.message : "Couldn't send the reset email." }, { status: 500 });
   }
 
-  return attachAuthPass(NextResponse.json({ ok: true }), guard.now);
+  const response = NextResponse.json({ ok: true });
+  return shouldAttachPass ? attachAuthPass(response, now) : response;
 }
