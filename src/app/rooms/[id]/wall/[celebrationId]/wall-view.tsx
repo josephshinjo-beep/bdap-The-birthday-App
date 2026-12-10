@@ -444,6 +444,8 @@ function Board({
                 src={w.imageUrl}
                 alt={`Photo or sticker from ${w.authorName.split(" ")[0]}`}
                 draggable={false}
+                loading="lazy"
+                decoding="async"
                 className="mb-2 max-h-44 w-full rounded-sm border border-black/5 bg-white object-cover"
               />
             )}

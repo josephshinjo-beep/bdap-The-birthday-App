@@ -94,7 +94,7 @@ export function initials(name: string) {
 export function Avatar({ name, url, size = 36 }: { name: string; url?: string | null; size?: number }) {
   if (url) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={url} alt="" width={size} height={size} className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} referrerPolicy="no-referrer" />;
+    return <img src={url} alt="" width={size} height={size} className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} referrerPolicy="no-referrer" decoding="async" />;
   }
   return (
     <span

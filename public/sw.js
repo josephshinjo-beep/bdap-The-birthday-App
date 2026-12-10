@@ -1,6 +1,63 @@
-/* bdap service worker: shows pushes and opens their link when tapped. */
+/* bdap service worker: pushes its link when tapped, and keeps images on disk
+   so avatars, QR codes and wall photos open instantly on a slow connection. */
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+
+const IMAGE_CACHE = "bdap-images-v1";
+/** Enough for a class's avatars, QR codes and a birthday wall; oldest go first. */
+const MAX_IMAGES = 120;
+
+function isCacheableImage(request, url) {
+  if (request.destination === "image") return true;
+  if (url.origin === self.location.origin) return url.pathname.startsWith("/icons/");
+  // Supabase storage public objects (avatars, UPI QR codes, wish media).
+  return url.pathname.includes("/storage/v1/object/public/");
+}
+
+async function trim(cache) {
+  const keys = await cache.keys();
+  if (keys.length <= MAX_IMAGES) return;
+  await Promise.all(keys.slice(0, keys.length - MAX_IMAGES).map((key) => cache.delete(key)));
+}
+
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (request.method !== "GET") return;
+  let url;
+  try {
+    url = new URL(request.url);
+  } catch {
+    return;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return;
+  if (!isCacheableImage(request, url)) return;
+
+  event.respondWith(
+    (async () => {
+      const cache = await caches.open(IMAGE_CACHE);
+      const hit = await cache.match(request, { ignoreVary: true });
+      if (hit) return hit;
+      try {
+        const response = await fetch(request);
+        // Opaque (cross-origin, no-cors) responses have status 0 but are still usable.
+        if (response && (response.ok || response.type === "opaque")) {
+          // Store a copy without making the page wait for the disk write.
+          event.waitUntil(
+            cache
+              .put(request, response.clone())
+              .then(() => trim(cache))
+              .catch(() => {}),
+          );
+        }
+        return response;
+      } catch (error) {
+        const stale = await cache.match(request, { ignoreVary: true });
+        if (stale) return stale;
+        throw error;
+      }
+    })(),
+  );
+});
 
 self.addEventListener("push", (event) => {
   let data = {};

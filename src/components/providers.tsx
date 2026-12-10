@@ -1,8 +1,10 @@
 "use client";
-import { createContext, Suspense, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, Suspense, useCallback, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { readCachedSession, clearCache } from "@/lib/cache";
 import { data, dataMode } from "@/lib/data";
 import { onMockChange } from "@/lib/data/mock";
 import { claimDeviceFor } from "@/lib/push-device";
+import { publishSession, sessionStore } from "@/lib/session-store";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import type { Session } from "@/lib/types";
 import { CardFx } from "./card-fx";
@@ -22,25 +24,51 @@ export function useSession() {
 }
 
 export function Providers({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { session, loading } = useSyncExternalStore(
+    sessionStore.subscribe,
+    sessionStore.getSnapshot,
+    sessionStore.getServerSnapshot,
+  );
+  // Guards against two refreshes (mount + auth event) resolving out of order.
+  const request = useRef(0);
+  const currentUser = useRef<string | null>(null);
 
   const refresh = useCallback(async () => {
+    const id = ++request.current;
+    let next: Session | null = null;
     try {
-      setSession(await data.getSession());
+      next = await data.getSession();
     } catch {
-      setSession(null);
-    } finally {
-      setLoading(false);
+      // Slow or offline: keep the copy we already showed. Only give up when we
+      // never had one, so a signed-out visitor isn't left on a spinner.
+      if (id !== request.current) return;
+      const cached = readCachedSession();
+      publishSession(cached ?? null);
+      return;
     }
+    if (id !== request.current) return;
+
+    // A different account (or a sign-out) must never read the previous
+    // account's cached rooms.
+    const nextUser = next?.userId ?? null;
+    if (nextUser !== currentUser.current) clearCache();
+    currentUser.current = nextUser;
+    publishSession(next);
   }, []);
 
   useEffect(() => {
-    // Initial load is a subscription to an external store (Supabase / localStorage).
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // The session store already shows the cached profile on this first client
+    // pass; this network read only corrects it.
+    currentUser.current = sessionStore.getSnapshot().session?.userId ?? null;
     void refresh();
     if (dataMode === "mock") return onMockChange(() => void refresh());
-    const { data: sub } = getBrowserSupabase().auth.onAuthStateChange(() => void refresh());
+    const { data: sub } = getBrowserSupabase().auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") {
+        clearCache();
+        currentUser.current = null;
+      }
+      void refresh();
+    });
     return () => sub.subscription.unsubscribe();
   }, [refresh]);
 

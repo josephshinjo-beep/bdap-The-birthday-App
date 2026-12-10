@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { bumpReadGeneration } from "./cache";
 
 export interface AsyncState<T> {
   data: T | undefined;
@@ -29,6 +30,10 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]): AsyncState<T
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, tick]);
 
-  const reload = useCallback(() => setTick((t) => t + 1), []);
+  const reload = useCallback(() => {
+    // `reload()` means "ask the server", so the next read skips the cached copy.
+    bumpReadGeneration();
+    setTick((t) => t + 1);
+  }, []);
   return { ...state, reload };
 }
