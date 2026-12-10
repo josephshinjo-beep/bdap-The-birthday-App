@@ -156,7 +156,7 @@ bdap/
 │   ├── blueprint.html          Clickable prototype, plan and architecture (open in a browser)
 │   └── PLAN_PROMPT.md          The full product brief
 ├── public/
-│   └── sw.js                   Service worker: shows pushes, opens their link on tap
+│   └── sw.js                   Service worker: pushes, taps, and the image cache
 ├── src/
 │   ├── app/                    Routes (each page.tsx renders a client *-view.tsx in <Suspense>)
 │   │   ├── page.tsx            Home
@@ -173,8 +173,12 @@ bdap/
 │   │   ├── data/
 │   │   │   ├── api.ts          The data-layer interface
 │   │   │   ├── index.ts        Picks mock or Supabase
+│   │   │   ├── cached.ts       Local cache for rooms/session, invalidated on writes
 │   │   │   ├── mock.ts         Sample data + demo users
 │   │   │   └── supabase.ts     Real calls (RPCs)
+│   │   ├── cache.ts            localStorage cache with TTLs and offline fallback
+│   │   ├── session-store.ts    Session shown from cache before the network answers
+│   │   ├── network-status.ts   Online/offline and in-flight request state for the pill
 │   │   ├── supabase/           Browser, server and service-role clients
 │   │   ├── dates.ts            IST date helpers, next birthday, 29 Feb rule
 │   │   ├── upi.ts              UPI rotation + upi:// link builder
@@ -213,6 +217,8 @@ bdap/
 - **Pages never talk to Supabase directly.** They call `data.*`, which is either the mock or the Supabase implementation. That's how the frontend works without waiting on the backend.
 - **The browser uses only the public anon key.** Row level security and SECURITY DEFINER functions decide what each person can see.
 - **The service-role key stays on the server**, used only by the cron route and the push route.
+- **Slow connections still open instantly.** The session and the current room (members, next birthdays, UPIs) are cached in `localStorage` with short TTLs (`src/lib/cache.ts`, `src/lib/data/cached.ts`): a reload paints the last copy, and any write clears what it changed. The service worker (`public/sw.js`) keeps images on disk, so avatars, QR codes and wall photos do not download twice. Signing out clears the data cache.
+- **The app says what the network is doing.** A small pill under the header (`src/components/network-status.tsx`) appears only when a request has taken over ~700ms, turns into "No internet. Showing saved data" when the connection drops, and shows "Back online" when it returns.
 
 ## Data model
 
