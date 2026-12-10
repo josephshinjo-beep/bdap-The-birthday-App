@@ -3,6 +3,7 @@ import { useCallback, useState } from "react";
 import { data } from "@/lib/data";
 import { celebrate } from "@/lib/confetti";
 import { formatISODayMonth, todayIST } from "@/lib/dates";
+import { useSyncScope } from "@/lib/offline-outbox";
 import { splitAmount } from "@/lib/split";
 import { useAsync } from "@/lib/use-async";
 import { formatRupees } from "@/lib/upi";
@@ -12,7 +13,7 @@ import { PaymentSheet } from "./payment-sheet";
 import { PayStatus } from "./pay-status";
 import { PayersList } from "./payers-list";
 import { UpiFields, ownerOptions, upiDraftValid, type UpiDraft } from "./room-settings";
-import { EmptyState, ErrorNote, Loading } from "./ui";
+import { EmptyState, ErrorNote, Loading, OfflineDetails, SyncBadge } from "./ui";
 
 const STATUS: Record<Expense["status"], { label: string; cls: string }> = {
   requested: { label: "Waiting for approval", cls: "pill-pink" },
@@ -34,6 +35,7 @@ export function ExpensesPanel({ room, memberCount, meId }: { room: Room; memberC
   const all = expenses.data ?? [];
   const history = all.filter((e) => isDone(e, isAdmin));
   const shown = tab === "history" ? history : all.filter((e) => !isDone(e, isAdmin));
+  const listSyncing = useSyncScope(`expenses:${room.id}`);
 
   return (
     <div className="flex flex-col gap-3.5">
@@ -41,7 +43,10 @@ export function ExpensesPanel({ room, memberCount, meId }: { room: Room; memberC
         {tab === "history" ? (
           <h3 className="label">Payment history</h3>
         ) : (
-          <p className="hint max-w-md">{isRep ? "Your splits go out to the class straight away." : ""}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="hint max-w-md">{isRep ? "Your splits go out to the class straight away." : ""}</p>
+            <SyncBadge active={listSyncing} label="Sending split when online" />
+          </div>
         )}
         <div className="ml-auto flex items-center gap-3">
           {(history.length > 0 || tab === "history") && (
@@ -75,6 +80,8 @@ export function ExpensesPanel({ room, memberCount, meId }: { room: Room; memberC
       )}
       {expenses.loading ? (
         <Loading />
+      ) : expenses.error && !expenses.data ? (
+        <OfflineDetails onRetry={expenses.reload} />
       ) : tab === "history" && !shown.length ? (
         <EmptyState title="No payment history yet">Paid and closed splits show up here.</EmptyState>
       ) : !shown.length ? (
@@ -118,6 +125,8 @@ function ExpenseCard({ expense: e, room, isRep, isAdmin, reload }: { expense: Ex
   // The database counts the people a reminder actually reaches (never the caller).
   const unpaidOthers = e.unpaidCount;
   const overdue = e.status === "approved" && e.dueDate && e.dueDate < todayIST() && !e.myPaidAt;
+  const isOfflineTemp = e.id.startsWith("offline-");
+  const syncing = useSyncScope([`expense:${e.id}`, `expensePayers:${e.id}`]) || isOfflineTemp;
 
   async function run(fn: () => Promise<void>) {
     setBusy(true);
@@ -151,13 +160,16 @@ function ExpenseCard({ expense: e, room, isRep, isAdmin, reload }: { expense: Ex
   }
 
   return (
-    <article className={`card flex h-full flex-col gap-2.5 ${e.status === "requested" ? "border-accent" : ""}`}>
+    <article className={`card flex h-full flex-col gap-2.5 ${e.status === "requested" ? "border-accent" : ""} ${syncing ? "sync-pending" : ""}`}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="font-display text-lg font-bold text-plum">{e.title}</h3>
           {e.purpose && <p className="text-[13px] text-muted">{e.purpose}</p>}
         </div>
-        <span className={`pill ${status.cls}`}>{status.label}</span>
+        <div className="flex flex-wrap items-center justify-end gap-1.5">
+          <SyncBadge active={syncing} label={isOfflineTemp ? "Sending split…" : "Syncing"} />
+          <span className={`pill ${status.cls}`}>{status.label}</span>
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
@@ -241,7 +253,7 @@ function ExpenseCard({ expense: e, room, isRep, isAdmin, reload }: { expense: Ex
         />
       )}
 
-      {e.status === "approved" && isRep && (
+      {e.status === "approved" && isRep && !isOfflineTemp && (
         <div className="flex flex-wrap gap-2">
           {isRep && (
             <button type="button" className="btn-secondary btn-sm" onClick={() => setOpen(open === "record" ? null : "record")} aria-expanded={open === "record"}>
@@ -253,7 +265,7 @@ function ExpenseCard({ expense: e, room, isRep, isAdmin, reload }: { expense: Ex
 
       {open === "record" && <RecordBox expense={e} onChanged={reload} />}
 
-      {isAdmin && e.status === "requested" && (
+      {isAdmin && e.status === "requested" && !isOfflineTemp && (
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn-ok btn-sm" disabled={busy} onClick={() => run(() => data.decideExpense(e.id, true))}>
             Approve split
@@ -263,7 +275,7 @@ function ExpenseCard({ expense: e, room, isRep, isAdmin, reload }: { expense: Ex
           </button>
         </div>
       )}
-      {isAdmin && e.status === "approved" && (
+      {isAdmin && e.status === "approved" && !isOfflineTemp && (
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn-secondary btn-sm" disabled={busy || unpaidOthers === 0} onClick={remindUnpaid}>
             Remind unpaid{unpaidOthers > 0 ? ` (${unpaidOthers})` : ""}

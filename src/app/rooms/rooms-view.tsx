@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { AuthGate } from "@/components/auth-gate";
 import { PushPrompt } from "@/components/push-prompt";
-import { EmptyState, Loading, Page, RoomBadge, roleLabel } from "@/components/ui";
+import { EmptyState, Loading, OfflineDetails, Page, RoomBadge, roleLabel } from "@/components/ui";
 import { data } from "@/lib/data";
 import { useAsync } from "@/lib/use-async";
 import { todayIST } from "@/lib/dates";
@@ -59,6 +59,10 @@ function Rooms({ session }: { session: Session }) {
       </div>
       {rooms.loading ? (
         <Loading />
+      ) : rooms.error && !rooms.data ? (
+        <div className="lg:max-w-xl">
+          <OfflineDetails title="Turn on internet to get your rooms" onRetry={rooms.reload} />
+        </div>
       ) : !rooms.data?.length ? (
         <div className="lg:max-w-xl">
           <EmptyState

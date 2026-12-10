@@ -1,10 +1,11 @@
 "use client";
 import { useState } from "react";
 import { data } from "@/lib/data";
+import { useSyncScope } from "@/lib/offline-outbox";
 import { useAsync } from "@/lib/use-async";
 import { formatRupees } from "@/lib/upi";
 import type { Poll, PollOptionInput } from "@/lib/types";
-import { ErrorNote, Loading } from "./ui";
+import { ErrorNote, Loading, OfflineDetails, SyncBadge } from "./ui";
 import { TrophyIcon } from "@/components/icons";
 
 /**
@@ -17,6 +18,7 @@ export function PollCard({ celebrationId, canManage, onChanged }: { celebrationI
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const pollsSyncing = useSyncScope(`polls:${celebrationId}`);
 
   async function run(fn: () => Promise<void>): Promise<boolean> {
     setBusy(true);
@@ -35,6 +37,9 @@ export function PollCard({ celebrationId, canManage, onChanged }: { celebrationI
   }
 
   if (polls.loading) return <Loading label="Loading the vote" />;
+  if (polls.error && !polls.data) {
+    return <OfflineDetails onRetry={polls.reload} />;
+  }
   const list = polls.data ?? [];
 
   const builder = adding ? (
@@ -80,7 +85,8 @@ export function PollCard({ celebrationId, canManage, onChanged }: { celebrationI
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className={`flex flex-col gap-3 ${pollsSyncing ? "sync-pending" : ""}`}>
+      {pollsSyncing && <SyncBadge active label="Sending question when online" />}
       {list.map((poll, i) => (
         <PollView key={poll.id} poll={poll} index={i} total={list.length} canManage={canManage} busy={busy} run={run} />
       ))}
@@ -122,17 +128,22 @@ function PollView({
   // Options stay disabled by default; users tap Vote (or Change vote) to enable them.
   const [armed, setArmed] = useState(false);
   const open = poll.status === "open";
-  const canTap = open && armed;
+  const isOfflineTemp = poll.id.startsWith("offline-");
+  const syncing = useSyncScope(`poll:${poll.id}`) || isOfflineTemp;
+  const canTap = open && armed && !isOfflineTemp;
   const max = Math.max(1, ...poll.options.map((o) => o.votes));
   const winnerOption = poll.options.find((o) => o.id === poll.winnerOptionId);
 
   return (
-    <section aria-labelledby={`poll-${poll.id}`} className="card flex flex-col gap-2.5">
+    <section aria-labelledby={`poll-${poll.id}`} className={`card flex flex-col gap-2.5 ${syncing ? "sync-pending" : ""}`}>
       <div className="flex items-center justify-between gap-2">
         <h2 id={`poll-${poll.id}`} className="label">
           {total > 1 ? `Vote · Question ${index + 1}` : "Vote"}
         </h2>
-        <span className={`pill ${open ? "pill-mint" : ""}`}>{open ? `Open · ${poll.totalVotes} votes` : `Closed · ${poll.totalVotes} votes`}</span>
+        <div className="flex items-center gap-1.5">
+          <SyncBadge active={syncing} label="Syncing" />
+          <span className={`pill ${open ? "pill-mint" : ""}`}>{open ? `Open · ${poll.totalVotes} votes` : `Closed · ${poll.totalVotes} votes`}</span>
+        </div>
       </div>
       <p className="font-display text-lg font-bold text-plum">{poll.question}</p>
       <ul className="flex flex-col gap-2" role={open ? "radiogroup" : undefined} aria-label={poll.question}>
@@ -172,7 +183,7 @@ function PollView({
           );
         })}
       </ul>
-      {open && !canTap && (
+      {open && !canTap && !isOfflineTemp && (
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" className="btn btn-sm" onClick={() => setArmed(true)}>
             {poll.myVote ? "Change vote" : "Vote"}
@@ -195,7 +206,7 @@ function PollView({
       )}
       {canManage && (
         <div className="flex flex-wrap gap-2">
-          {open && (
+          {open && !isOfflineTemp && (
             <button type="button" className="btn btn-sm" disabled={busy || poll.totalVotes === 0} onClick={() => void run(() => data.closePoll(poll.id))}>
               Close vote and use the winner
             </button>

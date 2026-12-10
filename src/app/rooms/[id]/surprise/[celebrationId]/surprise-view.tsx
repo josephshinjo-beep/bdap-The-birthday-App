@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AuthGate } from "@/components/auth-gate";
 import { GiftArt } from "@/components/gift";
@@ -9,13 +9,15 @@ import { PayStatus } from "@/components/pay-status";
 import { PayersList } from "@/components/payers-list";
 import { WallTile } from "@/components/wall-tile";
 import { PollCard } from "@/components/poll-card";
-import { BackLink, Columns, Countdown, EmptyState, ErrorNote, Loading, Page } from "@/components/ui";
+import { BackLink, Columns, Countdown, EmptyState, ErrorNote, Loading, OfflineDetails, Page, SyncBadge } from "@/components/ui";
 import { data } from "@/lib/data";
 import { burstFrom, celebrate } from "@/lib/confetti";
 import { daysBetween, formatISODayMonth, relativeDays, todayIST } from "@/lib/dates";
+import { useSyncScope } from "@/lib/offline-outbox";
 import { checkContribution } from "@/lib/split";
 import { formatRupees } from "@/lib/upi";
 import { useAsync } from "@/lib/use-async";
+import { useRoomRouteParams } from "@/lib/use-route-params";
 import { isAdminRole, type Celebration, type Room, type Session, type Surprise } from "@/lib/types";
 
 export function SurpriseView() {
@@ -23,7 +25,7 @@ export function SurpriseView() {
 }
 
 function SurpriseLoader({ session }: { session: Session }) {
-  const { id, celebrationId } = useParams<{ id: string; celebrationId: string }>();
+  const { id, celebrationId } = useRoomRouteParams();
   const room = useAsync(() => data.getRoom(id), [id, session.userId]);
   const cel = useAsync(() => data.getCelebration(celebrationId), [celebrationId, session.userId]);
 
@@ -33,6 +35,19 @@ function SurpriseLoader({ session }: { session: Session }) {
         <Loading />
       </Page>
     );
+  if ((room.error && !room.data) || (cel.error && !cel.data)) {
+    return (
+      <Page>
+        <BackLink href={`/rooms/${id}`}>Room</BackLink>
+        <OfflineDetails
+          onRetry={() => {
+            room.reload();
+            cel.reload();
+          }}
+        />
+      </Page>
+    );
+  }
   // The birthday person (and anyone outside the room) gets the same plain page: nothing to give it away.
   if (!room.data || room.data.myStatus !== "approved" || !cel.data || cel.data.roomId !== id) {
     return (
@@ -97,6 +112,7 @@ function SurpriseFlow({ room, celebration, onChanged }: { room: Room; celebratio
   const isAdmin = isAdminRole(room.myRole);
   const isRep = isAdminRole(room.myRole);
   const days = daysBetween(todayIST(), celebration.date);
+  const paySyncing = useSyncScope(`pay:${celebration.id}`);
 
   useEffect(() => {
     if (localStorage.getItem(UNWRAP_KEY(celebration.id)) !== "1") return;
@@ -171,10 +187,24 @@ function SurpriseFlow({ room, celebration, onChanged }: { room: Room; celebratio
                 )}
               </section>
             )}
-            <div className="flex flex-col gap-3 md:mx-auto md:w-full md:max-w-md lg:mx-0">
+            <div className={`flex flex-col gap-3 md:mx-auto md:w-full md:max-w-md lg:mx-0 ${paySyncing ? "sync-pending" : ""}`}>
+              <SyncBadge active={paySyncing} label="Sending payment status when online" />
               {!surprise ? (
                 alreadyOpened && !error ? (
                   <Loading label="Opening your surprise" />
+                ) : error ? (
+                  <OfflineDetails
+                    title="Turn on internet to get details"
+                    onRetry={() => {
+                      setError(null);
+                      setOpening(true);
+                      data
+                        .openSurprise(celebration.id)
+                        .then(receive)
+                        .catch((e: Error) => setError(e.message))
+                        .finally(() => setOpening(false));
+                    }}
+                  />
                 ) : (
                   <div className="flex flex-col items-center gap-2.5">
                     <button

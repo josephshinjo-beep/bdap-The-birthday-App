@@ -1,13 +1,15 @@
 "use client";
 import Link from "next/link";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { AuthGate } from "@/components/auth-gate";
 import { ExpensesPanel } from "@/components/expenses-panel";
-import { Avatar, BackLink, Columns, DateBlock, EmptyState, ErrorNote, Loading, Page, TabPanel, Tabs, roleLabel } from "@/components/ui";
+import { Avatar, BackLink, Columns, DateBlock, EmptyState, ErrorNote, Loading, OfflineDetails, Page, SyncBadge, TabPanel, Tabs, roleLabel } from "@/components/ui";
 import { data } from "@/lib/data";
 import { daysBetween, nextBirthday, parseISODate, relativeDays, todayIST } from "@/lib/dates";
+import { useSyncScope } from "@/lib/offline-outbox";
 import { useAsync } from "@/lib/use-async";
+import { useRoomRouteParams } from "@/lib/use-route-params";
 import { isAdminRole, type Celebration, type Member, type Room, type Session } from "@/lib/types";
 import { ChevronIcon, SettingsIcon } from "@/components/icons";
 import { BirthdayCard, featured } from "@/components/birthday-card";
@@ -17,7 +19,7 @@ export function RoomView() {
 }
 
 function RoomLoader({ session }: { session: Session }) {
-  const { id } = useParams<{ id: string }>();
+  const { id } = useRoomRouteParams();
   const router = useRouter();
   const room = useAsync(() => data.getRoom(id), [id, session.userId]);
 
@@ -26,6 +28,14 @@ function RoomLoader({ session }: { session: Session }) {
   }, [room.data?.myStatus, id, router]);
 
   if (room.loading) return <Page><Loading /></Page>;
+  if (room.error && !room.data) {
+    return (
+      <Page>
+        <BackLink href="/rooms">My rooms</BackLink>
+        <OfflineDetails onRetry={room.reload} />
+      </Page>
+    );
+  }
   if (!room.data || room.data.myStatus !== "approved") {
     return (
       <Page>
@@ -55,6 +65,7 @@ function RoomHome({ room, session }: { room: Room; session: Session }) {
 
   const loaded = !members.loading && !celebrations.loading;
   const cels = celebrations.data ?? [];
+  const roomSyncing = useSyncScope([`room:${room.id}`, `settings:${room.id}`]);
 
   return (
     <Page size="wide">
@@ -77,11 +88,14 @@ function RoomHome({ room, session }: { room: Room; session: Session }) {
         ) : null}
       </div>
       <div className="flex items-center justify-between gap-2">
-        <div>
+        <div className={roomSyncing ? "sync-pending" : ""}>
           <h1 className="a-h enter text-[24px] md:text-[34px]">{room.name}</h1>
           {room.college && <p className="hint mt-0.5">{room.college}</p>}
         </div>
-        {members.data && <span className="pill">{approved.length} members</span>}
+        <div className="flex items-center gap-2">
+          <SyncBadge active={roomSyncing} label="Syncing changes" />
+          {members.data && <span className="pill">{approved.length} members</span>}
+        </div>
       </div>
 
       {myWall && (
@@ -112,7 +126,18 @@ function RoomHome({ room, session }: { room: Room; session: Session }) {
 
             {tab === "upcoming" && (
               <TabPanel id="upcoming">
-                {loaded ? <Upcoming room={room} members={approved} celebrations={cels} me={session.userId} /> : <Loading />}
+                {!loaded ? (
+                  <Loading />
+                ) : (members.error && !members.data) || (celebrations.error && !celebrations.data) ? (
+                  <OfflineDetails
+                    onRetry={() => {
+                      members.reload();
+                      celebrations.reload();
+                    }}
+                  />
+                ) : (
+                  <Upcoming room={room} members={approved} celebrations={cels} me={session.userId} />
+                )}
               </TabPanel>
             )}
             {tab === "expenses" && (
@@ -120,7 +145,17 @@ function RoomHome({ room, session }: { room: Room; session: Session }) {
                 {members.loading ? <Loading /> : <ExpensesPanel room={room} memberCount={approved.length} meId={session.userId} />}
               </TabPanel>
             )}
-            {tab === "members" && <TabPanel id="members">{members.loading ? <Loading /> : <MemberList members={approved} me={session.userId} />}</TabPanel>}
+            {tab === "members" && (
+              <TabPanel id="members">
+                {members.loading ? (
+                  <Loading />
+                ) : members.error && !members.data ? (
+                  <OfflineDetails onRetry={members.reload} />
+                ) : (
+                  <MemberList members={approved} me={session.userId} />
+                )}
+              </TabPanel>
+            )}
             {tab === "me" && (
               <TabPanel id="me">
                 <MeTab room={room} session={session} />

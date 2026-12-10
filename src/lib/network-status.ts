@@ -15,8 +15,8 @@
  */
 import type { DataApi } from "@/lib/data/api";
 
-/** Long enough that a normal (cached) page load stays quiet. */
-const SLOW_MS = 700;
+/** Long enough that normal app usage never flashes the loading pill. */
+const SLOW_MS = 2500;
 const RECOVERED_MS = 2600;
 
 export interface NetworkSnapshot {
@@ -125,10 +125,11 @@ export function trackRequest<T>(request: Promise<T>): Promise<T> {
   return request;
 }
 
+const BACKGROUND_METHODS = new Set(["getSession", "listNotifications", "getPool"]);
+
 /**
- * Wrap the data API so every call — cached, network, upload — is visible to the
- * indicator. Subscriptions return an unsubscribe function, not a promise, so
- * they pass through untouched.
+ * Wrap the data API so foreground calls are visible to the loading indicator.
+ * Background polling/session revalidation stays quiet so the pill doesn't flash.
  */
 export function trackDataApi<T extends DataApi>(api: T): T {
   // One wrapper per method, so function identities stay stable across reads
@@ -141,9 +142,10 @@ export function trackDataApi<T extends DataApi>(api: T): T {
       let tracked = wrapped.get(prop);
       if (!tracked) {
         const method = value as (...args: unknown[]) => unknown;
+        const quiet = typeof prop === "string" && BACKGROUND_METHODS.has(prop);
         tracked = (...args: unknown[]) => {
           const result = method.apply(target, args);
-          return isPromise(result) ? trackRequest(result) : result;
+          return !quiet && isPromise(result) ? trackRequest(result) : result;
         };
         wrapped.set(prop, tracked);
       }

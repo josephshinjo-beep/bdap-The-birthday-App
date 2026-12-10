@@ -1,14 +1,16 @@
 "use client";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AuthGate } from "@/components/auth-gate";
 import { CodeTicket } from "@/components/code-ticket";
 import { RoomSettingsFields, UpiFields, ownerOptions, settingsValid, upiDraftValid, type UpiDraft } from "@/components/room-settings";
-import { BackLink, Columns, EmptyState, ErrorNote, Loading, Page, roleLabel } from "@/components/ui";
+import { BackLink, Columns, EmptyState, ErrorNote, Loading, OfflineDetails, Page, SyncBadge, roleLabel } from "@/components/ui";
 import { data } from "@/lib/data";
+import { useSyncScope } from "@/lib/offline-outbox";
 import { autoPayersPerUpi } from "@/lib/upi";
 import { useAsync } from "@/lib/use-async";
+import { useRoomRouteParams } from "@/lib/use-route-params";
 import { isAdminRole, type Member, type Room, type RoomSettingsInput, type Session, type UpiAccount } from "@/lib/types";
 
 export function EditView() {
@@ -16,7 +18,7 @@ export function EditView() {
 }
 
 function EditLoader({ session }: { session: Session }) {
-  const { id } = useParams<{ id: string }>();
+  const { id } = useRoomRouteParams();
   const room = useAsync(() => data.getRoom(id), [id, session.userId]);
   const members = useAsync(() => data.listMembers(id), [id]);
   const upis = useAsync(() => data.listUpiAccounts(id).catch(() => [] as UpiAccount[]), [id]);
@@ -27,6 +29,20 @@ function EditLoader({ session }: { session: Session }) {
         <Loading />
       </Page>
     );
+  if ((room.error && !room.data) || (members.error && !members.data)) {
+    return (
+      <Page>
+        <BackLink href={`/rooms/${id}/manage`}>Dashboard</BackLink>
+        <OfflineDetails
+          onRetry={() => {
+            room.reload();
+            members.reload();
+            upis.reload();
+          }}
+        />
+      </Page>
+    );
+  }
   if (!room.data || !isAdminRole(room.data.myRole) || room.data.myStatus !== "approved") {
     return (
       <Page>
@@ -111,17 +127,22 @@ function Edit({
   }
 
   const coMods = members.filter((m) => m.status === "approved" && m.role !== "moderator");
+  const settingsSyncing = useSyncScope(`settings:${room.id}`);
+  const upisSyncing = useSyncScope(`upis:${room.id}`);
 
   return (
     <Page size="wide">
       <BackLink href={`/rooms/${room.id}/manage`}>Dashboard</BackLink>
-      <h1 className="a-h text-[24px] md:text-[34px]">Edit room</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="a-h text-[24px] md:text-[34px]">Edit room</h1>
+        <SyncBadge active={settingsSyncing} label="Saving settings when online" />
+      </div>
 
       <Columns
         stickySide={false}
         main={
           <>
-            <form onSubmit={save} className="flex flex-col gap-3.5" noValidate>
+            <form onSubmit={save} className={`flex flex-col gap-3.5 ${settingsSyncing ? "sync-pending" : ""}`} noValidate>
               <RoomSettingsFields value={settings} onChange={setSettings} showAmount />
               <ErrorNote>{error}</ErrorNote>
               <button type="submit" className="btn" disabled={saving}>
@@ -133,9 +154,12 @@ function Edit({
             </form>
 
             <section aria-labelledby="upis" className="mt-3 flex flex-col gap-2.5 lg:mt-0">
-              <h2 id="upis" className="label">
-                UPI IDs
-              </h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 id="upis" className="label">
+                  UPI IDs
+                </h2>
+                <SyncBadge active={upisSyncing} label="Syncing UPIs when online" />
+              </div>
               <p className="hint -mt-1.5">
                 {activeUpiCount > 0
                   ? `Payers are divided automatically across active UPI IDs (${perUpi} per UPI ID right now for ${approvedCount} members). Paused IDs get no new payers.`
@@ -295,6 +319,7 @@ function ExistingUpi({
   }
 
   const dirty = draft.upiId !== account.upiId || draft.payeeName !== account.payeeName || draft.ownerUserId !== account.ownerUserId || draft.qrImageUrl !== account.qrImageUrl;
+  const syncing = useSyncScope(`upi:${account.id}`) || account.id.startsWith("offline-");
 
   async function run(patch: Parameters<typeof data.updateUpiAccount>[2]) {
     setState("saving");
@@ -311,7 +336,7 @@ function ExistingUpi({
   }
 
   return (
-    <div className={account.active ? "" : "opacity-70"}>
+    <div className={`${account.active ? "" : "opacity-70"} ${syncing ? "sync-pending" : ""}`}>
       {account.ownerUserId === null && <span className="pill pill-sun mb-2 inline-flex">Unlinked · pick a member below</span>}
       <UpiFields draft={draft} onChange={setDraft} owners={owners} roomId={roomId} index={index} />
       <div className="mt-2 flex flex-wrap gap-2">

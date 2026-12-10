@@ -8,8 +8,9 @@ import { ProfileForm } from "@/components/profile-form";
 import { useSession } from "@/components/providers";
 import { InstallCard, useInstall } from "@/components/install-prompt";
 import { PushPrompt } from "@/components/push-prompt";
-import { BackLink, ErrorNote, Page } from "@/components/ui";
+import { BackLink, ErrorNote, Page, SyncBadge } from "@/components/ui";
 import { data } from "@/lib/data";
+import { useSyncScope } from "@/lib/offline-outbox";
 import { releaseDevice } from "@/lib/push-device";
 import { CONTACT_EMAILS, SUPPORT_EMAIL } from "@/lib/site";
 import type { Session } from "@/lib/types";
@@ -23,6 +24,7 @@ function Me({ session }: { session: Session }) {
   const { refresh } = useSession();
   const [saved, setSaved] = useState(false);
   const p = session.profile!;
+  const profileSyncing = useSyncScope("profile");
 
   return (
     <Page>
@@ -42,8 +44,11 @@ function Me({ session }: { session: Session }) {
         <PushPrompt variant="settings" />
       </section>
 
-      <section aria-labelledby="profile" className="flex flex-col gap-2">
-        <h2 id="profile" className="label">Profile</h2>
+      <section aria-labelledby="profile" className={`flex flex-col gap-2 ${profileSyncing ? "sync-pending" : ""}`}>
+        <div className="flex items-center justify-between gap-2">
+          <h2 id="profile" className="label">Profile</h2>
+          <SyncBadge active={profileSyncing} label="Saving when online" />
+        </div>
         <div>
           <ProfileForm
             initial={{ fullName: p.fullName, username: p.username, dob: p.dob }}

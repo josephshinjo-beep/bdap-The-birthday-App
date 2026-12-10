@@ -1,21 +1,27 @@
 /* bdap service worker:
-   - Caches the app's UI shell (HTML pages, JS/CSS/font bundles) and images on
-     device so repeat opens load instantaneously on slow mobile data, while
-     database reads stay fresh via Supabase/client cache.
-   - Refreshes cached pages in the background; when a new deploy changes static
-     UI assets, pre-caches them and notifies open tabs to refresh.
+   - Caches ONE canonical HTML template per route type (e.g. /rooms/_shell,
+     /rooms/_shell/manage, /rooms/_shell/surprise/_shell) and reuses it across
+     all rooms to keep storage minimal.
+   - Caches static UI assets (/_next/static/* JS, CSS, fonts) and images on
+     device so the app opens instantaneously on slow mobile data or offline.
+   - Runs Background Sync ("bdap-sync") from IndexedDB so offline changes sync
+     automatically when internet returns, even if the browser is closed.
    - Handles Web Push notifications and notification taps. */
 
-const PAGE_CACHE = "bdap-pages-v2";
+const PAGE_CACHE = "bdap-pages-v3";
 const STATIC_CACHE = "bdap-static-v2";
 const IMAGE_CACHE = "bdap-images-v1";
 const KEEP_CACHES = new Set([PAGE_CACHE, STATIC_CACHE, IMAGE_CACHE]);
 
-const MAX_PAGES = 40;
+const MAX_PAGES = 24;
 const MAX_STATIC = 250;
 /** Enough for a class's avatars, QR codes and a birthday wall; oldest go first. */
 const MAX_IMAGES = 120;
 const PRECACHE_SHELLS = ["/", "/rooms", "/join", "/create", "/me"];
+
+const OUTBOX_DB = "bdap-offline";
+const OUTBOX_STORE = "outbox";
+const SYNC_TAG = "bdap-sync";
 
 const IS_LOCAL = self.location.hostname === "localhost" || self.location.hostname === "127.0.0.1";
 
@@ -33,11 +39,26 @@ self.addEventListener("activate", (event) => {
           .map((n) => caches.delete(n)),
       );
       await self.clients.claim();
-      // Warm core shells best-effort without blocking activation.
       precacheShells().catch(() => {});
     })(),
   );
 });
+
+/** Store one reusable design shell per route pattern rather than one per room ID. */
+function canonicalPagePath(pathname) {
+  const parts = pathname.split("/").filter(Boolean);
+  if (parts[0] === "rooms" && parts.length >= 2) {
+    parts[1] = "_shell";
+    if ((parts[2] === "surprise" || parts[2] === "wall") && parts.length >= 4) {
+      parts[3] = "_shell";
+    }
+    if (parts[2] === "manage" && parts[3] === "celebrations" && parts.length >= 5) {
+      parts[4] = "_shell";
+    }
+    return "/" + parts.join("/");
+  }
+  return pathname;
+}
 
 function isCacheableImage(request, url) {
   if (request.destination === "image") return true;
@@ -96,9 +117,9 @@ async function precacheShells() {
   const cache = await caches.open(PAGE_CACHE);
   await Promise.allSettled(
     PRECACHE_SHELLS.map(async (path) => {
-      const key = self.location.origin + path;
+      const key = self.location.origin + canonicalPagePath(path);
       if (await cache.match(key)) return;
-      const res = await fetch(key, { credentials: "same-origin" });
+      const res = await fetch(self.location.origin + path, { credentials: "same-origin" });
       if (res && res.ok && !res.redirected && isHtml(res)) {
         const html = await res.clone().text();
         await cache.put(key, res);
@@ -109,10 +130,10 @@ async function precacheShells() {
   await trim(cache, MAX_PAGES);
 }
 
-async function notifyUpdateReady() {
+async function notifyClients(msg) {
   const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
   for (const client of clients) {
-    client.postMessage({ type: "BDAP_UPDATE_READY" });
+    client.postMessage(msg);
   }
 }
 
@@ -133,8 +154,8 @@ function offlineFallback() {
 </head>
 <body>
   <main class="card">
-    <h1>You&apos;re offline</h1>
-    <p>This page hasn&apos;t been saved on your device yet. Reconnect and try again.</p>
+    <h1>Turn on internet to get details</h1>
+    <p>This page isn&apos;t saved on your device yet. Reconnect and try again.</p>
     <button type="button" onclick="location.reload()">Try again</button>
   </main>
 </body>
@@ -167,9 +188,7 @@ self.addEventListener("fetch", (event) => {
         if (hit) return hit;
         try {
           const response = await fetch(request);
-          // Opaque (cross-origin, no-cors) responses have status 0 but are still usable.
           if (response && (response.ok || response.type === "opaque")) {
-            // Store a copy without making the page wait for the disk write.
             event.waitUntil(
               cache
                 .put(request, response.clone())
@@ -220,10 +239,10 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // 3. Page HTML navigations: Stale-While-Revalidate so saved pages open
-  //    immediately while checking for new deploys in the background.
+  // 3. Page HTML navigations: one canonical template per route type,
+  //    Stale-While-Revalidate so saved designs load immediately across all rooms.
   if (request.mode === "navigate" && url.origin === self.location.origin) {
-    const pageKey = url.origin + url.pathname;
+    const pageKey = url.origin + canonicalPagePath(url.pathname);
     event.respondWith(
       (async () => {
         const cache = await caches.open(PAGE_CACHE);
@@ -255,7 +274,7 @@ self.addEventListener("fetch", (event) => {
             if (oldAssetsPromise) {
               const oldSet = new Set(await oldAssetsPromise);
               if (freshAssets.some((a) => !oldSet.has(a))) {
-                await notifyUpdateReady();
+                await notifyClients({ type: "BDAP_UPDATE_READY" });
               }
             }
           }
@@ -274,6 +293,66 @@ self.addEventListener("fetch", (event) => {
         }
       })(),
     );
+  }
+});
+
+// --- Background Sync for offline mutations (works even when browser is closed) ---
+
+function openOutboxDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(OUTBOX_DB, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(OUTBOX_STORE)) {
+        db.createObjectStore(OUTBOX_STORE, { keyPath: "id" });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function flushOutboxInWorker() {
+  const db = await openOutboxDb();
+  try {
+    const items = await new Promise((resolve, reject) => {
+      const tx = db.transaction(OUTBOX_STORE, "readonly");
+      const req = tx.objectStore(OUTBOX_STORE).getAll();
+      req.onsuccess = () => resolve((req.result || []).sort((a, b) => a.createdAt - b.createdAt));
+      req.onerror = () => reject(req.error);
+    });
+    if (!items.length) return;
+
+    const res = await fetch("/api/offline-sync", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ items }),
+    });
+    if (!res.ok) throw new Error("sync_http_" + res.status);
+    const body = await res.json();
+    const doneIds = (body.results || []).filter((r) => r.ok || r.permanent).map((r) => r.id);
+
+    if (doneIds.length > 0) {
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(OUTBOX_STORE, "readwrite");
+        const store = tx.objectStore(OUTBOX_STORE);
+        for (const id of doneIds) store.delete(id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      await notifyClients({ type: "BDAP_SYNC_COMPLETE", count: doneIds.length });
+    }
+    const remaining = items.length - doneIds.length;
+    if (remaining > 0) throw new Error("sync_incomplete");
+  } finally {
+    db.close();
+  }
+}
+
+self.addEventListener("sync", (event) => {
+  if (event.tag === SYNC_TAG) {
+    event.waitUntil(flushOutboxInWorker());
   }
 });
 

@@ -1,15 +1,14 @@
 "use client";
 /**
- * Tiny client-side cache for slow (mobile) connections.
+ * Tiny client-side cache for slow (mobile) connections and offline support.
  *
  * Data that barely changes — your own profile, the room you are in, its
  * members and the next birthdays — is kept in `localStorage` so the first
- * paint after a reload does not wait for Supabase. Entries carry a TTL:
- * inside it a read returns immediately; after it the next read goes to the
- * network. If the network fails, the last copy is served instead of an error.
+ * paint after a reload does not wait for Supabase.
  *
- * Nothing here is a source of truth: writes invalidate the related keys (see
- * `src/lib/data/cached.ts`), and signing out clears everything.
+ * `staleWhileRevalidate` serves any cached copy immediately (0ms) and
+ * refreshes silently in the background when past TTL, while `cacheFirst`
+ * preserves the synchronous-TTL contract tested by `cache.test.ts`.
  */
 import type { Session } from "./types";
 
@@ -23,9 +22,21 @@ const SESSION_TTL = 30 * 24 * 60 * 60_000;
 interface Entry<T> {
   at: number;
   ttl: number;
-  /** Only `cacheFirst` reads this: a manual reload starts a new generation. */
+  /** Only `cacheFirst` / SWR read this: a manual reload starts a new generation. */
   generation?: number;
   data: T;
+}
+
+const cacheListeners = new Set<() => void>();
+const inflightSWR = new Map<string, Promise<unknown>>();
+
+export function subscribeCache(listener: () => void): () => void {
+  cacheListeners.add(listener);
+  return () => cacheListeners.delete(listener);
+}
+
+export function notifyCacheSubscribers(): void {
+  for (const listener of cacheListeners) listener();
 }
 
 function storage(): Storage | null {
@@ -59,8 +70,44 @@ export function readCache<T>(key: string): T | undefined {
   return entry.data;
 }
 
+/** Any cached value regardless of TTL (used for optimistic updates). */
+export function readStaleCache<T>(key: string): T | undefined {
+  return readEntry<T>(key)?.data;
+}
+
 export function writeCache<T>(key: string, data: T, ttlMs = DEFAULT_TTL): void {
   writeEntry(key, data, ttlMs, readGeneration);
+}
+
+/** Update a cached entry in place and notify active views. */
+export function patchCache<T>(key: string, updater: (prev: T) => T): boolean {
+  const entry = readEntry<T>(key);
+  if (!entry) return false;
+  writeEntry(key, updater(entry.data), entry.ttl, readGeneration);
+  notifyCacheSubscribers();
+  return true;
+}
+
+/** Update every cached entry whose key starts with `prefix`. */
+export function patchCachePrefix<T>(prefix: string, updater: (prev: T, bareKey: string) => T): void {
+  const store = storage();
+  if (!store) return;
+  const full = PREFIX + prefix;
+  let changed = false;
+  try {
+    for (let i = 0; i < store.length; i++) {
+      const fullKey = store.key(i);
+      if (!fullKey || !fullKey.startsWith(full)) continue;
+      const bareKey = fullKey.slice(PREFIX.length);
+      const entry = readEntry<T>(bareKey);
+      if (!entry) continue;
+      writeEntry(bareKey, updater(entry.data, bareKey), entry.ttl, readGeneration);
+      changed = true;
+    }
+  } catch {
+    // ignore
+  }
+  if (changed) notifyCacheSubscribers();
 }
 
 /** Bumped by an explicit reload: the next reads ask the server once. */
@@ -144,6 +191,39 @@ export async function cacheFirst<T>(key: string, ttlMs: number, load: () => Prom
     if (entry) return entry.data;
     throw error;
   }
+}
+
+/**
+ * Stale-while-revalidate read:
+ * - any cached copy → return it immediately (0ms) so pages feel instant
+ * - if past TTL (or generation bumped) and online → refresh quietly in background
+ * - if nothing cached → load from network and store
+ */
+export async function staleWhileRevalidate<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
+  const generation = readGeneration;
+  const entry = readEntry<T>(key);
+  if (entry) {
+    const fresh = Date.now() - entry.at <= entry.ttl && (entry.generation ?? 0) === generation;
+    const online = typeof navigator === "undefined" ? true : navigator.onLine;
+    if (!fresh && online && !inflightSWR.has(key)) {
+      const req = load()
+        .then((value) => {
+          const prevJson = JSON.stringify(entry.data);
+          const nextJson = JSON.stringify(value);
+          writeEntry(key, value, ttlMs, generation);
+          if (prevJson !== nextJson) notifyCacheSubscribers();
+        })
+        .catch(() => {})
+        .finally(() => {
+          inflightSWR.delete(key);
+        });
+      inflightSWR.set(key, req);
+    }
+    return entry.data;
+  }
+  const value = await load();
+  writeEntry(key, value, ttlMs, generation);
+  return value;
 }
 
 // --- the signed-in user's own session -------------------------------------

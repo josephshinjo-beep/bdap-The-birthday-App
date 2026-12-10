@@ -1,12 +1,13 @@
 "use client";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AuthGate } from "@/components/auth-gate";
-import { Loading, Page } from "@/components/ui";
+import { Loading, OfflineDetails, Page } from "@/components/ui";
 import { data } from "@/lib/data";
 import { celebrate } from "@/lib/confetti";
 import { useAsync } from "@/lib/use-async";
+import { useRoomRouteParams } from "@/lib/use-route-params";
 import type { MemberStatus } from "@/lib/types";
 
 export function WaitingView() {
@@ -23,7 +24,7 @@ function Envelope() {
 }
 
 function Waiting() {
-  const { id } = useParams<{ id: string }>();
+  const { id } = useRoomRouteParams();
   const router = useRouter();
   const room = useAsync(() => data.getRoom(id), [id]);
   const [status, setStatus] = useState<MemberStatus | null>(null);
@@ -39,6 +40,13 @@ function Waiting() {
   }, [current, id, router]);
 
   if (room.loading) return <Page><Loading /></Page>;
+  if (room.error && !room.data) {
+    return (
+      <Page>
+        <OfflineDetails onRetry={room.reload} />
+      </Page>
+    );
+  }
   if (!room.data) {
     return (
       <Page>

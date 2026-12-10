@@ -1,7 +1,8 @@
 "use client";
 import { createContext, Suspense, useCallback, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
-import { readCachedSession, clearCache } from "@/lib/cache";
+import { readCachedSession, clearCache, bumpReadGeneration, notifyCacheSubscribers } from "@/lib/cache";
 import { data, dataMode } from "@/lib/data";
+import { flushOutbox, initOutbox, reloadOutboxFromDb } from "@/lib/offline-outbox";
 import { onMockChange } from "@/lib/data/mock";
 import { claimDeviceFor } from "@/lib/push-device";
 import { publishSession, sessionStore } from "@/lib/session-store";
@@ -80,6 +81,7 @@ export function Providers({ children }: { children: ReactNode }) {
   }, [userId]);
 
   useEffect(() => {
+    void initOutbox().then(() => flushOutbox());
     if (!("serviceWorker" in navigator)) return;
     let reg: ServiceWorkerRegistration | undefined;
     navigator.serviceWorker
@@ -88,11 +90,28 @@ export function Providers({ children }: { children: ReactNode }) {
         reg = r;
       })
       .catch(() => {});
-    const onVisible = () => {
-      if (document.visibilityState === "visible") void reg?.update().catch(() => {});
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === "BDAP_SYNC_COMPLETE") {
+        clearCache("data:");
+        bumpReadGeneration();
+        void reloadOutboxFromDb().then(() => notifyCacheSubscribers());
+      }
     };
+    const onOnline = () => void flushOutbox();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        void reg?.update().catch(() => {});
+        void flushOutbox();
+      }
+    };
+    navigator.serviceWorker.addEventListener("message", onMessage);
+    window.addEventListener("online", onOnline);
     document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
+    return () => {
+      navigator.serviceWorker.removeEventListener("message", onMessage);
+      window.removeEventListener("online", onOnline);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, []);
 
   return (

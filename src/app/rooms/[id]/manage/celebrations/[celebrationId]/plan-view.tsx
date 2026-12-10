@@ -1,15 +1,16 @@
 "use client";
 import Link from "next/link";
-import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AuthGate } from "@/components/auth-gate";
 import { PayersList } from "@/components/payers-list";
 import { PollCard } from "@/components/poll-card";
-import { BackLink, Columns, EmptyState, ErrorNote, Loading, Page } from "@/components/ui";
+import { BackLink, Columns, EmptyState, ErrorNote, Loading, OfflineDetails, Page, SyncBadge } from "@/components/ui";
 import { data } from "@/lib/data";
 import { daysBetween, formatISODayMonth, relativeDays, todayIST } from "@/lib/dates";
+import { useSyncScope } from "@/lib/offline-outbox";
 import { splitAmount } from "@/lib/split";
 import { useAsync } from "@/lib/use-async";
+import { useRoomRouteParams } from "@/lib/use-route-params";
 import { formatRupees } from "@/lib/upi";
 import { isAdminRole, type Celebration, type Room, type Session } from "@/lib/types";
 
@@ -18,11 +19,24 @@ export function PlanView() {
 }
 
 function PlanLoader({ session }: { session: Session }) {
-  const { id, celebrationId } = useParams<{ id: string; celebrationId: string }>();
+  const { id, celebrationId } = useRoomRouteParams();
   const room = useAsync(() => data.getRoom(id), [id, session.userId]);
   const cel = useAsync(() => data.getCelebration(celebrationId), [celebrationId, session.userId]);
 
   if (room.loading || cel.loading) return <Page><Loading /></Page>;
+  if ((room.error && !room.data) || (cel.error && !cel.data)) {
+    return (
+      <Page>
+        <BackLink href={`/rooms/${id}/manage?tab=birthdays`}>Birthdays</BackLink>
+        <OfflineDetails
+          onRetry={() => {
+            room.reload();
+            cel.reload();
+          }}
+        />
+      </Page>
+    );
+  }
   if (!room.data || !isAdminRole(room.data.myRole) || !cel.data) {
     return (
       <Page>
@@ -45,6 +59,8 @@ function Plan({ room, celebration, reload }: { room: Room; celebration: Celebrat
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const first = celebration.birthdayName.split(" ")[0];
+  const celSyncing = useSyncScope(`celebration:${celebration.id}`);
+  const payersSyncing = useSyncScope(`payers:${celebration.id}`);
 
   // Keep the form in step when the vote closes and sets a new total.
   useEffect(() => {
@@ -93,8 +109,11 @@ function Plan({ room, celebration, reload }: { room: Room; celebration: Celebrat
         stickySide={false}
         main={
           <>
-            <form onSubmit={save} className="card flex flex-col gap-3.5" noValidate>
-              <h2 className="label">What the money is for</h2>
+            <form onSubmit={save} className={`card flex flex-col gap-3.5 ${celSyncing ? "sync-pending" : ""}`} noValidate>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="label">What the money is for</h2>
+                <SyncBadge active={celSyncing} label="Saving when online" />
+              </div>
               <div>
                 <label htmlFor="purpose" className="label">What for</label>
                 <input id="purpose" className="field" placeholder="Cake, a gift, decorations…" maxLength={120} value={purpose} onChange={(e) => setPurpose(e.target.value)} />
@@ -147,14 +166,16 @@ function Plan({ room, celebration, reload }: { room: Room; celebration: Celebrat
               (payers.loading ? (
                 <Loading />
               ) : (
-                <PayersList
-                  payers={payers.data ?? []}
-                  split={celebration.splitAmount}
-                  onRecord={async (userId, paid) => {
-                    await data.recordCelebrationPayment(celebration.id, userId, paid);
-                    payers.reload();
-                  }}
-                />
+                <div className={payersSyncing ? "sync-pending" : ""}>
+                  <PayersList
+                    payers={payers.data ?? []}
+                    split={celebration.splitAmount}
+                    onRecord={async (userId, paid) => {
+                      await data.recordCelebrationPayment(celebration.id, userId, paid);
+                      payers.reload();
+                    }}
+                  />
+                </div>
               ))}
           </>
         }

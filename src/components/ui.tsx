@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { countdownTo, startOfDayIST } from "@/lib/dates";
+import { OfflineIcon } from "./icons";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -68,6 +69,46 @@ export function EmptyState({ title, children, action }: { title: string; childre
       {children && <div className="a-sub">{children}</div>}
       {action && <div className="mt-2 w-full">{action}</div>}
     </div>
+  );
+}
+
+/** Shown inside the page shell when data for this route isn't saved on the device yet. */
+export function OfflineDetails({
+  onRetry,
+  title = "Turn on internet to get details",
+  children = "This page's data isn't saved on your device yet. Connect to the internet and try again.",
+}: {
+  onRetry?: () => void;
+  title?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <EmptyState
+      title={title}
+      action={
+        onRetry ? (
+          <button type="button" className="btn w-full" onClick={onRetry}>
+            Try again
+          </button>
+        ) : undefined
+      }
+    >
+      <span className="inline-flex items-center gap-1.5 text-plum">
+        <OfflineIcon className="text-base" />
+        <span>{children}</span>
+      </span>
+    </EmptyState>
+  );
+}
+
+/** Small badge shown on a section/card while its offline changes wait to sync. */
+export function SyncBadge({ active, label = "Syncing when online" }: { active: boolean; label?: string }) {
+  if (!active) return null;
+  return (
+    <span className="pill pill-sun sync-pending" role="status">
+      <span className="h-2 w-2 rounded-full bg-accent" aria-hidden="true" />
+      {label}
+    </span>
   );
 }
 

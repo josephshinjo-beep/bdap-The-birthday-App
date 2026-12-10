@@ -1,15 +1,17 @@
 "use client";
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AuthGate } from "@/components/auth-gate";
-import { BackLink, EmptyState, ErrorNote, Loading, Page } from "@/components/ui";
+import { BackLink, EmptyState, ErrorNote, Loading, OfflineDetails, Page, SyncBadge } from "@/components/ui";
 import { data } from "@/lib/data";
 import { celebrate } from "@/lib/confetti";
 import { formatISODayMonth } from "@/lib/dates";
 import { compressImage } from "@/lib/image";
+import { useSyncScope } from "@/lib/offline-outbox";
 import { drawStoryCard, shareStoryCard, type CardTheme } from "@/lib/share-card";
 import { useAsync } from "@/lib/use-async";
+import { useRoomRouteParams } from "@/lib/use-route-params";
 import type { Session, WallInfo, Wish, WishColor } from "@/lib/types";
 import { LockIcon } from "@/components/icons";
 
@@ -18,9 +20,17 @@ export function WallView() {
 }
 
 function WallLoader({ session }: { session: Session }) {
-  const { id, celebrationId } = useParams<{ id: string; celebrationId: string }>();
+  const { id, celebrationId } = useRoomRouteParams();
   const wall = useAsync(() => data.getWall(celebrationId), [celebrationId, session.userId]);
   if (wall.loading) return <Page><Loading /></Page>;
+  if (wall.error && !wall.data) {
+    return (
+      <Page>
+        <BackLink href={`/rooms/${id}`}>Room</BackLink>
+        <OfflineDetails onRetry={wall.reload} />
+      </Page>
+    );
+  }
   if (!wall.data) {
     // Also what the birthday person sees before the day: nothing to give the surprise away.
     return (
@@ -71,9 +81,10 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
     window.history.replaceState(null, "", window.location.pathname);
   }, [paidOpen]);
 
-  const canMove = (w: Wish) => w.mine || (isMe && info.revealed);
+  const canMove = (w: Wish) => !w.id.startsWith("offline-") && (w.mine || (isMe && info.revealed));
   // Same rule the server enforces: your own note, or any note as a moderator.
   const canDelete = (w: Wish) => w.mine || (info.canModerate && !isMe);
+  const wallSyncing = useSyncScope(`wall:${info.celebrationId}`);
 
   return (
     <Page size="wide">
@@ -110,7 +121,8 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
               : `Stick a note for ${first}. Drag your own notes to move them. ${first} sees the wall on their birthday.`}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <SyncBadge active={wallSyncing} label="Syncing notes when online" />
           {isMe && info.revealed && <WhatsAppShare info={info} first={first!} />}
           <ShareCardButton info={info} wishes={wishes} />
         </div>
@@ -403,7 +415,7 @@ function Board({
             aria-label={`Note from ${w.authorName}${w.isPrivate ? ", private" : ""}${movable ? ". Use arrow keys to move it." : ""}`}
             className={`absolute w-[42%] max-w-[230px] p-3 pt-5 text-[13px] leading-snug text-plum shadow-note md:w-[19%] md:text-sm ${
               movable ? "cursor-grab touch-none active:cursor-grabbing" : ""
-            } ${top === w.id ? "z-20" : "z-10"} focus-visible:outline-3 focus-visible:outline-sky`}
+            } ${w.id.startsWith("offline-") ? "sync-pending" : ""} ${top === w.id ? "z-20" : "z-10"} focus-visible:outline-3 focus-visible:outline-sky`}
             // Clamp so a note always fits on the wall, whatever the screen width.
             style={{ left: `min(${w.x}%, var(--note-max-x))`, top: `min(${w.y}%, calc(100% - 140px))`, transform: `rotate(${w.rotation}deg)`, background: colorBg(w.color) }}
             onPointerDown={(e) => {

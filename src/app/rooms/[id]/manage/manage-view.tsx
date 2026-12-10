@@ -1,16 +1,17 @@
 "use client";
 import Link from "next/link";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AuthGate } from "@/components/auth-gate";
 import { CodeTicket } from "@/components/code-ticket";
 import { ExpensesPanel } from "@/components/expenses-panel";
-import { Avatar, BackLink, Columns, DateBlock, EmptyState, ErrorNote, Loading, Page, TabPanel, Tabs, roleLabel } from "@/components/ui";
-import { data } from "@/lib/data";
+import { Avatar, BackLink, Columns, DateBlock, EmptyState, ErrorNote, Loading, OfflineDetails, Page, SyncBadge, TabPanel, Tabs, roleLabel } from "@/components/ui";
+import { data, dataMode } from "@/lib/data";
 import { daysBetween, formatDayMonth, formatTime, parseISODate, relativeDays, todayIST } from "@/lib/dates";
 import { onMockChange } from "@/lib/data/mock";
-import { dataMode } from "@/lib/data";
+import { useSyncScope } from "@/lib/offline-outbox";
 import { useAsync } from "@/lib/use-async";
+import { useRoomRouteParams } from "@/lib/use-route-params";
 import { isAdminRole, type Celebration, type CelebrationDecision, type Member, type Room, type Session, type UpiAccount } from "@/lib/types";
 import { CakeIcon, ChevronIcon } from "@/components/icons";
 
@@ -19,7 +20,7 @@ export function ManageView() {
 }
 
 function ManageLoader({ session }: { session: Session }) {
-  const { id } = useParams<{ id: string }>();
+  const { id } = useRoomRouteParams();
   const room = useAsync(() => data.getRoom(id), [id, session.userId]);
   if (room.loading)
     return (
@@ -27,6 +28,14 @@ function ManageLoader({ session }: { session: Session }) {
         <Loading />
       </Page>
     );
+  if (room.error && !room.data) {
+    return (
+      <Page>
+        <BackLink href={`/rooms/${id}`}>Room</BackLink>
+        <OfflineDetails onRetry={room.reload} />
+      </Page>
+    );
+  }
   if (!room.data || room.data.myStatus !== "approved" || !isAdminRole(room.data.myRole)) {
     return (
       <Page>
@@ -112,13 +121,17 @@ function Manage({ room, session }: { room: Room; session: Session }) {
   const cels = birthdays.data ?? [];
   const undecided = cels.filter((c) => c.decision === "pending");
   const splitRequests = (expenses.data ?? []).filter((e) => e.status === "requested");
+  const manageSyncing = useSyncScope([`settings:${room.id}`, `members:${room.id}`, `birthdays:${room.id}`]);
 
   return (
     <Page size="wide">
       <BackLink href={`/rooms/${room.id}`}>Room</BackLink>
-      <div>
-        <span className="pill pill-sun">Admin dashboard · {roleLabel(room.myRole)}</span>
-        <h1 className="a-h mt-2 text-[24px] md:text-[34px]">{room.name}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <span className="pill pill-sun">Admin dashboard · {roleLabel(room.myRole)}</span>
+          <h1 className="a-h mt-2 text-[24px] md:text-[34px]">{room.name}</h1>
+        </div>
+        <SyncBadge active={manageSyncing} label="Syncing when online" />
       </div>
       <p className="sr-only" aria-live="polite">
         {announce}
@@ -356,38 +369,34 @@ function JoinRequests({ room, pending, loading, busy, act }: { room: Room; pendi
       ) : (
         <ul className="dashed-list">
           {pending.map((m) => (
-            <li key={m.userId} className="pop-in grid grid-cols-[36px_1fr_auto] items-center gap-2.5 py-2.5">
-              <Avatar name={m.fullName} url={m.avatarUrl} />
-              <div className="min-w-0 text-sm font-bold text-ink">
-                <span className="block truncate">{m.fullName}</span>
-                <small className="block text-xs font-normal text-muted">
-                  @{m.username} · {formatDayMonth(m.birthMonth, m.birthDay)}
-                </small>
-              </div>
-              <div className="flex gap-1">
-                <button
-                  type="button"
-                  className="btn-ok btn-sm"
-                  disabled={busy !== null}
-                  onClick={() => act(m.userId, () => data.decideRequest(room.id, m.userId, true), `${m.fullName} let in`)}
-                >
-                  Let in
-                </button>
-                <button
-                  type="button"
-                  className="btn-secondary btn-sm"
-                  aria-label={`Decline ${m.fullName}`}
-                  disabled={busy !== null}
-                  onClick={() => act(m.userId, () => data.decideRequest(room.id, m.userId, false), `${m.fullName} declined`)}
-                >
-                  ✕
-                </button>
-              </div>
-            </li>
+            <JoinRequestRow key={m.userId} m={m} busy={busy} onDecide={(approve) => act(m.userId, () => data.decideRequest(room.id, m.userId, approve), `${m.fullName} ${approve ? "let in" : "declined"}`)} />
           ))}
         </ul>
       )}
     </section>
+  );
+}
+
+function JoinRequestRow({ m, busy, onDecide }: { m: Member; busy: string | null; onDecide: (approve: boolean) => void }) {
+  const syncing = useSyncScope(`member:${m.userId}`);
+  return (
+    <li className={`pop-in grid grid-cols-[36px_1fr_auto] items-center gap-2.5 py-2.5 ${syncing ? "sync-pending" : ""}`}>
+      <Avatar name={m.fullName} url={m.avatarUrl} />
+      <div className="min-w-0 text-sm font-bold text-ink">
+        <span className="block truncate">{m.fullName}</span>
+        <small className="block text-xs font-normal text-muted">
+          @{m.username} · {formatDayMonth(m.birthMonth, m.birthDay)}
+        </small>
+      </div>
+      <div className="flex gap-1">
+        <button type="button" className="btn-ok btn-sm" disabled={busy !== null} onClick={() => onDecide(true)}>
+          Let in
+        </button>
+        <button type="button" className="btn-secondary btn-sm" aria-label={`Decline ${m.fullName}`} disabled={busy !== null} onClick={() => onDecide(false)}>
+          ✕
+        </button>
+      </div>
+    </li>
   );
 }
 
@@ -421,46 +430,10 @@ function BirthdaysTab({ room, cels, loading, busy, act, reload }: { room: Room; 
         ) : (
           <ul className="flex flex-col gap-2.5">
             {cels.map((c) => {
-              const { month, day } = parseISODate(c.date);
-              const first = c.birthdayName.split(" ")[0];
-              const pill = DECISION_PILL[c.decision];
               const planHref = `/rooms/${room.id}/manage/celebrations/${c.id}`;
-              // Celebrating leads straight on to the plan: what for, the total and the vote.
               const decide = (d: CelebrationDecision, msg: string) =>
                 act(c.id, () => data.setCelebrationDecision(c.id, d), msg, d === "celebrate" ? () => router.push(planHref) : reload);
-              return (
-                <li key={c.id} className={`card flex flex-col gap-3 ${c.decision === "pending" ? "border-accent" : ""}`}>
-                  <div className="grid grid-cols-[44px_1fr_auto] items-center gap-2.5">
-                    <DateBlock month={month} day={day} />
-                    <div className="min-w-0">
-                      <b className="block truncate text-plum">{c.birthdayName}</b>
-                      <span className="hint">{relativeDays(daysBetween(today, c.date))}</span>
-                    </div>
-                    <span className={`pill ${pill.cls}`}>{pill.label}</span>
-                  </div>
-                  <p className="text-[13px] text-muted">{decisionNote(c, room)}</p>
-                  <div className="flex flex-wrap gap-2">
-                    {c.decision !== "celebrate" && (
-                      <button type="button" className="btn btn-sm" disabled={busy !== null} onClick={() => decide("celebrate", `Celebrating ${first}'s birthday`)}>
-                        Celebrate
-                      </button>
-                    )}
-                    {c.decision !== "wish_only" && (
-                      <button type="button" className="btn-secondary btn-sm" disabled={busy !== null} onClick={() => decide("wish_only", `${first}: wish only`)}>
-                        Just wish
-                      </button>
-                    )}
-                    {c.decision !== "pending" && (
-                      <button type="button" className="btn-secondary btn-sm" disabled={busy !== null} onClick={() => decide("pending", `${first}: decision cleared`)}>
-                        Undo decision
-                      </button>
-                    )}
-                    <Link href={planHref} className="btn-secondary btn-sm">
-                      Plan, total &amp; vote →
-                    </Link>
-                  </div>
-                </li>
-              );
+              return <BirthdayDecisionCard key={c.id} room={room} c={c} today={today} busy={busy} planHref={planHref} decide={decide} />;
             })}
           </ul>
         )
@@ -484,6 +457,63 @@ function BirthdaysTab({ room, cels, loading, busy, act, reload }: { room: Room; 
         </section>
       }
     />
+  );
+}
+
+function BirthdayDecisionCard({
+  room,
+  c,
+  today,
+  busy,
+  planHref,
+  decide,
+}: {
+  room: Room;
+  c: Celebration;
+  today: string;
+  busy: string | null;
+  planHref: string;
+  decide: (d: CelebrationDecision, msg: string) => void;
+}) {
+  const { month, day } = parseISODate(c.date);
+  const first = c.birthdayName.split(" ")[0];
+  const pill = DECISION_PILL[c.decision];
+  const syncing = useSyncScope(`celebration:${c.id}`);
+  return (
+    <li className={`card flex flex-col gap-3 ${c.decision === "pending" ? "border-accent" : ""} ${syncing ? "sync-pending" : ""}`}>
+      <div className="grid grid-cols-[44px_1fr_auto] items-center gap-2.5">
+        <DateBlock month={month} day={day} />
+        <div className="min-w-0">
+          <b className="block truncate text-plum">{c.birthdayName}</b>
+          <span className="hint">{relativeDays(daysBetween(today, c.date))}</span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <SyncBadge active={syncing} label="Syncing" />
+          <span className={`pill ${pill.cls}`}>{pill.label}</span>
+        </div>
+      </div>
+      <p className="text-[13px] text-muted">{decisionNote(c, room)}</p>
+      <div className="flex flex-wrap gap-2">
+        {c.decision !== "celebrate" && (
+          <button type="button" className="btn btn-sm" disabled={busy !== null} onClick={() => decide("celebrate", `Celebrating ${first}'s birthday`)}>
+            Celebrate
+          </button>
+        )}
+        {c.decision !== "wish_only" && (
+          <button type="button" className="btn-secondary btn-sm" disabled={busy !== null} onClick={() => decide("wish_only", `${first}: wish only`)}>
+            Just wish
+          </button>
+        )}
+        {c.decision !== "pending" && (
+          <button type="button" className="btn-secondary btn-sm" disabled={busy !== null} onClick={() => decide("pending", `${first}: decision cleared`)}>
+            Undo decision
+          </button>
+        )}
+        <Link href={planHref} className="btn-secondary btn-sm">
+          Plan, total &amp; vote →
+        </Link>
+      </div>
+    </li>
   );
 }
 
@@ -512,9 +542,10 @@ function MemberRow({
   const canBirthday = m.userId !== me;
   const canRemove = m.userId !== me && m.role !== "moderator" && (m.role === "member" || isModerator);
   const canRole = isModerator && m.userId !== me && m.role !== "moderator";
+  const syncing = useSyncScope(`member:${m.userId}`);
 
   return (
-    <li className="py-2.5">
+    <li className={`py-2.5 ${syncing ? "sync-pending" : ""}`}>
       <div className="grid grid-cols-[36px_1fr_auto] items-center gap-2.5">
         <Avatar name={m.fullName} url={m.avatarUrl} />
         <div className="min-w-0 text-sm font-bold text-ink">
