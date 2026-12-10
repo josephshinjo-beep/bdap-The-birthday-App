@@ -115,12 +115,7 @@ function Manage({ room, session }: { room: Room; session: Session }) {
 
   return (
     <Page size="wide">
-      <div className="flex items-center justify-between gap-2">
-        <BackLink href={`/rooms/${room.id}`}>Room</BackLink>
-        <Link href={`/rooms/${room.id}?as=member`} className="inline-flex min-h-11 items-center text-sm font-bold text-plum">
-          View as member
-        </Link>
-      </div>
+      <BackLink href={`/rooms/${room.id}`}>Room</BackLink>
       <div>
         <span className="pill pill-sun">Admin dashboard · {roleLabel(room.myRole)}</span>
         <h1 className="a-h mt-2 text-[24px] md:text-[34px]">{room.name}</h1>

@@ -9,7 +9,7 @@ import { data } from "@/lib/data";
 import { daysBetween, nextBirthday, parseISODate, relativeDays, todayIST } from "@/lib/dates";
 import { useAsync } from "@/lib/use-async";
 import { isAdminRole, type Celebration, type Member, type Room, type Session } from "@/lib/types";
-import { ChevronIcon } from "@/components/icons";
+import { ChevronIcon, SettingsIcon } from "@/components/icons";
 import { BirthdayCard, featured } from "@/components/birthday-card";
 
 export function RoomView() {
@@ -43,7 +43,6 @@ const TABS: Tab[] = ["upcoming", "expenses", "members", "me"];
 
 function RoomHome({ room, session }: { room: Room; session: Session }) {
   const params = useSearchParams();
-  const viewAsMember = params.get("as") === "member";
   const initialTab = params.get("tab") as Tab | null;
   const [tab, setTab] = useState<Tab>(initialTab && TABS.includes(initialTab) ? initialTab : "upcoming");
   const walls = useAsync(() => data.myBirthdayWalls(), [session.userId]);
@@ -62,18 +61,19 @@ function RoomHome({ room, session }: { room: Room; session: Session }) {
       <div className="flex items-center justify-between gap-2">
         <BackLink href="/rooms">My rooms</BackLink>
         {isAdminRole(room.myRole) ? (
-          <div className="flex items-center gap-2">
-            {viewAsMember && (
-              <Link href={`/rooms/${room.id}`} className="inline-flex min-h-11 items-center text-sm font-bold text-muted underline">
-                Stop previewing
-              </Link>
+          <Link
+            href={`/rooms/${room.id}/manage`}
+            title="Manage room"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-sm font-bold text-plum transition-colors hover:bg-surface-2"
+          >
+            <SettingsIcon className="text-[18px]" />
+            <span>Manage</span>
+            {pendingCount > 0 && (
+              <span className="pill pill-pink">
+                {pendingCount > 9 ? "9+" : pendingCount} new<span className="sr-only"> join requests</span>
+              </span>
             )}
-            <Link href={`/rooms/${room.id}/manage`} className="btn-sun btn-sm inline-flex items-center gap-1.5">
-              <span aria-hidden="true">⚙</span>
-              Manage room
-              {pendingCount > 0 && <span className="pill pill-pink">{pendingCount} new<span className="sr-only"> join requests</span></span>}
-            </Link>
-          </div>
+          </Link>
         ) : null}
       </div>
       <div className="flex items-center justify-between gap-2">
