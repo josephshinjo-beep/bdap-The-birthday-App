@@ -219,6 +219,16 @@ export function LoginView() {
             <p className="a-sub">{normalizedEmail()}</p>
 
             <form onSubmit={submitPassword} className="mt-4 flex w-full flex-col gap-3 text-left" noValidate>
+              <input
+                type="email"
+                name="email"
+                autoComplete="username"
+                value={normalizedEmail()}
+                readOnly
+                tabIndex={-1}
+                aria-hidden="true"
+                className="sr-only"
+              />
               <div>
                 <div className="flex items-center justify-between">
                   <label htmlFor={ids.pass} className="label">Password</label>

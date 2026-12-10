@@ -22,7 +22,10 @@ let snapshot: SessionSnapshot | null = null;
 function current(): SessionSnapshot {
   if (snapshot) return snapshot;
   const cached = readCachedSession();
-  snapshot = cached === undefined ? SERVER_SNAPSHOT : { session: cached, loading: false };
+  // Only skip the loading state on first paint when we have a signed-in cached
+  // session. When cached is null/undefined, let Providers' initial refresh()
+  // check cookies so OAuth / magic-link logins don't bounce back to /login.
+  snapshot = cached ? { session: cached, loading: false } : SERVER_SNAPSHOT;
   return snapshot;
 }
 

@@ -57,9 +57,9 @@ export function NetworkStatus() {
   if (updateReady && !dismissed) {
     return (
       <div className="net-pill net-pill-update" role="status" aria-live="polite">
-        <span>New design ready</span>
+        <span>New update available</span>
         <button type="button" className="cursor-pointer font-extrabold underline underline-offset-2" onClick={() => window.location.reload()}>
-          Refresh
+          Install
         </button>
         <button type="button" aria-label="Dismiss update notice" className="ml-0.5 cursor-pointer opacity-70 hover:opacity-100" onClick={() => setDismissed(true)}>
           ✕

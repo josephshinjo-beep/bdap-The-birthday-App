@@ -33,6 +33,14 @@ type Row = Record<string, any>;
 
 const KNOWN: DataErrorCode[] = ["not_signed_in", "profile_missing", "room_not_found", "not_allowed", "not_found", "username_taken", "invalid_input"];
 
+function isAuthNetworkError(err: { name?: string; status?: number; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  if (typeof navigator !== "undefined" && !navigator.onLine) return true;
+  if (err.name === "AuthRetryableFetchError") return true;
+  if (err.status === 0 || (typeof err.status === "number" && err.status >= 500)) return true;
+  return /failed to fetch|networkerror|fetch failed|load failed/i.test(err.message ?? "");
+}
+
 function fail(error: { message?: string; code?: string } | null): never {
   const msg = error?.message ?? "unknown";
   const code = KNOWN.find((k) => msg.includes(k));
@@ -129,14 +137,24 @@ export const supabaseApi: DataApi = {
   mode: "supabase",
 
   async getSession(): Promise<Session | null> {
-    const { data } = await sb().auth.getUser();
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      throw new DataError("unknown", "offline");
+    }
+    const { data, error } = await sb().auth.getUser();
+    if (error && isAuthNetworkError(error)) throw error;
     const user = data.user;
     if (!user) return null;
     // `deleted_at` arrives with the delete-account migration. Fall back to the
     // old column list so a deploy that lands first doesn't look like every
-    // profile vanished.
+    // profile vanished, while still throwing on network/offline failures so
+    // Providers keeps the cached profile.
     const first = await sb().from("profiles").select("id, full_name, username, dob, avatar_url, deleted_at").eq("id", user.id).maybeSingle();
-    const p = (first.data ?? (first.error ? (await sb().from("profiles").select("id, full_name, username, dob, avatar_url").eq("id", user.id).maybeSingle()).data : null)) as Row | null;
+    let p: Row | null = first.data as Row | null;
+    if (first.error) {
+      const retry = await sb().from("profiles").select("id, full_name, username, dob, avatar_url").eq("id", user.id).maybeSingle();
+      if (retry.error) fail(retry.error);
+      p = retry.data as Row | null;
+    }
     const meta = user.user_metadata ?? {};
     return {
       userId: user.id,
@@ -277,10 +295,12 @@ export const supabaseApi: DataApi = {
 
   async getRoom(roomId): Promise<Room | null> {
     const me = await uid();
-    const [{ data: r }, { data: m }] = await Promise.all([
+    const [{ data: r, error: rErr }, { data: m, error: mErr }] = await Promise.all([
       sb().from("rooms").select("*").eq("id", roomId).maybeSingle(),
       sb().from("memberships").select("role, status").eq("room_id", roomId).eq("user_id", me).maybeSingle(),
     ]);
+    if (rErr) fail(rErr);
+    if (mErr) fail(mErr);
     if (!r || !m) return null;
     const admin = m.status === "approved" && isAdminRole(m.role);
     return {
@@ -466,7 +486,8 @@ export const supabaseApi: DataApi = {
   },
 
   async getCelebration(id) {
-    const { data } = await sb().from("celebrations").select("*").eq("id", id).maybeSingle();
+    const { data, error } = await sb().from("celebrations").select("*").eq("id", id).maybeSingle();
+    if (error) fail(error);
     if (!data) return null;
     return toCelebration(data, await memberNames(data.room_id));
   },
