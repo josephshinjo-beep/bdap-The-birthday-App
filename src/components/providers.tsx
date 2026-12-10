@@ -10,6 +10,7 @@ import type { Session } from "@/lib/types";
 import { CardFx } from "./card-fx";
 import { DemoSwitcher } from "./demo-switcher";
 import { InstallBanner } from "./install-prompt";
+import { NetworkStatus } from "./network-status";
 
 interface SessionState {
   session: Session | null;
@@ -87,6 +88,7 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <SessionContext.Provider value={{ session, loading, refresh }}>
       <CardFx />
+      <NetworkStatus />
       {children}
       <Suspense fallback={null}>
         <InstallBanner />

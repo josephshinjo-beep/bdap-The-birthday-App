@@ -453,6 +453,56 @@
 .pulse-dot {
   animation: dot 1.4s ease-in-out infinite;
 }
+
+/* Connection pill (src/components/network-status.tsx): sits just under the
+   sticky header, only while a request is slow or the network is gone. */
+.net-pill {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 4.5rem);
+  right: 0;
+  left: 0;
+  z-index: 40;
+  display: flex;
+  width: fit-content;
+  max-width: calc(100vw - 2rem);
+  margin-inline: auto;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  box-shadow: var(--shadow-pop);
+  pointer-events: none;
+  animation: drop 240ms var(--ease-drop) both;
+}
+.net-pill-offline {
+  border-color: transparent;
+  background: var(--plum);
+  color: var(--on-plum);
+}
+.net-pill-ok {
+  border-color: transparent;
+  background: var(--pill-mint-bg);
+  color: var(--pill-mint-ink);
+}
+.net-spinner {
+  width: 13px;
+  height: 13px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 700ms linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 .balloon {
   position: absolute;
   bottom: -30px;

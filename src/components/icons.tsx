@@ -57,6 +57,19 @@ export function TrophyIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+/** No connection: wifi with a slash through it. */
+export function OfflineIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Svg {...props}>
+      <path d="M2 2l20 20" />
+      <path d="M8.5 8.5a10 10 0 0 1 11 2" />
+      <path d="M5 12.5a15 15 0 0 1 4-2.7" />
+      <path d="M8.5 16.5a5 5 0 0 1 7 0" />
+      <path d="M12 20h.01" />
+    </Svg>
+  );
+}
+
 /** "This row opens something": a chevron, never an arrow glued to text. */
 export function ChevronIcon(props: SVGProps<SVGSVGElement>) {
   return (
