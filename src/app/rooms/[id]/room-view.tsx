@@ -51,7 +51,6 @@ function RoomHome({ room, session }: { room: Room; session: Session }) {
   const myWall = (walls.data ?? []).find((w) => w.roomId === room.id && w.wishCount > 0);
   const members = useAsync(() => data.listMembers(room.id), [room.id]);
   const celebrations = useAsync(() => data.upcomingCelebrations(room.id), [room.id]);
-  const isAdmin = isAdminRole(room.myRole) && !viewAsMember;
   const approved = useMemo(() => (members.data ?? []).filter((m) => m.status === "approved"), [members.data]);
   const pendingCount = (members.data ?? []).filter((m) => m.status === "pending").length;
 
@@ -62,13 +61,19 @@ function RoomHome({ room, session }: { room: Room; session: Session }) {
     <Page size="wide">
       <div className="flex items-center justify-between gap-2">
         <BackLink href="/rooms">My rooms</BackLink>
-        {isAdmin ? (
-          <Link href={`/rooms/${room.id}/manage`} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-plum">
-            Manage
-            {pendingCount > 0 && <span className="pill pill-pink">{pendingCount} new<span className="sr-only"> join requests</span></span>}
-          </Link>
-        ) : viewAsMember && isAdminRole(room.myRole) ? (
-          <Link href={`/rooms/${room.id}/manage`} className="inline-flex min-h-11 items-center text-sm font-bold text-plum">Back to dashboard</Link>
+        {isAdminRole(room.myRole) ? (
+          <div className="flex items-center gap-2">
+            {viewAsMember && (
+              <Link href={`/rooms/${room.id}`} className="inline-flex min-h-11 items-center text-sm font-bold text-muted underline">
+                Stop previewing
+              </Link>
+            )}
+            <Link href={`/rooms/${room.id}/manage`} className="btn-sun btn-sm inline-flex items-center gap-1.5">
+              <span aria-hidden="true">⚙</span>
+              Manage room
+              {pendingCount > 0 && <span className="pill pill-pink">{pendingCount} new<span className="sr-only"> join requests</span></span>}
+            </Link>
+          </div>
         ) : null}
       </div>
       <div className="flex items-center justify-between gap-2">

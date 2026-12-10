@@ -86,7 +86,8 @@
   .btn-ghost,
   .btn-ok,
   .btn-on-pink,
-  .btn-light {
+  .btn-light,
+  .btn-sun {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -134,7 +135,8 @@
     color: var(--mint-ink);
   }
   .btn-on-pink,
-  .btn-light {
+  .btn-light,
+  .btn-sun {
     background: var(--surface);
     border-color: var(--surface);
     color: var(--pill-pink-ink); /* the brand pink is 3.1:1 on white; its deep ink is 6.9:1 */
@@ -142,6 +144,20 @@
   .btn-light {
     color: var(--plum);
     border-color: var(--plum);
+  }
+  .btn-sun {
+    background: var(--sun);
+    color: var(--plum);
+    box-shadow: 0 4px 0 var(--plum);
+  }
+  .btn-sun:hover {
+    transform: translateY(-1px);
+    background: var(--sun-deep);
+    box-shadow: 0 5px 0 var(--plum);
+  }
+  .btn-sun:active {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 var(--plum);
   }
   /* Home "How it works" questions */
   .faq {
@@ -205,7 +221,8 @@
   .btn-ghost:active,
   .btn-ok:active,
   .btn-on-pink:active,
-  .btn-light:active {
+  .btn-light:active,
+  .btn-sun:active {
     transform: translateY(2px);
   }
   .btn:disabled,
@@ -213,7 +230,8 @@
   .btn-ghost:disabled,
   .btn-ok:disabled,
   .btn-on-pink:disabled,
-  .btn-light:disabled {
+  .btn-light:disabled,
+  .btn-sun:disabled {
     opacity: 0.5;
     transform: none;
     cursor: not-allowed;

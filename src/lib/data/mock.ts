@@ -1125,14 +1125,13 @@ export const mockApi: DataApi = {
     persist(store);
   },
 
-  async getPoll(celebrationId) {
+  async listPolls(celebrationId) {
     const me = requireUser();
     const store = load();
     const c = findCelebration(store, celebrationId);
-    if (!c || c.birthdayUserId === me || !isMember(store, c.roomId, me)) return null;
-    if (c.decision !== "celebrate" && !isAdmin(store, c.roomId, me)) return null;
-    const poll = store.polls.find((x) => x.celebrationId === celebrationId);
-    return poll ? toPoll(store, poll, me) : null;
+    if (!c || c.birthdayUserId === me || !isMember(store, c.roomId, me)) return [];
+    if (c.decision !== "celebrate" && !isAdmin(store, c.roomId, me)) return [];
+    return store.polls.filter((x) => x.celebrationId === celebrationId).map((p) => toPoll(store, p, me));
   },
 
   async createPoll(celebrationId, question, options) {
@@ -1140,7 +1139,6 @@ export const mockApi: DataApi = {
     const store = load();
     const c = findCelebration(store, celebrationId);
     if (!c || c.birthdayUserId === me || !isAdmin(store, c.roomId, me)) throw new DataError("not_allowed");
-    if (store.polls.some((x) => x.celebrationId === celebrationId)) throw new DataError("invalid_input", "This birthday already has a vote.");
     if (options.length < 2 || options.length > 8) throw new DataError("invalid_input", "Add 2 to 8 options.");
     const poll: StoredPoll = {
       id: uid("poll"), roomId: c.roomId, celebrationId, question: question.trim(), status: "open", winnerOptionId: null,

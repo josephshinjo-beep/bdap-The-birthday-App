@@ -8,44 +8,130 @@ import { ErrorNote, Loading } from "./ui";
 import { TrophyIcon } from "@/components/icons";
 
 /**
- * The vote for a celebration (e.g. cake flavour). Members vote; admins can
- * create it, close it (the winner's price becomes the total) or delete it.
+ * Votes for a celebration (e.g. cake flavour), disabled unless enabled.
+ * Admins can enable voting, add more questions, close each (the winner's price
+ * becomes the total) or delete it. Voters tap "Vote" before choosing an option.
  */
 export function PollCard({ celebrationId, canManage, onChanged }: { celebrationId: string; canManage: boolean; onChanged?: () => void }) {
-  const poll = useAsync(() => data.getPoll(celebrationId), [celebrationId]);
+  const polls = useAsync(() => data.listPolls(celebrationId), [celebrationId]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
 
-  async function run(fn: () => Promise<void>) {
+  async function run(fn: () => Promise<void>): Promise<boolean> {
     setBusy(true);
     setError(null);
     try {
       await fn();
-      poll.reload();
+      polls.reload();
       onChanged?.();
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : "That didn't work.");
+      return false;
     } finally {
       setBusy(false);
     }
   }
 
-  if (poll.loading) return <Loading label="Loading the vote" />;
-  if (!poll.data) {
-    return canManage ? <PollBuilder onCreate={(q, opts) => run(() => data.createPoll(celebrationId, q, opts))} busy={busy} error={error} /> : null;
+  if (polls.loading) return <Loading label="Loading the vote" />;
+  const list = polls.data ?? [];
+
+  const builder = adding ? (
+    <PollBuilder
+      isFirst={list.length === 0}
+      onCreate={async (q, opts) => {
+        if (await run(() => data.createPoll(celebrationId, q, opts))) {
+          setAdding(false);
+        }
+      }}
+      onCancel={() => {
+        setError(null);
+        setAdding(false);
+      }}
+      busy={busy}
+      error={error}
+    />
+  ) : null;
+
+  // Disabled by default: only show an enable button for admins when no vote exists.
+  if (list.length === 0) {
+    if (!canManage) return null;
+    return (
+      builder ?? (
+        <section className="card flex items-center justify-between gap-3">
+          <div>
+            <h2 className="label">Vote (optional)</h2>
+            <p className="hint mt-1">Ask the room to pick a cake or gift. Disabled unless you enable it.</p>
+          </div>
+          <button
+            type="button"
+            className="btn-secondary btn-sm shrink-0"
+            onClick={() => {
+              setError(null);
+              setAdding(true);
+            }}
+          >
+            Enable voting
+          </button>
+        </section>
+      )
+    );
   }
-  return <PollView poll={poll.data} canManage={canManage} busy={busy} error={error} run={run} />;
+
+  return (
+    <div className="flex flex-col gap-3">
+      {list.map((poll, i) => (
+        <PollView key={poll.id} poll={poll} index={i} total={list.length} canManage={canManage} busy={busy} run={run} />
+      ))}
+      {canManage &&
+        (builder ?? (
+          <button
+            type="button"
+            className="btn-secondary btn-sm self-start"
+            disabled={busy}
+            onClick={() => {
+              setError(null);
+              setAdding(true);
+            }}
+          >
+            + Add another question
+          </button>
+        ))}
+      {!adding && <ErrorNote>{error}</ErrorNote>}
+    </div>
+  );
 }
 
-function PollView({ poll, canManage, busy, error, run }: { poll: Poll; canManage: boolean; busy: boolean; error: string | null; run: (fn: () => Promise<void>) => Promise<void> }) {
+function PollView({
+  poll,
+  index,
+  total,
+  canManage,
+  busy,
+  run,
+}: {
+  poll: Poll;
+  index: number;
+  total: number;
+  canManage: boolean;
+  busy: boolean;
+  run: (fn: () => Promise<void>) => Promise<boolean>;
+}) {
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // Options stay disabled by default; users tap Vote (or Change vote) to enable them.
+  const [armed, setArmed] = useState(false);
   const open = poll.status === "open";
+  const canTap = open && armed;
   const max = Math.max(1, ...poll.options.map((o) => o.votes));
+  const winnerOption = poll.options.find((o) => o.id === poll.winnerOptionId);
 
   return (
     <section aria-labelledby={`poll-${poll.id}`} className="card flex flex-col gap-2.5">
       <div className="flex items-center justify-between gap-2">
-        <h2 id={`poll-${poll.id}`} className="label">Vote</h2>
+        <h2 id={`poll-${poll.id}`} className="label">
+          {total > 1 ? `Vote · Question ${index + 1}` : "Vote"}
+        </h2>
         <span className={`pill ${open ? "pill-mint" : ""}`}>{open ? `Open · ${poll.totalVotes} votes` : `Closed · ${poll.totalVotes} votes`}</span>
       </div>
       <p className="font-display text-lg font-bold text-plum">{poll.question}</p>
@@ -59,11 +145,15 @@ function PollView({ poll, canManage, busy, error, run }: { poll: Poll; canManage
                 type="button"
                 role={open ? "radio" : undefined}
                 aria-checked={open ? mine : undefined}
-                disabled={!open || busy}
-                onClick={() => run(() => data.votePoll(poll.id, o.id))}
+                disabled={!canTap || busy}
+                onClick={async () => {
+                  if (await run(() => data.votePoll(poll.id, o.id))) {
+                    setArmed(false);
+                  }
+                }}
                 className={`relative w-full overflow-hidden rounded-md border-2 px-3 py-2.5 text-left transition-colors ${
                   mine || winner ? "border-plum" : "border-line"
-                } ${open ? "hover:border-plum" : "cursor-default"}`}
+                } ${canTap ? "hover:border-plum" : "cursor-default opacity-80"}`}
               >
                 <span aria-hidden="true" className={`absolute inset-y-0 left-0 ${winner ? "bg-[var(--pill-sun-bg)]" : "bg-[var(--pill-mint-bg)]"}`} style={{ width: `${(o.votes / max) * 100}%` }} />
                 <span className="relative flex items-center justify-between gap-2">
@@ -82,54 +172,124 @@ function PollView({ poll, canManage, busy, error, run }: { poll: Poll; canManage
           );
         })}
       </ul>
-      {open && !poll.myVote && <p className="hint">Tap an option to vote. You can change your vote until it closes.</p>}
-      {!open && <p className="hint">The winner&apos;s price became the total expense, split equally.</p>}
+      {open && !canTap && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="btn btn-sm" onClick={() => setArmed(true)}>
+            {poll.myVote ? "Change vote" : "Vote"}
+          </button>
+          {poll.myVote && <span className="hint">Vote recorded. Tap Change vote to switch.</span>}
+        </div>
+      )}
+      {open && canTap && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="hint">Tap an option to vote.</p>
+          <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={() => setArmed(false)}>
+            Cancel
+          </button>
+        </div>
+      )}
+      {!open && (
+        <p className="hint">
+          {winnerOption?.price != null ? "The winner's price became the total expense, split equally." : "Voting is closed."}
+        </p>
+      )}
       {canManage && (
         <div className="flex flex-wrap gap-2">
           {open && (
-            <button type="button" className="btn btn-sm" disabled={busy || poll.totalVotes === 0} onClick={() => run(() => data.closePoll(poll.id))}>
+            <button type="button" className="btn btn-sm" disabled={busy || poll.totalVotes === 0} onClick={() => void run(() => data.closePoll(poll.id))}>
               Close vote and use the winner
             </button>
           )}
           {confirmDelete ? (
             <>
-              <button type="button" className="btn-secondary btn-sm !border-danger !text-danger" disabled={busy} onClick={() => run(() => data.deletePoll(poll.id))}>
+              <button type="button" className="btn-secondary btn-sm !border-danger !text-danger" disabled={busy} onClick={() => void run(() => data.deletePoll(poll.id))}>
                 Delete vote
               </button>
-              <button type="button" className="btn-secondary btn-sm" onClick={() => setConfirmDelete(false)}>Keep</button>
+              <button type="button" className="btn-secondary btn-sm" onClick={() => setConfirmDelete(false)}>
+                Keep
+              </button>
             </>
           ) : (
-            <button type="button" className="btn-secondary btn-sm" onClick={() => setConfirmDelete(true)}>Delete</button>
+            <button type="button" className="btn-secondary btn-sm" onClick={() => setConfirmDelete(true)}>
+              Delete
+            </button>
           )}
         </div>
       )}
-      <ErrorNote>{error}</ErrorNote>
     </section>
   );
 }
 
-function PollBuilder({ onCreate, busy, error }: { onCreate: (question: string, options: PollOptionInput[]) => void; busy: boolean; error: string | null }) {
-  const [question, setQuestion] = useState("Which cake should we get?");
-  const [options, setOptions] = useState<{ label: string; price: string }[]>([
-    { label: "Chocolate truffle", price: "" },
-    { label: "Red velvet", price: "" },
-  ]);
-  const valid = question.trim() && options.filter((o) => o.label.trim()).length >= 2;
+function PollBuilder({
+  isFirst,
+  onCreate,
+  onCancel,
+  busy,
+  error,
+}: {
+  isFirst: boolean;
+  onCreate: (question: string, options: PollOptionInput[]) => void;
+  onCancel: () => void;
+  busy: boolean;
+  error: string | null;
+}) {
+  const [question, setQuestion] = useState(isFirst ? "Which cake should we get?" : "");
+  const [options, setOptions] = useState<{ label: string; price: string }[]>(
+    isFirst
+      ? [
+          { label: "Chocolate truffle", price: "" },
+          { label: "Red velvet", price: "" },
+        ]
+      : [
+          { label: "", price: "" },
+          { label: "", price: "" },
+        ],
+  );
+
+  const filledOptions = options.filter((o) => o.label.trim());
+  const pricesOk = filledOptions.every((o) => {
+    if (!o.price.trim()) return true;
+    const n = Math.round(Number(o.price));
+    return Number.isFinite(n) && n >= 1 && n <= 1_000_000;
+  });
+  const valid = Boolean(question.trim()) && filledOptions.length >= 2 && pricesOk;
 
   return (
     <section aria-labelledby="poll-new" className="card flex flex-col gap-2.5">
-      <h2 id="poll-new" className="label">Start a vote (e.g. cake flavour)</h2>
+      <h2 id="poll-new" className="label">
+        {isFirst ? "Start a vote (e.g. cake flavour)" : "Add another question"}
+      </h2>
       <div>
-        <label htmlFor="poll-q" className="label">Question</label>
-        <input id="poll-q" className="field" maxLength={120} value={question} onChange={(e) => setQuestion(e.target.value)} />
+        <label htmlFor="poll-q" className="label">
+          Question
+        </label>
+        <input
+          id="poll-q"
+          className="field"
+          maxLength={120}
+          placeholder={isFirst ? "Which cake should we get?" : "e.g. Gift idea or timing"}
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+        />
       </div>
       <fieldset className="flex flex-col gap-2">
-        <legend className="label mb-1">Options and prices</legend>
+        <legend className="label mb-1">Options and optional prices</legend>
         {options.map((o, i) => (
           <div key={i} className="flex gap-2">
-            <label className="sr-only" htmlFor={`opt-${i}`}>Option {i + 1}</label>
-            <input id={`opt-${i}`} className="field flex-1" placeholder={`Option ${i + 1}`} maxLength={60} value={o.label} onChange={(e) => setOptions((l) => l.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
-            <label className="sr-only" htmlFor={`price-${i}`}>Price for option {i + 1}</label>
+            <label className="sr-only" htmlFor={`opt-${i}`}>
+              Option {i + 1}
+            </label>
+            <input
+              id={`opt-${i}`}
+              className="field flex-1"
+              placeholder={`Option ${i + 1}`}
+              maxLength={60}
+              value={o.label}
+              onChange={(e) => setOptions((l) => l.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))}
+            />
+            <label className="sr-only" htmlFor={`price-${i}`}>
+              Price for option {i + 1}
+            </label>
             <input
               id={`price-${i}`}
               className="field w-28"
@@ -137,6 +297,7 @@ function PollBuilder({ onCreate, busy, error }: { onCreate: (question: string, o
               inputMode="numeric"
               placeholder="₹ price"
               min={1}
+              max={1000000}
               value={o.price}
               onChange={(e) => setOptions((l) => l.map((x, j) => (j === i ? { ...x, price: e.target.value } : x)))}
             />
@@ -153,20 +314,25 @@ function PollBuilder({ onCreate, busy, error }: { onCreate: (question: string, o
           </button>
         )}
       </fieldset>
-      <p className="hint">When you close the vote, the winning option&apos;s price becomes the total expense and the split updates.</p>
-      <button
-        type="button"
-        className="btn"
-        disabled={!valid || busy}
-        onClick={() =>
-          onCreate(
-            question.trim(),
-            options.filter((o) => o.label.trim()).map((o) => ({ label: o.label.trim(), price: o.price ? Math.round(Number(o.price)) : null })),
-          )
-        }
-      >
-        Start the vote
-      </button>
+      <p className="hint">When you close a vote, a winning option with a price becomes the total expense and updates the split.</p>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className="btn"
+          disabled={!valid || busy}
+          onClick={() =>
+            onCreate(
+              question.trim(),
+              filledOptions.map((o) => ({ label: o.label.trim(), price: o.price.trim() ? Math.round(Number(o.price)) : null })),
+            )
+          }
+        >
+          {isFirst ? "Start the vote" : "Add question"}
+        </button>
+        <button type="button" className="btn-secondary" disabled={busy} onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
       <ErrorNote>{error}</ErrorNote>
     </section>
   );

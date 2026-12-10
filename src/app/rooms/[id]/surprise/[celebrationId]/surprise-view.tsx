@@ -68,12 +68,12 @@ function SurpriseLoader({ session }: { session: Session }) {
       </Page>
     );
   }
-  return <SurpriseFlow room={room.data} celebration={cel.data} />;
+  return <SurpriseFlow room={room.data} celebration={cel.data} onChanged={cel.reload} />;
 }
 
 const UNWRAP_KEY = (id: string) => `bdap-unwrapped-${id}`;
 
-function SurpriseFlow({ room, celebration }: { room: Room; celebration: Celebration }) {
+function SurpriseFlow({ room, celebration, onChanged }: { room: Room; celebration: Celebration; onChanged?: () => void }) {
   const first = celebration.birthdayName.split(" ")[0]!;
   const router = useRouter();
   const [taps, setTaps] = useState(0);
@@ -223,7 +223,7 @@ function SurpriseFlow({ room, celebration }: { room: Room; celebration: Celebrat
                 />
               )}
             </div>
-            <PollCard celebrationId={celebration.id} canManage={isAdmin} />
+            <PollCard celebrationId={celebration.id} canManage={isAdmin} onChanged={onChanged} />
           </>
         }
         side={<PoolCard celebrationId={celebration.id} isRep={isRep} surprise={surprise} tick={poolTick} />}

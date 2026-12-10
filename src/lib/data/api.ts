@@ -100,7 +100,8 @@ export interface DataApi {
   recordCelebrationPayment(celebrationId: string, userId: string, paid: boolean, amount?: number | null): Promise<void>;
 
   // votes (e.g. cake flavour); closing sets the celebration's total to the winner's price
-  getPoll(celebrationId: string): Promise<Poll | null>;
+  /** Every question asked for this birthday, oldest first. */
+  listPolls(celebrationId: string): Promise<Poll[]>;
   createPoll(celebrationId: string, question: string, options: PollOptionInput[]): Promise<void>;
   votePoll(pollId: string, optionId: string): Promise<void>;
   closePoll(pollId: string): Promise<void>;

@@ -17,6 +17,7 @@ import {
   type Member,
   type MemberStatus,
   type Payer,
+  type Poll,
   type Pool,
   type Room,
   type RoomSettingsInput,
@@ -519,17 +520,23 @@ export const supabaseApi: DataApi = {
     if (error) fail(error);
   },
 
-  async getPoll(celebrationId) {
-    const { data, error } = await sb().rpc("poll_view", { p_celebration: celebrationId });
+  async listPolls(celebrationId) {
+    const { data, error } = await sb().rpc("polls_view", { p_celebration: celebrationId });
     if (error) fail(error);
-    const rows = data as Row[];
-    if (rows.length === 0) return null;
-    const first = rows[0]!;
-    const options = rows.map((r) => ({ id: r.option_id as string, label: r.label as string, price: r.price as number | null, votes: r.votes as number }));
-    return {
-      id: first.poll_id, roomId: "", celebrationId, question: first.question, status: first.status,
-      winnerOptionId: first.winner_option_id, options, myVote: first.my_vote, totalVotes: options.reduce((n, o) => n + o.votes, 0),
-    };
+    const polls = new Map<string, Poll>();
+    for (const r of data as Row[]) {
+      let poll = polls.get(r.poll_id);
+      if (!poll) {
+        poll = {
+          id: r.poll_id, roomId: "", celebrationId, question: r.question, status: r.status,
+          winnerOptionId: r.winner_option_id, options: [], myVote: r.my_vote, totalVotes: 0,
+        };
+        polls.set(r.poll_id, poll);
+      }
+      poll.options.push({ id: r.option_id, label: r.label, price: r.price, votes: r.votes });
+      poll.totalVotes += r.votes as number;
+    }
+    return [...polls.values()];
   },
 
   async createPoll(celebrationId, question, options) {

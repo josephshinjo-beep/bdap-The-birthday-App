@@ -6,7 +6,7 @@ import { EmptyState, Loading, Page, RoomBadge, roleLabel } from "@/components/ui
 import { data } from "@/lib/data";
 import { useAsync } from "@/lib/use-async";
 import { todayIST } from "@/lib/dates";
-import type { Session } from "@/lib/types";
+import { isAdminRole, type Session } from "@/lib/types";
 import { ChevronIcon } from "@/components/icons";
 import { BirthdayCard, featured } from "@/components/birthday-card";
 
@@ -91,6 +91,11 @@ function Rooms({ session }: { session: Session }) {
                   </span>
                   {r.myStatus === "pending" ? (
                     <span className="pill pill-sun">Pending</span>
+                  ) : isAdminRole(r.myRole) ? (
+                    <>
+                      <span className="pill pill-sun">{roleLabel(r.myRole)}</span>
+                      <ChevronIcon className="text-plum" />
+                    </>
                   ) : (
                     <ChevronIcon className="text-plum" />
                   )}

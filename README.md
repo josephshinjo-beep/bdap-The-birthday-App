@@ -79,7 +79,7 @@ Each room's moderator and co-moderators get a dashboard to run it:
 
 - **What for, total and plan:** for each birthday, admins add what the money is for ("Cake 🎂 and a gift"), the total expense and the plan for the day ("Cake cutting at 4:30 PM in the CSE lab"), from **Dashboard → Birthdays → Plan, total & vote** (`/rooms/[id]/manage/celebrations/[celebrationId]`).
 - **Equal split with a floor:** the total is split equally between everyone except the birthday person, rounded up. Each member's share is suggested on the surprise page, and **nobody can chip in less than their share** (more is fine). The app and the database both enforce this.
-- **Cake vote:** admins add options with prices ("Chocolate truffle ₹1,050", "Red velvet ₹1,200"). Members vote and can change their vote. When an admin closes the vote, the winning option's price becomes the total and the split updates. Ties go to the cheaper option.
+- **Cake vote (optional):** off by default — an admin taps **Start a vote** to ask, and can add more than one question per birthday (cake flavour, gift, timing). Admins add options with prices ("Chocolate truffle ₹1,050", "Red velvet ₹1,200"). Members tap **Vote** and pick an option; they can change it until the vote closes. When an admin closes a vote, the winning option's price becomes the total and the split updates. Ties go to the cheaper option.
 
 ### Class reps and class expenses
 
@@ -238,7 +238,7 @@ bdap/
 
 Room codes use `ABCDEFGHJKMNPQRSTUVWXYZ23456789`, so there's no O/0 or I/1 mix-up.
 
-**Main functions (RPCs):** `username_available`, `preview_room`, `request_join`, `create_room`, `regenerate_room_code`, `decide_request`, `set_member_role`, `remove_member`, `room_members`, `ensure_room_celebrations`, `open_surprise`, `mark_paid`, `celebration_pool`, `celebration_payers`, `set_celebration_decision`, `delete_room`, `set_celebration_details`, `record_celebration_payment`, `create_poll`, `poll_view`, `vote_poll`, `close_poll`, `request_expense`, `decide_expense`, `room_expenses`, `mark_expense_paid`, `expense_payers`, `record_expense_payment`, `room_upi_choices`, `add_wish`, `wall_info`, `wall_wishes`, `move_wish`, `delete_wish`, `my_birthday_walls`, and `prepare_due_reminders` (server only).
+**Main functions (RPCs):** `username_available`, `preview_room`, `request_join`, `create_room`, `regenerate_room_code`, `decide_request`, `set_member_role`, `remove_member`, `room_members`, `ensure_room_celebrations`, `open_surprise`, `mark_paid`, `celebration_pool`, `celebration_payers`, `set_celebration_decision`, `delete_room`, `set_celebration_details`, `record_celebration_payment`, `create_poll`, `polls_view`, `vote_poll`, `close_poll`, `request_expense`, `decide_expense`, `room_expenses`, `mark_expense_paid`, `expense_payers`, `record_expense_payment`, `room_upi_choices`, `add_wish`, `wall_info`, `wall_wishes`, `move_wish`, `delete_wish`, `my_birthday_walls`, and `prepare_due_reminders` (server only).
 
 ## How the secret is kept
 
