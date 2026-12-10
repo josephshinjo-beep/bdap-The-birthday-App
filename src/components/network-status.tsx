@@ -1,16 +1,15 @@
 "use client";
 /**
- * The connection pill under the header.
+ * The connection & app-update pill under the header.
  *
  * - A request still running after ~700ms shows a small spinner and "Loading…".
  *   Cached reads answer instantly, so normal navigation never flashes it.
  * - Losing the connection swaps it for "No internet. Showing saved data", and
  *   reconnecting shows "Back online" for a moment.
- *
- * The pill never blocks taps (`pointer-events: none`) and is announced politely
- * to screen readers. All timing lives in `@/lib/network-status`.
+ * - When the service worker saves a newer deployed UI version in the
+ *   background, shows a dismissible "New version ready · Refresh" pill.
  */
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { networkStore, startNetworkTracking } from "@/lib/network-status";
 import { OfflineIcon } from "./icons";
 
@@ -20,8 +19,22 @@ export function NetworkStatus() {
     networkStore.getSnapshot,
     networkStore.getServerSnapshot,
   );
+  const [updateReady, setUpdateReady] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => startNetworkTracking(), []);
+
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === "BDAP_UPDATE_READY") {
+        setUpdateReady(true);
+        setDismissed(false);
+      }
+    };
+    navigator.serviceWorker.addEventListener("message", onMessage);
+    return () => navigator.serviceWorker.removeEventListener("message", onMessage);
+  }, []);
 
   if (!online) {
     return (
@@ -37,6 +50,20 @@ export function NetworkStatus() {
       <div className="net-pill net-pill-ok" role="status" aria-live="polite">
         <span aria-hidden="true">✓</span>
         <span>Back online</span>
+      </div>
+    );
+  }
+
+  if (updateReady && !dismissed) {
+    return (
+      <div className="net-pill net-pill-update" role="status" aria-live="polite">
+        <span>New design ready</span>
+        <button type="button" className="cursor-pointer font-extrabold underline underline-offset-2" onClick={() => window.location.reload()}>
+          Refresh
+        </button>
+        <button type="button" aria-label="Dismiss update notice" className="ml-0.5 cursor-pointer opacity-70 hover:opacity-100" onClick={() => setDismissed(true)}>
+          ✕
+        </button>
       </div>
     );
   }

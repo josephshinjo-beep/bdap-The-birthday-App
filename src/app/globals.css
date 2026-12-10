@@ -508,6 +508,12 @@
   background: var(--pill-mint-bg);
   color: var(--pill-mint-ink);
 }
+.net-pill-update {
+  border-color: var(--plum);
+  background: var(--sun);
+  color: var(--plum);
+  pointer-events: auto;
+}
 .net-spinner {
   width: 13px;
   height: 13px;

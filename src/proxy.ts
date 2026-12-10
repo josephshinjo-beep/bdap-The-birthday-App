@@ -36,10 +36,11 @@ async function session(request: NextRequest): Promise<NextResponse> {
     },
   });
 
-  // getUser() revalidates the token with Supabase (getSession() would trust the cookie).
-  const { data } = await supabase.auth.getUser();
+  // getClaims() verifies the JWT locally via WebCrypto (refreshing only if needed)
+  // instead of calling Supabase Auth over the network on every navigation.
+  const { data } = await supabase.auth.getClaims();
   const path = request.nextUrl.pathname;
-  if (!data.user && PROTECTED.some((p) => path === p || path.startsWith(p + "/"))) {
+  if (!data?.claims?.sub && PROTECTED.some((p) => path === p || path.startsWith(p + "/"))) {
     const login = request.nextUrl.clone();
     login.pathname = "/login";
     login.search = `?next=${encodeURIComponent(path + request.nextUrl.search)}`;
@@ -49,5 +50,5 @@ async function session(request: NextRequest): Promise<NextResponse> {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|api/cron|icons/|sw.js|manifest.webmanifest|sitemap.xml|robots.txt|favicon.ico|.*\\.(?:png|svg|jpg|jpeg|webp|ico)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|api/cron|icons/|sw.js|manifest.webmanifest|sitemap.xml|robots.txt|favicon.ico|.*\\.(?:png|svg|jpg|jpeg|webp|ico|mp3|woff2|css|js)$).*)"],
 };

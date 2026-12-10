@@ -80,9 +80,19 @@ export function Providers({ children }: { children: ReactNode }) {
   }, [userId]);
 
   useEffect(() => {
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" }).catch(() => {});
-    }
+    if (!("serviceWorker" in navigator)) return;
+    let reg: ServiceWorkerRegistration | undefined;
+    navigator.serviceWorker
+      .register("/sw.js", { scope: "/", updateViaCache: "none" })
+      .then((r) => {
+        reg = r;
+      })
+      .catch(() => {});
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void reg?.update().catch(() => {});
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
 
   return (
