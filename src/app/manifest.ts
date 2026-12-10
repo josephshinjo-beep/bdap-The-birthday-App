@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: "/",
     name: "bdap — the birthday app",
     short_name: "bdap",
-    description: "Secret birthday reminders and UPI chip-ins for your class.",
+    description: "Secret class birthday reminders, surprise greeting walls, gift polls, and UPI chip-ins.",
     start_url: "/rooms",
     scope: "/",
     display: "standalone",

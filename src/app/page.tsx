@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { BalloonField } from "@/components/balloons";
 import { LiveClock } from "@/components/live-clock";
-import { CONTACT_EMAILS, OPEN_GRAPH, SUPPORT_EMAIL } from "@/lib/site";
+import { CONTACT_EMAILS, HOME_FAQ, OPEN_GRAPH, SUPPORT_EMAIL } from "@/lib/site";
 import { StructuredData } from "@/components/structured-data";
 import { HowItWorks } from "./home-steps";
 
@@ -15,14 +15,6 @@ function HeroArt({ className = "" }: { className?: string }) {
     </div>
   );
 }
-
-const FAQ = [
-  { q: "How do I join my class?", a: "Get the 6-letter code from your moderator. They let you in." },
-  { q: "When do I get reminded?", a: "The evening before, and the morning of. The birthday person gets nothing." },
-  { q: "How does the gift money work?", a: "Unwrap the gift, pay your share by UPI, tap I've paid. A moderator confirms it." },
-  { q: "Who sees what?", a: "Classmates see your day and month, never your birth year. Only moderators see who paid." },
-  { q: "Can we split other class costs?", a: "Yes. Trips, printouts, anything. Everyone pays an equal share." },
-];
 
 export const metadata: Metadata = {
   alternates: { canonical: "/" },
@@ -47,7 +39,7 @@ export default function Home() {
           </div>
 
           <p className="enter-2 a-sub max-w-xl">
-            bdap reminds your class the evening before a birthday, keeps it secret from the birthday person, and collects the gift money over UPI.
+            bdap (<span className="font-semibold text-plum">bdap.surf</span>) is a free birthday tracker and reminder app for college classes, hostels, and friend groups — secret evening-before alerts, surprise greeting walls, gift polls, and equal-share UPI chip-ins.
           </p>
 
           <div className="enter-3 flex flex-col gap-3.5 md:flex-row">
@@ -97,10 +89,20 @@ export default function Home() {
         </div>
       </section>
 
-      <section aria-labelledby="how-phone" className="mt-2 flex flex-col gap-2 lg:hidden">
-        <h2 id="how-phone" className="label">How it works</h2>
+      <section aria-labelledby="how" className="hidden flex-col gap-4 lg:flex">
+        <h2 id="how" className="label lg:text-sm">How it works · tap a card</h2>
+        <HowItWorks />
+      </section>
+
+      <ul className="card hidden flex-col justify-center gap-1.5 text-sm text-muted lg:flex lg:p-5">
+        <li><b className="text-plum">Your birth year stays private.</b> Classmates only see the day and month.</li>
+        <li><b className="text-plum">Only moderators see who paid.</b> Everyone else sees the total.</li>
+      </ul>
+
+      <section aria-labelledby="faq-heading" className="mt-2 flex flex-col gap-2 lg:gap-3">
+        <h2 id="faq-heading" className="label lg:text-sm">Frequently asked questions</h2>
         <div className="faq">
-          {FAQ.map((f, i) => (
+          {HOME_FAQ.map((f, i) => (
             <details key={f.q} open={i === 0}>
               <summary>
                 {f.q}
@@ -111,16 +113,6 @@ export default function Home() {
           ))}
         </div>
       </section>
-
-      <section aria-labelledby="how" className="hidden flex-col gap-4 lg:flex">
-        <h2 id="how" className="label lg:text-sm">How it works · tap a card</h2>
-        <HowItWorks />
-      </section>
-
-      <ul className="card hidden flex-col justify-center gap-1.5 text-sm text-muted lg:flex lg:p-5">
-        <li><b className="text-plum">Your birth year stays private.</b> Classmates only see the day and month.</li>
-        <li><b className="text-plum">Only moderators see who paid.</b> Everyone else sees the total.</li>
-      </ul>
 
       <StructuredData />
       <footer className="mt-6 border-t border-line pt-8 text-ink">

@@ -5,19 +5,22 @@ import { Providers } from "@/components/providers";
 import { fontVariables } from "@/styles/fonts";
 import "./globals.css";
 
-import { OPEN_GRAPH, SHARE_DESCRIPTION, SITE_TITLE, SITE_URL } from "@/lib/site";
+import { OPEN_GRAPH, SHARE_DESCRIPTION, SITE_KEYWORDS, SITE_TITLE, SITE_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
   // Always the canonical host, whichever address served the page (bdap.surf, the vercel.app alias).
   metadataBase: new URL(SITE_URL),
   title: { default: SITE_TITLE, template: "%s · bdap" },
-  description:
-    "Secret birthday reminders and UPI chip-ins for your class. bdap reminds everyone the evening before, and the birthday person never finds out.",
+  description: SHARE_DESCRIPTION,
   applicationName: "bdap",
+  keywords: [...SITE_KEYWORDS],
   appleWebApp: { capable: true, title: "bdap", statusBarStyle: "default" },
   icons: {
-    // favicon.ico is picked up from src/app automatically; the SVG is for modern browsers.
-    icon: [{ url: "/icons/icon.svg", type: "image/svg+xml" }],
+    // favicon.ico is picked up from src/app automatically; PNG + SVG give crawlers and browsers stable URLs.
+    icon: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon.svg", type: "image/svg+xml" },
+    ],
     apple: { url: "/icons/icon-180.png", sizes: "180x180" },
   },
   openGraph: OPEN_GRAPH,

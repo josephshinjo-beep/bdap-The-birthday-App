@@ -1,13 +1,11 @@
-import type { Metadata } from "next";
 import { BackLink, Page } from "@/components/ui";
-import { CONTACT_EMAILS, OPEN_GRAPH, SUPPORT_EMAIL } from "@/lib/site";
+import { CONTACT_EMAILS, SUPPORT_EMAIL, publicPageMetadata } from "@/lib/site";
 
-export const metadata: Metadata = {
+export const metadata = publicPageMetadata({
   title: "Privacy Policy",
   description: "How bdap handles your profile, birthday, photos, and room records.",
-  alternates: { canonical: "/privacy" },
-  openGraph: { ...OPEN_GRAPH, url: "/privacy" },
-};
+  path: "/privacy",
+});
 
 export default function PrivacyPage() {
   return (
