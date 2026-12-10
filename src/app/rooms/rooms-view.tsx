@@ -20,7 +20,8 @@ function Rooms({ session }: { session: Session }) {
   // The next birthday across your rooms (never your own: upcomingCelebrations leaves it out).
   const approvedIds = (rooms.data ?? []).filter((r) => r.myStatus === "approved").map((r) => r.id).join(",");
   const upcoming = useAsync(
-    async () => (approvedIds ? (await Promise.all(approvedIds.split(",").map((id) => data.upcomingCelebrations(id)))).flat() : []),
+    // One room failing (left it elsewhere, flaky network) shouldn't hide the rest.
+    async () => (approvedIds ? (await Promise.all(approvedIds.split(",").map((id) => data.upcomingCelebrations(id).catch(() => [])))).flat() : []),
     [approvedIds],
   );
   const myWalls = useAsync(() => data.myBirthdayWalls(), [session.userId]);
