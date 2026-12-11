@@ -4,6 +4,7 @@
 
 import { addDays, todayIST } from "@/lib/dates";
 import { AVATARS_BUCKET, avatarStoragePath } from "@/lib/avatar-url";
+import { mediaUrl, toProxyMediaUrl } from "@/lib/media-url";
 import { UPI_QR_BUCKET, qrStoragePath } from "@/lib/qr-url";
 import { DECISION_WINDOW_DAYS } from "@/lib/reminders";
 import { splitAmount } from "@/lib/split";
@@ -61,13 +62,13 @@ async function uid(): Promise<string> {
 
 function toMember(r: Row): Member {
   return {
-    userId: r.user_id, fullName: r.full_name, username: r.username, avatarUrl: r.avatar_url || null,
+    userId: r.user_id, fullName: r.full_name, username: r.username, avatarUrl: toProxyMediaUrl(r.avatar_url),
     birthMonth: r.birth_month, birthDay: r.birth_day, birthdayEdited: Boolean(r.birthday_edited), role: r.role, status: r.status, requestedAt: r.requested_at,
   };
 }
 
 function toUpi(r: Row): UpiAccount {
-  return { id: r.id, upiId: r.upi_id, payeeName: r.payee_name, ownerUserId: r.owner_user_id, qrImageUrl: r.qr_image_url, sortOrder: r.sort_order, active: r.active };
+  return { id: r.id, upiId: r.upi_id, payeeName: r.payee_name, ownerUserId: r.owner_user_id, qrImageUrl: toProxyMediaUrl(r.qr_image_url), sortOrder: r.sort_order, active: r.active };
 }
 
 function toNotification(r: Row): AppNotification {
@@ -101,7 +102,7 @@ function toCelebration(r: Row, names: Names): Celebration {
 function toExpense(r: Row): Expense {
   return {
     id: r.id, roomId: r.room_id ?? "", title: r.title, purpose: r.purpose, totalAmount: r.total_amount, splitAmount: r.split_amount,
-    upi: r.upi_account_id ? { id: r.upi_account_id, upiId: r.upi_id, payeeName: r.payee_name, qrImageUrl: r.qr_image_url } : null,
+    upi: r.upi_account_id ? { id: r.upi_account_id, upiId: r.upi_id, payeeName: r.payee_name, qrImageUrl: toProxyMediaUrl(r.qr_image_url) } : null,
     dueDate: r.due_date, status: r.status, createdById: r.created_by, createdByName: r.created_by_name,
     paidCount: r.paid_count, eligibleCount: r.eligible_count,
     // unpaid_count arrived with 20261209000200; before that, fall back to the old guess.
@@ -167,7 +168,7 @@ export const supabaseApi: DataApi = {
             fullName: p.full_name,
             username: p.username,
             dob: p.dob,
-            avatarUrl: p.avatar_url === "" ? null : (p.avatar_url ?? (meta.avatar_url as string) ?? null),
+            avatarUrl: p.avatar_url === "" ? null : toProxyMediaUrl(p.avatar_url ?? (meta.avatar_url as string) ?? null),
           }
         : null,
     };
@@ -253,7 +254,7 @@ export const supabaseApi: DataApi = {
     });
     if (uploadErr) fail(uploadErr);
 
-    const publicUrl = sb().storage.from(AVATARS_BUCKET).getPublicUrl(path).data.publicUrl;
+    const publicUrl = mediaUrl(AVATARS_BUCKET, path);
     const { error: dbErr } = await sb().from("profiles").update({ avatar_url: publicUrl }).eq("id", id);
     if (dbErr) {
       await sb().storage.from(AVATARS_BUCKET).remove([path]).catch(() => {});
@@ -498,7 +499,7 @@ export const supabaseApi: DataApi = {
     if (oldPath && oldPath !== path) {
       await sb().storage.from(UPI_QR_BUCKET).remove([oldPath]).catch(() => {});
     }
-    return sb().storage.from(UPI_QR_BUCKET).getPublicUrl(path).data.publicUrl;
+    return mediaUrl(UPI_QR_BUCKET, path);
   },
 
   async upcomingCelebrations(roomId) {
@@ -543,7 +544,7 @@ export const supabaseApi: DataApi = {
     if (!r) throw new DataError("not_found");
     return {
       celebrationId: r.celebration_id, roomId: r.room_id, birthdayName: r.birthday_name, date: r.celebration_date,
-      upi: r.upi_account_id ? { id: r.upi_account_id, upiId: r.upi_id, payeeName: r.payee_name, qrImageUrl: r.qr_image_url } : null,
+      upi: r.upi_account_id ? { id: r.upi_account_id, upiId: r.upi_id, payeeName: r.payee_name, qrImageUrl: toProxyMediaUrl(r.qr_image_url) } : null,
       amountMode: r.amount_mode, amount: r.amount, allUpiFull: r.all_upi_full, myPaidAt: r.my_paid_at, myClaimedAt: r.my_claimed_at ?? null, myRejectedAt: r.my_rejected_at ?? null, myAmount: r.my_amount,
       purpose: r.purpose ?? null, plan: r.plan ?? null, totalExpense: r.total_expense ?? null, splitAmount: r.split_amount ?? null,
     };
@@ -718,7 +719,7 @@ export const supabaseApi: DataApi = {
         plan: i.plan, wishCount: i.wish_count,
       },
       wishes: (wishRows as Row[]).map((w) => ({
-        id: w.id, celebrationId, authorId: w.author_id, authorName: w.author_name, message: w.message, imageUrl: w.image_url ?? null,
+        id: w.id, celebrationId, authorId: w.author_id, authorName: w.author_name, message: w.message, imageUrl: toProxyMediaUrl(w.image_url),
         isPrivate: w.is_private, color: w.color, x: w.x, y: w.y, rotation: w.rotation, createdAt: w.created_at, mine: w.author_id === me,
       })),
     };
@@ -735,7 +736,7 @@ export const supabaseApi: DataApi = {
       upsert: false,
     });
     if (error) fail(error);
-    return sb().storage.from("wish-media").getPublicUrl(path).data.publicUrl;
+    return mediaUrl("wish-media", path);
   },
 
   async addWish(celebrationId, input) {

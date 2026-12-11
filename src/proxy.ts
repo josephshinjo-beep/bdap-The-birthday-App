@@ -50,5 +50,5 @@ async function session(request: NextRequest): Promise<NextResponse> {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|api/cron|icons/|sw.js|manifest.webmanifest|sitemap.xml|robots.txt|favicon.ico|.*\\.(?:png|svg|jpg|jpeg|webp|ico|mp3|woff2|css|js)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|api/cron|media/|icons/|sw.js|manifest.webmanifest|sitemap.xml|robots.txt|favicon.ico|.*\\.(?:png|svg|jpg|jpeg|webp|ico|mp3|woff2|css|js)$).*)"],
 };
