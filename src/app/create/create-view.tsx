@@ -7,7 +7,7 @@ import { DEFAULT_SETTINGS, RoomSettingsFields, UpiFields, settingsValid, upiDraf
 import { BackLink, ErrorNote, Page } from "@/components/ui";
 import { data } from "@/lib/data";
 import { celebrate } from "@/lib/confetti";
-import type { RoomSettingsInput, Session } from "@/lib/types";
+import { DataError, type RoomSettingsInput, type Session } from "@/lib/types";
 
 export function CreateView() {
   return <AuthGate>{(s) => <Create session={s} />}</AuthGate>;
@@ -42,7 +42,11 @@ function Create({ session }: { session: Session }) {
       setCreated(r);
       celebrate();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't create the room.");
+      if (err instanceof DataError && err.code === "room_limit") {
+        setError("You've already created 6 rooms — the maximum per account. Delete an unused room or join rooms with an invite code.");
+      } else {
+        setError(err instanceof Error ? err.message : "Couldn't create the room.");
+      }
       setSaving(false);
     }
   }

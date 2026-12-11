@@ -142,7 +142,7 @@ function Plan({ room, celebration, reload }: { room: Room; celebration: Celebrat
               </button>
             </form>
 
-            <PollCard celebrationId={celebration.id} canManage onChanged={reload} />
+            <PollCard celebrationId={celebration.id} canManage={celebration.status !== "done"} onChanged={reload} />
           </>
         }
         side={

@@ -37,6 +37,8 @@ const PERMANENT_ERRORS = [
   "invalid_input",
   "username_taken",
   "profile_update_limit",
+  "room_limit",
+  "poll_limit",
   "already_confirmed",
   "profile_missing",
   "room_not_found",

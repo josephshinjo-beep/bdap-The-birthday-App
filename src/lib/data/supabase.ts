@@ -33,7 +33,19 @@ import type { DataApi } from "./api";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Row = Record<string, any>;
 
-const KNOWN: DataErrorCode[] = ["not_signed_in", "profile_missing", "profile_update_limit", "room_not_found", "not_allowed", "not_found", "username_taken", "invalid_input"];
+const KNOWN: DataErrorCode[] = [
+  "not_signed_in",
+  "profile_missing",
+  "profile_update_limit",
+  "room_limit",
+  "poll_limit",
+  "rate_limited",
+  "room_not_found",
+  "not_allowed",
+  "not_found",
+  "username_taken",
+  "invalid_input",
+];
 
 function isAuthNetworkError(err: { name?: string; status?: number; message?: string } | null | undefined): boolean {
   if (!err) return false;

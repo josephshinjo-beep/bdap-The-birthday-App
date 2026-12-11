@@ -4,9 +4,11 @@ import { data } from "@/lib/data";
 import { useSyncScope } from "@/lib/offline-outbox";
 import { useAsync } from "@/lib/use-async";
 import { formatRupees } from "@/lib/upi";
-import type { Poll, PollOptionInput } from "@/lib/types";
+import { DataError, type Poll, type PollOptionInput } from "@/lib/types";
 import { ErrorNote, Loading, OfflineDetails, SyncBadge } from "./ui";
 import { TrophyIcon } from "@/components/icons";
+
+const MAX_POLLS_PER_BIRTHDAY = 4;
 
 /**
  * Votes for a celebration (e.g. cake flavour).
@@ -29,7 +31,11 @@ export function PollCard({ celebrationId, canManage, onChanged }: { celebrationI
       onChanged?.();
       return true;
     } catch (e) {
-      setError(e instanceof Error ? e.message : "That didn't work.");
+      if (e instanceof DataError && e.code === "poll_limit") {
+        setError("You can only have up to 4 polls for a birthday.");
+      } else {
+        setError(e instanceof Error ? e.message : "That didn't work.");
+      }
       return false;
     } finally {
       setBusy(false);
@@ -91,6 +97,7 @@ export function PollCard({ celebrationId, canManage, onChanged }: { celebrationI
         <PollView key={poll.id} poll={poll} index={i} total={list.length} canManage={canManage} busy={busy} run={run} />
       ))}
       {canManage &&
+        list.length < MAX_POLLS_PER_BIRTHDAY &&
         (builder ?? (
           <button
             type="button"
@@ -104,6 +111,9 @@ export function PollCard({ celebrationId, canManage, onChanged }: { celebrationI
             + Add another question
           </button>
         ))}
+      {canManage && list.length >= MAX_POLLS_PER_BIRTHDAY && (
+        <p className="hint">Limit reached: up to {MAX_POLLS_PER_BIRTHDAY} polls for this birthday.</p>
+      )}
       {!adding && <ErrorNote>{error}</ErrorNote>}
     </div>
   );

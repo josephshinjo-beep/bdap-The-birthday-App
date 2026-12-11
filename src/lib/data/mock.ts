@@ -747,6 +747,9 @@ export const mockApi: DataApi = {
   async createRoom(input: CreateRoomInput) {
     const store = load();
     const me = requireProfile(store);
+    if (store.rooms.filter((x) => x.createdBy === me.id).length >= 6) {
+      throw new DataError("room_limit", "You can only create up to 6 rooms per account.");
+    }
     const room: StoredRoom = {
       id: uid("r"), name: input.name.trim(), college: input.college.trim() || null, code: newCode(store), amountMode: input.amountMode,
       amount: input.amountMode === "any" ? null : input.amount, payersPerUpi: input.payersPerUpi,
@@ -1167,6 +1170,9 @@ export const mockApi: DataApi = {
     const store = load();
     const c = findCelebration(store, celebrationId);
     if (!c || c.birthdayUserId === me || !isAdmin(store, c.roomId, me)) throw new DataError("not_allowed");
+    if (store.polls.filter((x) => x.celebrationId === celebrationId).length >= 4) {
+      throw new DataError("poll_limit", "You can only have up to 4 polls for a birthday.");
+    }
     if (options.length < 2 || options.length > 8) throw new DataError("invalid_input", "Add 2 to 8 options.");
     const poll: StoredPoll = {
       id: uid("poll"), roomId: c.roomId, celebrationId, question: question.trim(), status: "open", winnerOptionId: null,

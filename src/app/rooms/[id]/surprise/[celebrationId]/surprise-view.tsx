@@ -253,7 +253,7 @@ function SurpriseFlow({ room, celebration, onChanged }: { room: Room; celebratio
                 />
               )}
             </div>
-            <PollCard celebrationId={celebration.id} canManage={isAdmin} onChanged={onChanged} />
+            <PollCard celebrationId={celebration.id} canManage={isAdmin && surprise.date >= todayIST()} onChanged={onChanged} />
           </>
         }
         side={<PoolCard celebrationId={celebration.id} isRep={isRep} surprise={surprise} tick={poolTick} />}

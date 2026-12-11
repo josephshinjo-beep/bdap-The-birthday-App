@@ -32,6 +32,7 @@ function Join({ session }: { session: Session }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPreview(null);
     setNotFound(false);
+    setError(null);
     if (code.length !== 6) return;
     let live = true;
     setChecking(true);
@@ -42,7 +43,15 @@ function Join({ session }: { session: Session }) {
         setPreview(p);
         setNotFound(!p);
       })
-      .catch(() => live && setNotFound(true))
+      .catch((e) => {
+        if (!live) return;
+        if (e instanceof DataError && e.code === "rate_limited") {
+          setNotFound(false);
+          setError("Too many code attempts. Wait a few minutes before trying again.");
+        } else {
+          setNotFound(true);
+        }
+      })
       .finally(() => live && setChecking(false));
     return () => {
       live = false;
@@ -56,7 +65,11 @@ function Join({ session }: { session: Session }) {
       const r = await data.requestJoin(code);
       router.push(r.status === "approved" ? `/rooms/${r.roomId}` : `/rooms/${r.roomId}/waiting`);
     } catch (e) {
-      setError(e instanceof DataError && e.code === "room_not_found" ? "That room no longer exists. Ask for a new code." : "Couldn't send your request. Try again.");
+      if (e instanceof DataError && e.code === "rate_limited") {
+        setError("Too many code attempts. Wait a few minutes before trying again.");
+      } else {
+        setError(e instanceof DataError && e.code === "room_not_found" ? "That room no longer exists. Ask for a new code." : "Couldn't send your request. Try again.");
+      }
       setSending(false);
     }
   }
@@ -121,9 +134,9 @@ function Join({ session }: { session: Session }) {
           <button type="button" className="btn pop-in" onClick={onThisIsMyClass} disabled={sending}>
             {sending ? "Sending…" : preview.myStatus === "approved" ? "Open the room →" : preview.myStatus === "pending" ? "See my request →" : "This is my class →"}
           </button>
-          <ErrorNote>{error}</ErrorNote>
         </>
       )}
+      <ErrorNote>{error}</ErrorNote>
       <p className="hint">Wrong room? Clear the boxes and try again. Codes are not case-sensitive.</p>
     </Page>
   );
