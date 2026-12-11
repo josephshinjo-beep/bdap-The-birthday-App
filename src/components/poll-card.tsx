@@ -9,9 +9,9 @@ import { ErrorNote, Loading, OfflineDetails, SyncBadge } from "./ui";
 import { TrophyIcon } from "@/components/icons";
 
 /**
- * Votes for a celebration (e.g. cake flavour), disabled unless enabled.
- * Admins can enable voting, add more questions, close each (the winner's price
- * becomes the total) or delete it. Voters tap "Vote" before choosing an option.
+ * Votes for a celebration (e.g. cake flavour).
+ * Admins can add more questions, close each (the winner's price becomes the
+ * total) or delete it. Voters tap any option to vote or switch their vote in one click.
  */
 export function PollCard({ celebrationId, canManage, onChanged }: { celebrationId: string; canManage: boolean; onChanged?: () => void }) {
   const polls = useAsync(() => data.listPolls(celebrationId), [celebrationId]);
@@ -125,12 +125,10 @@ function PollView({
   run: (fn: () => Promise<void>) => Promise<boolean>;
 }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
-  // Options stay disabled by default; users tap Vote (or Change vote) to enable them.
-  const [armed, setArmed] = useState(false);
   const open = poll.status === "open";
   const isOfflineTemp = poll.id.startsWith("offline-");
   const syncing = useSyncScope(`poll:${poll.id}`) || isOfflineTemp;
-  const canTap = open && armed && !isOfflineTemp;
+  const canTap = open && !isOfflineTemp;
   const max = Math.max(1, ...poll.options.map((o) => o.votes));
   const winnerOption = poll.options.find((o) => o.id === poll.winnerOptionId);
 
@@ -158,13 +156,12 @@ function PollView({
                 aria-checked={open ? mine : undefined}
                 disabled={!canTap || busy}
                 onClick={async () => {
-                  if (await run(() => data.votePoll(poll.id, o.id))) {
-                    setArmed(false);
-                  }
+                  if (mine) return;
+                  await run(() => data.votePoll(poll.id, o.id));
                 }}
                 className={`relative w-full overflow-hidden rounded-md border-2 px-3 py-2.5 text-left transition-colors ${
                   mine || winner ? "border-plum" : "border-line"
-                } ${canTap ? "hover:border-plum" : "cursor-default opacity-80"}`}
+                } ${canTap ? (mine ? "cursor-default" : "cursor-pointer hover:border-plum") : "cursor-default opacity-80"}`}
               >
                 <span aria-hidden="true" className={`absolute inset-y-0 left-0 ${winner ? "bg-[var(--pill-sun-bg)]" : "bg-[var(--pill-mint-bg)]"}`} style={{ width: `${(o.votes / max) * 100}%` }} />
                 <span className="relative flex items-center justify-between gap-2">
@@ -183,21 +180,8 @@ function PollView({
           );
         })}
       </ul>
-      {open && !canTap && !isOfflineTemp && (
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className="btn btn-sm" onClick={() => setArmed(true)}>
-            {poll.myVote ? "Change vote" : "Vote"}
-          </button>
-          {poll.myVote && <span className="hint">Vote recorded. Tap Change vote to switch.</span>}
-        </div>
-      )}
-      {open && canTap && (
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="hint">Tap an option to vote.</p>
-          <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={() => setArmed(false)}>
-            Cancel
-          </button>
-        </div>
+      {open && !isOfflineTemp && (
+        <p className="hint">{poll.myVote ? "Vote recorded · tap another option to switch." : "Tap an option to vote."}</p>
       )}
       {!open && (
         <p className="hint">

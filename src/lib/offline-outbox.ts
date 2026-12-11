@@ -247,7 +247,9 @@ export function isOfflineLikeError(err: unknown): boolean {
   const e = err as { name?: string; message?: string; status?: number };
   if (e.name === "AuthRetryableFetchError") return true;
   if (e.status === 0) return true;
-  return /failed to fetch|networkerror|fetch failed|load failed|offline/i.test(e.message ?? "");
+  return /failed to fetch|networkerror|network request failed|network error|fetch failed|fetcherror|load failed|timed out|timeout|econnrefused|offline/i.test(
+    e.message ?? "",
+  );
 }
 
 const outboxStore = {

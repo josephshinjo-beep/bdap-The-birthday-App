@@ -361,7 +361,7 @@ function ExpenseForm({ room, memberCount, meId, onDone, onCancel }: { room: Room
         ownerUserId: upiDraft.ownerUserId,
         qrImageUrl: upiDraft.qrImageUrl,
       });
-      const list = await data.listUpiChoices(room.id);
+      const list = await data.listUpiChoices(room.id).catch(() => []);
       const added = list.find((c) => c.upiId === upiDraft.upiId.trim() && c.payeeName === upiDraft.payeeName.trim());
       if (added) {
         setAddedUpi(added);
@@ -369,7 +369,9 @@ function ExpenseForm({ room, memberCount, meId, onDone, onCancel }: { room: Room
       }
       setUpiDraft({ key: "new", upiId: "", payeeName: "", ownerUserId: meId, qrImageUrl: null });
       setAddingUpi(false);
-      choices.reload();
+      if (typeof navigator === "undefined" || navigator.onLine) {
+        choices.reload();
+      }
     } catch (err) {
       setUpiError(err instanceof Error ? err.message : "Couldn't add the UPI ID.");
     } finally {

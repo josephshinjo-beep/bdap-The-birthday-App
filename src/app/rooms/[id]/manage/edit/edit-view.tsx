@@ -378,6 +378,7 @@ function NewUpi({ roomId, owners, index, onAdded }: { roomId: string; owners: { 
   const [open, setOpen] = useState(false);
   const blank: UpiDraft = { key: "new", upiId: "", payeeName: "", ownerUserId: owners[0]?.id ?? null, qrImageUrl: null };
   const [draft, setDraft] = useState<UpiDraft>(blank);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   if (!open)
@@ -392,8 +393,10 @@ function NewUpi({ roomId, owners, index, onAdded }: { roomId: string; owners: { 
       <button
         type="button"
         className="btn btn-sm mt-2"
-        disabled={!upiDraftValid(draft)}
+        disabled={!upiDraftValid(draft) || busy}
         onClick={async () => {
+          setBusy(true);
+          setError(null);
           try {
             await data.addUpiAccount(roomId, { upiId: draft.upiId, payeeName: draft.payeeName, ownerUserId: draft.ownerUserId, qrImageUrl: draft.qrImageUrl });
             setDraft(blank);
@@ -401,10 +404,12 @@ function NewUpi({ roomId, owners, index, onAdded }: { roomId: string; owners: { 
             onAdded();
           } catch (e) {
             setError(e instanceof Error ? e.message : "Couldn't add it.");
+          } finally {
+            setBusy(false);
           }
         }}
       >
-        Add UPI ID
+        {busy ? "Adding…" : "Add UPI ID"}
       </button>
       <ErrorNote>{error}</ErrorNote>
     </div>

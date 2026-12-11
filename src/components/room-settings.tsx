@@ -1,6 +1,7 @@
 "use client";
 import { useId, useRef, useState } from "react";
 import { data } from "@/lib/data";
+import { isOfflineLikeError } from "@/lib/offline-outbox";
 import { processQrImage } from "@/lib/qr-detect";
 import { isValidUpiId } from "@/lib/upi";
 import type { AmountMode, Member, RoomSettingsInput } from "@/lib/types";
@@ -230,8 +231,27 @@ export function UpiFields({
         return;
       }
       const replaceUrl = draft.qrImageUrl && draft.qrImageUrl !== savedQrUrl ? draft.qrImageUrl : null;
-      const qrImageUrl = await data.uploadQrImage(roomId, processed.file, replaceUrl);
       const matchedOwner = matchOwnerByName(processed.payeeName, owners);
+      let qrImageUrl: string;
+      try {
+        qrImageUrl = await data.uploadQrImage(roomId, processed.file, replaceUrl);
+      } catch (uploadErr) {
+        if (isOfflineLikeError(uploadErr)) {
+          if (processed.upiId || processed.payeeName) {
+            onChange({
+              ...draft,
+              upiId: processed.upiId ?? draft.upiId,
+              payeeName: processed.payeeName ?? draft.payeeName,
+              ownerUserId: matchedOwner !== undefined ? matchedOwner : draft.ownerUserId,
+            });
+            setError("You're offline — filled UPI details from the QR, but uploading the QR image needs internet. You can save the UPI ID offline.");
+          } else {
+            setError("You're offline — uploading the QR image needs internet. You can still type the UPI ID and save offline.");
+          }
+          return;
+        }
+        throw uploadErr;
+      }
       onChange({
         ...draft,
         qrImageUrl,

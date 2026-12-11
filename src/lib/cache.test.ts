@@ -6,6 +6,7 @@ import {
   clearCache,
   readCache,
   readCachedSession,
+  upsertCache,
   writeCache,
   writeCachedSession,
 } from "./cache";
@@ -126,5 +127,16 @@ describe("session cache", () => {
     writeCachedSession({ userId: "u1", email: null, suggestedName: null, profile: null });
     expect(readCachedSession()?.userId).toBe("u1");
     expect(cachedUserId()).toBe("u1");
+  });
+});
+
+describe("upsertCache", () => {
+  it("creates a cache entry when missing and updates an existing one", () => {
+    expect(readCache<string[]>("upi:r1")).toBeUndefined();
+    upsertCache<string[]>("upi:r1", 60_000, (prev) => [...(prev ?? []), "offline-upi-1"]);
+    expect(readCache<string[]>("upi:r1")).toEqual(["offline-upi-1"]);
+
+    upsertCache<string[]>("upi:r1", 60_000, (prev) => [...(prev ?? []), "offline-upi-2"]);
+    expect(readCache<string[]>("upi:r1")).toEqual(["offline-upi-1", "offline-upi-2"]);
   });
 });

@@ -18,6 +18,7 @@ import {
   readCachedSession,
   readStaleCache,
   staleWhileRevalidate,
+  upsertCache,
 } from "@/lib/cache";
 import {
   cancelOfflineOpByOptimisticId,
@@ -349,20 +350,23 @@ export function withCache(api: DataApi): DataApi {
           forgetUpi(roomId);
         },
         () => {
-          patchCache<UpiAccount[]>(mine("upi", roomId), (list) => [
-            ...list,
-            {
-              id,
-              upiId: input.upiId.trim(),
-              payeeName: input.payeeName.trim(),
-              ownerUserId: input.ownerUserId,
-              qrImageUrl: input.qrImageUrl,
-              sortOrder: list.length,
-              active: true,
-            },
-          ]);
-          patchCache<{ id: string; upiId: string; payeeName: string }[]>(mine("upiChoices", roomId), (list) => [
-            ...list,
+          upsertCache<UpiAccount[]>(mine("upi", roomId), TTL.upi, (prev) => {
+            const list = prev ?? [];
+            return [
+              ...list,
+              {
+                id,
+                upiId: input.upiId.trim(),
+                payeeName: input.payeeName.trim(),
+                ownerUserId: input.ownerUserId,
+                qrImageUrl: input.qrImageUrl,
+                sortOrder: list.length,
+                active: true,
+              },
+            ];
+          });
+          upsertCache<{ id: string; upiId: string; payeeName: string }[]>(mine("upiChoices", roomId), TTL.upi, (prev) => [
+            ...(prev ?? []),
             { id, upiId: input.upiId.trim(), payeeName: input.payeeName.trim() },
           ]);
         },

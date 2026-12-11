@@ -88,6 +88,13 @@ export function patchCache<T>(key: string, updater: (prev: T) => T): boolean {
   return true;
 }
 
+/** Update an existing cached entry or create one if missing, and notify active views. */
+export function upsertCache<T>(key: string, ttlMs: number, updater: (prev: T | undefined) => T): void {
+  const entry = readEntry<T>(key);
+  writeEntry(key, updater(entry?.data), entry?.ttl ?? ttlMs, readGeneration);
+  notifyCacheSubscribers();
+}
+
 /** Update every cached entry whose key starts with `prefix`. */
 export function patchCachePrefix<T>(prefix: string, updater: (prev: T, bareKey: string) => T): void {
   const store = storage();

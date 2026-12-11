@@ -70,6 +70,8 @@ async function runOp(
   user: { id: string; user_metadata?: Row },
   op: string,
   a: Record<string, unknown>,
+  idMap: Map<string, string>,
+  optimisticId?: string,
 ): Promise<{ ok: boolean; permanent?: boolean; error?: string }> {
   const fail = (err: { message?: string; code?: string } | null) => ({
     ok: false,
@@ -121,18 +123,30 @@ async function runOp(
         .order("sort_order", { ascending: false })
         .limit(1);
       const order = ((existing?.[0]?.sort_order as number | undefined) ?? -1) + 1;
-      const { error } = await sb.from("room_upi_accounts").insert({
-        room_id: roomId,
-        upi_id: input.upiId.trim(),
-        payee_name: input.payeeName.trim(),
-        owner_user_id: input.ownerUserId,
-        qr_image_url: input.qrImageUrl,
-        sort_order: order,
-      });
+      const { data: inserted, error } = await sb
+        .from("room_upi_accounts")
+        .insert({
+          room_id: roomId,
+          upi_id: input.upiId.trim(),
+          payee_name: input.payeeName.trim(),
+          owner_user_id: input.ownerUserId,
+          qr_image_url: input.qrImageUrl,
+          sort_order: order,
+        })
+        .select("id")
+        .single();
+      if (!error && optimisticId && inserted?.id) {
+        idMap.set(optimisticId, inserted.id as string);
+      }
       return error ? fail(error) : { ok: true };
     }
 
     case "updateUpiAccount": {
+      const rawId = a.accountId as string;
+      const accountId = idMap.get(rawId) ?? rawId;
+      if (accountId.startsWith("offline-")) {
+        return { ok: false, permanent: true, error: "not_found" };
+      }
       const patch = a.patch as Partial<UpiAccountInput> & { active?: boolean; sortOrder?: number };
       const row: Row = {};
       if (patch.upiId !== undefined) row.upi_id = patch.upiId.trim();
@@ -144,16 +158,21 @@ async function runOp(
       const { error } = await sb
         .from("room_upi_accounts")
         .update(row)
-        .eq("id", a.accountId as string)
+        .eq("id", accountId)
         .eq("room_id", a.roomId as string);
       return error ? fail(error) : { ok: true };
     }
 
     case "deleteUpiAccount": {
+      const rawId = a.accountId as string;
+      const accountId = idMap.get(rawId) ?? rawId;
+      if (accountId.startsWith("offline-")) {
+        return { ok: true };
+      }
       const { error } = await sb
         .from("room_upi_accounts")
         .delete()
-        .eq("id", a.accountId as string)
+        .eq("id", accountId)
         .eq("room_id", a.roomId as string);
       return error ? fail(error) : { ok: true };
     }
@@ -247,12 +266,14 @@ async function runOp(
 
     case "requestExpense": {
       const input = a.input as ExpenseInput;
+      const rawUpi = input.upiAccountId;
+      const resolvedUpi = rawUpi && rawUpi.startsWith("offline-") ? (idMap.get(rawUpi) ?? null) : rawUpi;
       const { error } = await sb.rpc("request_expense", {
         p_room: a.roomId,
         p_title: input.title,
         p_purpose: input.purpose ?? "",
         p_total: input.totalAmount,
-        p_upi: input.upiAccountId,
+        p_upi: resolvedUpi,
         p_due: input.dueDate,
       });
       return error ? fail(error) : { ok: true };
@@ -355,12 +376,13 @@ export async function POST(request: NextRequest) {
 
   const body = (await request.json().catch(() => null)) as { items?: SyncItem[] } | null;
   const items = Array.isArray(body?.items) ? body.items.slice(0, 50) : [];
+  const idMap = new Map<string, string>();
   const results: { id: string; ok: boolean; permanent?: boolean; error?: string }[] = [];
 
   for (const item of items) {
     if (!item || typeof item.id !== "string" || typeof item.op !== "string") continue;
     try {
-      const res = await runOp(supabase, data.user, item.op, item.args ?? {});
+      const res = await runOp(supabase, data.user, item.op, item.args ?? {}, idMap, item.optimisticId);
       results.push({ id: item.id, ...res });
     } catch (err) {
       results.push({ id: item.id, ok: false, error: err instanceof Error ? err.message : "sync_error" });
