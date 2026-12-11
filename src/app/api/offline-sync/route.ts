@@ -28,6 +28,7 @@ interface SyncItem {
   id: string;
   op: string;
   args: Record<string, unknown>;
+  optimisticId?: string;
 }
 
 const PERMANENT_ERRORS = [

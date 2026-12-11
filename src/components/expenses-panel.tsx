@@ -361,7 +361,9 @@ function ExpenseForm({ room, memberCount, meId, onDone, onCancel }: { room: Room
         ownerUserId: upiDraft.ownerUserId,
         qrImageUrl: upiDraft.qrImageUrl,
       });
-      const list = await data.listUpiChoices(room.id).catch(() => []);
+      const list = await data
+        .listUpiChoices(room.id)
+        .catch((): { id: string; upiId: string; payeeName: string }[] => []);
       const added = list.find((c) => c.upiId === upiDraft.upiId.trim() && c.payeeName === upiDraft.payeeName.trim());
       if (added) {
         setAddedUpi(added);
