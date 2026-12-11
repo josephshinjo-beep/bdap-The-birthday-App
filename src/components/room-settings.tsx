@@ -1,7 +1,7 @@
 "use client";
 import { useId, useRef, useState } from "react";
 import { data } from "@/lib/data";
-import { compressImage } from "@/lib/image";
+import { processQrImage } from "@/lib/qr-detect";
 import { isValidUpiId } from "@/lib/upi";
 import type { AmountMode, Member, RoomSettingsInput } from "@/lib/types";
 import { formatTime } from "@/lib/dates";
@@ -178,7 +178,22 @@ export function upiDraftValid(d: UpiDraft) {
   return isValidUpiId(d.upiId) && d.payeeName.trim().length > 0;
 }
 
-/** One UPI ID row: handle, payee, owner and an optional QR image. */
+function matchOwnerByName(
+  payeeName: string | null,
+  owners: { id: string | null; label: string }[],
+): string | null | undefined {
+  if (!payeeName) return undefined;
+  const target = payeeName.toLowerCase().replace(/\s+/g, " ").trim();
+  if (!target) return undefined;
+  const matches = owners.filter((o) => {
+    if (!o.id) return false;
+    const raw = o.label.startsWith("Me (") && o.label.endsWith(")") ? o.label.slice(4, -1) : o.label;
+    return raw.toLowerCase().replace(/\s+/g, " ").trim() === target;
+  });
+  return matches.length === 1 ? matches[0]!.id : undefined;
+}
+
+/** One UPI ID row: QR upload (auto-fills details), handle, payee and owner. */
 export function UpiFields({
   draft,
   onChange,
@@ -201,19 +216,38 @@ export function UpiFields({
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [qrNote, setQrNote] = useState<string | null>(null);
   const badUpi = draft.upiId.length > 3 && !isValidUpiId(draft.upiId);
 
   async function upload(file: File) {
     setUploading(true);
     setError(null);
+    setQrNote(null);
     try {
-      const compressed = await compressImage(file, { maxSide: 900, quality: 0.85, always: true });
-      if (compressed.size > 2 * 1024 * 1024) {
+      const processed = await processQrImage(file);
+      if (processed.file.size > 2 * 1024 * 1024) {
         setError("Keep the image under 2 MB.");
         return;
       }
       const replaceUrl = draft.qrImageUrl && draft.qrImageUrl !== savedQrUrl ? draft.qrImageUrl : null;
-      onChange({ ...draft, qrImageUrl: await data.uploadQrImage(roomId, compressed, replaceUrl) });
+      const qrImageUrl = await data.uploadQrImage(roomId, processed.file, replaceUrl);
+      const matchedOwner = matchOwnerByName(processed.payeeName, owners);
+      onChange({
+        ...draft,
+        qrImageUrl,
+        upiId: processed.upiId ?? draft.upiId,
+        payeeName: processed.payeeName ?? draft.payeeName,
+        ownerUserId: matchedOwner !== undefined ? matchedOwner : draft.ownerUserId,
+      });
+      if (processed.upiId && processed.payeeName) {
+        setQrNote("QR cropped · filled UPI ID and payee name.");
+      } else if (processed.upiId) {
+        setQrNote("QR cropped · filled UPI ID.");
+      } else if (processed.payeeName) {
+        setQrNote("QR cropped · filled payee name.");
+      } else {
+        setQrNote("QR cropped · enter or check the UPI ID and payee name below.");
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Upload failed.");
     } finally {
@@ -233,6 +267,34 @@ export function UpiFields({
       </div>
       <div className="flex flex-col gap-3">
         <div>
+          <span className="label" id={ids.qr}>Upload UPI QR (auto-fills details)</span>
+          <div className="flex items-center gap-2">
+            {draft.qrImageUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={draft.qrImageUrl} alt={`Uploaded QR for ${draft.upiId || "this UPI ID"}`} className="h-12 w-12 rounded-sm border border-line object-cover" />
+            )}
+            <button type="button" className="btn-secondary btn-sm" aria-describedby={ids.qr} onClick={() => fileRef.current?.click()} disabled={uploading}>
+              {uploading ? "Scanning QR…" : draft.qrImageUrl ? "Replace QR" : "Upload QR"}
+            </button>
+            {draft.qrImageUrl && (
+              <button
+                type="button"
+                className="min-h-11 px-2 text-sm font-bold text-muted"
+                onClick={() => {
+                  setQrNote(null);
+                  onChange({ ...draft, qrImageUrl: null });
+                }}
+              >
+                Remove
+              </button>
+            )}
+            <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+          </div>
+          <p className="hint mt-1">Upload a QR image or screenshot to fill UPI ID &amp; name automatically — or skip and enter them below.</p>
+          {qrNote && <p className="mt-1 text-xs font-bold text-ok" role="status">{qrNote}</p>}
+          <ErrorNote>{error}</ErrorNote>
+        </div>
+        <div>
           <label htmlFor={ids.upi} className="label">UPI ID that collects money</label>
           <input id={ids.upi} className="field" placeholder="name@okaxis" autoCapitalize="none" spellCheck={false} value={draft.upiId} aria-invalid={badUpi || undefined} onChange={(e) => onChange({ ...draft, upiId: e.target.value.trim() })} />
           {badUpi && <ErrorNote>That doesn&apos;t look like a UPI ID (name@bank).</ErrorNote>}
@@ -249,24 +311,6 @@ export function UpiFields({
             ))}
           </select>
           <p className="hint mt-1">On the owner&apos;s own birthday, payers get a different UPI ID.</p>
-        </div>
-        <div>
-          <span className="label" id={ids.qr}>QR image (optional)</span>
-          <div className="flex items-center gap-2">
-            {draft.qrImageUrl && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={draft.qrImageUrl} alt={`Uploaded QR for ${draft.upiId || "this UPI ID"}`} className="h-12 w-12 rounded-sm border border-line object-cover" />
-            )}
-            <button type="button" className="btn-secondary btn-sm" aria-describedby={ids.qr} onClick={() => fileRef.current?.click()} disabled={uploading}>
-              {uploading ? "Uploading…" : draft.qrImageUrl ? "Replace" : "Upload QR"}
-            </button>
-            {draft.qrImageUrl && (
-              <button type="button" className="min-h-11 px-2 text-sm font-bold text-muted" onClick={() => onChange({ ...draft, qrImageUrl: null })}>Remove</button>
-            )}
-            <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
-          </div>
-          <p className="hint mt-1">We make the QR from the UPI ID. Or upload your QR image instead.</p>
-          <ErrorNote>{error}</ErrorNote>
         </div>
       </div>
     </fieldset>

@@ -87,6 +87,78 @@ export function isValidUpiId(value: string): boolean {
   return v.length <= 320 && UPI_ID_PATTERN.test(v);
 }
 
+export interface ParsedUpiQr {
+  upiId: string | null;
+  payeeName: string | null;
+}
+
+function cleanPayeeName(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const cleaned = value.replace(/\s+/g, " ").trim().slice(0, 80);
+  return cleaned || null;
+}
+
+function parseEmvTlv(raw: string): Map<string, string> {
+  const tags = new Map<string, string>();
+  let i = 0;
+  while (i + 4 <= raw.length) {
+    const tag = raw.slice(i, i + 2);
+    const lenStr = raw.slice(i + 2, i + 4);
+    if (!/^\d{2}$/.test(tag) || !/^\d{2}$/.test(lenStr)) break;
+    const len = Number(lenStr);
+    const end = i + 4 + len;
+    if (end > raw.length) break;
+    tags.set(tag, raw.slice(i + 4, end));
+    i = end;
+  }
+  return tags;
+}
+
+/**
+ * Parse a decoded QR string from an NPCI UPI URI (`upi://pay?pa=...&pn=...`)
+ * or EMVCo/BharatQR payload (`000201...`). Returns null for non-UPI QRs.
+ */
+export function parseUpiQrPayload(raw: string): ParsedUpiQr | null {
+  const text = raw.trim();
+  if (!text) return null;
+
+  if (/^upi:\/\//i.test(text)) {
+    const qAt = text.indexOf("?");
+    if (qAt === -1) return null;
+    const params = new URLSearchParams(text.slice(qAt + 1));
+    const pa = params.get("pa")?.trim() ?? "";
+    const upiId = isValidUpiId(pa) ? pa : null;
+    const payeeName = cleanPayeeName(params.get("pn"));
+    if (!upiId && !payeeName) return null;
+    return { upiId, payeeName };
+  }
+
+  // EMVCo / BharatQR starts with Payload Format Indicator "000201".
+  if (text.startsWith("000201")) {
+    const top = parseEmvTlv(text);
+    if (top.size === 0) return null;
+    let upiId: string | null = null;
+    for (let t = 26; t <= 51; t++) {
+      const val = top.get(String(t));
+      if (!val) continue;
+      const sub = parseEmvTlv(val);
+      for (const candidate of sub.values()) {
+        const trimmed = candidate.trim();
+        if (isValidUpiId(trimmed)) {
+          upiId = trimmed;
+          break;
+        }
+      }
+      if (upiId) break;
+    }
+    const payeeName = cleanPayeeName(top.get("59"));
+    if (!upiId) return null;
+    return { upiId, payeeName };
+  }
+
+  return null;
+}
+
 /** "₹900" */
 export function formatRupees(amount: number): string {
   return "₹" + amount.toLocaleString("en-IN");

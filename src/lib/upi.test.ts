@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoPayersPerUpi, buildUpiLink, isValidUpiId, naviLink, pickUpiAccount, type RotationAccount } from "./upi";
+import { autoPayersPerUpi, buildUpiLink, isValidUpiId, naviLink, parseUpiQrPayload, pickUpiAccount, type RotationAccount } from "./upi";
 
 const acc = (id: string, sortOrder: number, assignedCount = 0, ownerUserId: string | null = null, active = true): RotationAccount => ({
   id,
@@ -106,5 +106,32 @@ describe("naviLink", () => {
   });
   it("keeps the plain link elsewhere", () => {
     expect(naviLink(link, false)).toBe(link);
+  });
+});
+
+describe("parseUpiQrPayload", () => {
+  it("parses NPCI upi://pay links", () => {
+    expect(parseUpiQrPayload("upi://pay?pa=aarav.s@okaxis&pn=Aarav%20Sharma&cu=INR")).toEqual({
+      upiId: "aarav.s@okaxis",
+      payeeName: "Aarav Sharma",
+    });
+  });
+
+  it("parses BharatQR / EMVCo payloads", () => {
+    const sub = "0010A0000005240115merchant@okhdfc";
+    const tag26 = `26${String(sub.length).padStart(2, "0")}${sub}`;
+    const name = "Coffee Club";
+    const tag59 = `59${String(name.length).padStart(2, "0")}${name}`;
+    const emv = `000201010212${tag26}${tag59}6304ABCD`;
+    expect(parseUpiQrPayload(emv)).toEqual({
+      upiId: "merchant@okhdfc",
+      payeeName: "Coffee Club",
+    });
+  });
+
+  it("rejects non-UPI QR payloads", () => {
+    expect(parseUpiQrPayload("https://example.com/menu")).toBeNull();
+    expect(parseUpiQrPayload("WIFI:S:Campus;T:WPA;P:1234;;")).toBeNull();
+    expect(parseUpiQrPayload("")).toBeNull();
   });
 });
