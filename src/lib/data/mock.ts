@@ -54,6 +54,7 @@ export type DemoUserId = (typeof DEMO_USERS)[number]["id"];
 /** A profile row. Deleted accounts keep an anonymous row so payment records still join. */
 interface StoredProfile extends Profile {
   deletedAt?: string | null;
+  updateEvents?: string[];
 }
 interface StoredRoom {
   id: string;
@@ -595,6 +596,20 @@ export const mockApi: DataApi = {
     return delay(!store.profiles.some((p) => p.username === name.toLowerCase() && p.id !== me), 200);
   },
 
+  async profileUpdateStatus() {
+    const id = requireUser();
+    const store = load();
+    const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    const existing = store.profiles.find((p) => p.id === id);
+    const recent = (existing?.updateEvents ?? []).filter((iso) => Date.parse(iso) >= cutoff).sort();
+    return {
+      usedCount: recent.length,
+      maxUpdates: 2,
+      remaining: Math.max(0, 2 - recent.length),
+      nextAvailableAt: recent.length >= 2 ? new Date(Date.parse(recent[0]!) + 30 * 24 * 60 * 60 * 1000).toISOString() : null,
+    };
+  },
+
   async saveProfile(input: ProfileInput) {
     const id = requireUser();
     const store = load();
@@ -605,8 +620,21 @@ export const mockApi: DataApi = {
     const fields = { fullName: input.fullName.trim(), username: name };
     // Date of birth is locked once saved (as in the database). Signing up again
     // after a deletion reclaims the tombstone row and sets it afresh.
-    if (existing) Object.assign(existing, existing.deletedAt ? { ...fields, dob: input.dob, avatarUrl: null, deletedAt: null } : fields);
-    else store.profiles.push({ id, fullName: fields.fullName, username: name, dob: input.dob, avatarUrl: null });
+    if (existing) {
+      if (existing.deletedAt) {
+        Object.assign(existing, { ...fields, dob: input.dob, avatarUrl: null, deletedAt: null });
+      } else if (existing.fullName !== fields.fullName || existing.username !== fields.username) {
+        const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+        const recent = (existing.updateEvents ?? []).filter((iso) => Date.parse(iso) >= cutoff).sort();
+        if (recent.length >= 2) {
+          throw new DataError("profile_update_limit", "You can only update your profile twice a month.");
+        }
+        existing.updateEvents = [...recent, new Date().toISOString()];
+        Object.assign(existing, fields);
+      }
+    } else {
+      store.profiles.push({ id, fullName: fields.fullName, username: name, dob: input.dob, avatarUrl: null });
+    }
     persist(store);
   },
 
@@ -925,7 +953,7 @@ export const mockApi: DataApi = {
     persist(store);
   },
 
-  async uploadQrImage(_roomId, file) {
+  async uploadQrImage(_roomId, file, _replaceUrl) {
     return new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result));

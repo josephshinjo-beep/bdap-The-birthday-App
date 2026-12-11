@@ -65,6 +65,13 @@ export interface ProfileInput {
   dob: string;
 }
 
+export interface ProfileUpdateStatus {
+  usedCount: number;
+  maxUpdates: number;
+  remaining: number;
+  nextAvailableAt: string | null;
+}
+
 export interface RoomPreview {
   roomId: string;
   name: string;
@@ -368,6 +375,7 @@ export interface PushSubscriptionInput {
 export type DataErrorCode =
   | "not_signed_in"
   | "profile_missing"
+  | "profile_update_limit"
   | "room_not_found"
   | "not_allowed"
   | "not_found"

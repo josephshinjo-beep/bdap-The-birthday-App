@@ -2,7 +2,7 @@
 import { useEffect, useId, useState } from "react";
 import { data } from "@/lib/data";
 import { dobAllowed, maxDob, todayIST } from "@/lib/dates";
-import { DataError, type ProfileInput } from "@/lib/types";
+import { DataError, type ProfileInput, type ProfileUpdateStatus } from "@/lib/types";
 import { ErrorNote } from "./ui";
 import { LockIcon } from "@/components/icons";
 
@@ -14,17 +14,27 @@ function suggestUsername(name: string) {
 
 type Availability = "idle" | "checking" | "free" | "taken" | "invalid";
 
+function formatResetDate(iso: string | null): string {
+  if (!iso) return "next month";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "next month";
+  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+}
+
 /** Full name, username (live availability) and date of birth. */
 export function ProfileForm({
   initial,
   submitLabel,
   lockDob = false,
+  updateStatus = null,
   onSaved,
 }: {
   initial?: Partial<ProfileInput>;
   submitLabel: string;
   /** Show the date of birth read-only (it can't change once saved). */
   lockDob?: boolean;
+  /** Monthly edit allowance when editing an existing profile. */
+  updateStatus?: ProfileUpdateStatus | null;
   onSaved: (input: ProfileInput) => void | Promise<void>;
 }) {
   const ids = { name: useId(), user: useId(), userHint: useId(), dob: useId(), dobHint: useId() };
@@ -66,7 +76,9 @@ export function ProfileForm({
   // Birth year has to be before the current year (and locked once saved).
   const dobValid = lockDob ? Boolean(dob) : dobAllowed(dob, today);
   const dobError = !lockDob && dob && !dobAllowed(dob, today) ? `Pick a date in ${Number(today.slice(0, 4)) - 1} or earlier.` : null;
-  const canSubmit = fullName.trim().length > 0 && availability === "free" && dobValid && !saving;
+  const limitReached = Boolean(lockDob && updateStatus && updateStatus.remaining <= 0);
+  const changed = !lockDob || fullName.trim() !== (initial?.fullName ?? "").trim() || name !== (initial?.username ?? "").trim().toLowerCase();
+  const canSubmit = !limitReached && changed && fullName.trim().length > 0 && availability === "free" && dobValid && !saving;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -81,6 +93,8 @@ export function ProfileForm({
       if (err instanceof DataError && err.code === "username_taken") {
         setChecked({ name: input.username, ok: false });
         setError("That username was just taken. Try another.");
+      } else if (err instanceof DataError && err.code === "profile_update_limit") {
+        setError("You've already updated your profile twice this month. Try again next month.");
       } else setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
       setSaving(false);
@@ -97,6 +111,24 @@ export function ProfileForm({
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-3.5" noValidate>
+      {lockDob && updateStatus && (
+        <div
+          role={limitReached ? "alert" : "status"}
+          className={`rounded-md border px-3.5 py-2.5 text-xs leading-relaxed ${
+            limitReached
+              ? "border-danger bg-surface text-danger font-bold"
+              : updateStatus.remaining === 1
+                ? "border-accent bg-[var(--pill-pink-bg)] text-plum font-bold"
+                : "border-line bg-surface-2 text-muted"
+          }`}
+        >
+          {limitReached
+            ? `You have used both profile updates for this month (${updateStatus.usedCount}/${updateStatus.maxUpdates}). You can edit your name or username again on ${formatResetDate(updateStatus.nextAvailableAt)}.`
+            : updateStatus.remaining === 1
+              ? `Warning: You can only update your profile twice a month (1 update left). Check your name and username carefully before saving.`
+              : `Note: You can update your name or username up to ${updateStatus.maxUpdates} times a month (${updateStatus.remaining} left).`}
+        </div>
+      )}
       <div>
         <label htmlFor={ids.name} className="label">Full name</label>
         <input
@@ -105,6 +137,7 @@ export function ProfileForm({
           autoComplete="name"
           value={fullName}
           maxLength={80}
+          disabled={limitReached}
           required
           onChange={(e) => {
             setFullName(e.target.value);
@@ -124,6 +157,7 @@ export function ProfileForm({
             spellCheck={false}
             value={username}
             maxLength={24}
+            disabled={limitReached}
             aria-describedby={ids.userHint}
             aria-invalid={availability === "taken" || availability === "invalid" || undefined}
             onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/\s/g, ""))}

@@ -35,6 +35,7 @@ const PERMANENT_ERRORS = [
   "not_found",
   "invalid_input",
   "username_taken",
+  "profile_update_limit",
   "already_confirmed",
   "profile_missing",
   "room_not_found",
@@ -86,12 +87,15 @@ async function runOp(
         dob: input.dob,
         avatar_url: (meta.avatar_url as string) ?? null,
       };
-      const read = await sb.from("profiles").select("id, deleted_at").eq("id", user.id).maybeSingle();
+      const read = await sb.from("profiles").select("id, full_name, username, deleted_at").eq("id", user.id).maybeSingle();
       let existing: Row | null = read.data;
       if (read.error) {
-        const retry = await sb.from("profiles").select("id").eq("id", user.id).maybeSingle();
+        const retry = await sb.from("profiles").select("id, full_name, username").eq("id", user.id).maybeSingle();
         if (retry.error) return fail(retry.error);
         existing = retry.data;
+      }
+      if (existing && !existing.deleted_at && existing.full_name === fields.full_name && existing.username === fields.username) {
+        return { ok: true };
       }
       const editable = { full_name: fields.full_name, username: fields.username };
       const { error } = existing

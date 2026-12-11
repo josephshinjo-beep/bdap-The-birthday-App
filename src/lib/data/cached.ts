@@ -137,6 +137,8 @@ export function withCache(api: DataApi): DataApi {
 
     listNotifications: () => staleWhileRevalidate(mine("notifications"), TTL.notifications, () => api.listNotifications()),
 
+    profileUpdateStatus: () => staleWhileRevalidate(mine("profileUpdateStatus"), TTL.rooms, () => api.profileUpdateStatus()),
+
     // writes (online directly, or optimistic cache + IndexedDB outbox when offline) --
 
     async saveProfile(input) {
@@ -417,8 +419,8 @@ export function withCache(api: DataApi): DataApi {
       );
     },
 
-    async uploadQrImage(roomId, file) {
-      const url = await api.uploadQrImage(roomId, file);
+    async uploadQrImage(roomId, file, replaceUrl) {
+      const url = await api.uploadQrImage(roomId, file, replaceUrl);
       forgetUpi(roomId);
       return url;
     },

@@ -18,6 +18,7 @@ import type {
   Payer,
   Pool,
   ProfileInput,
+  ProfileUpdateStatus,
   PushSubscriptionInput,
   Room,
   RoomPreview,
@@ -41,6 +42,7 @@ export interface DataApi {
   signInWithGoogle(next?: string): Promise<void>;
   signOut(): Promise<void>;
   usernameAvailable(username: string): Promise<boolean>;
+  profileUpdateStatus(): Promise<ProfileUpdateStatus>;
   saveProfile(input: ProfileInput): Promise<void>;
   uploadAvatar(file: File): Promise<string>;
   removeAvatar(): Promise<void>;
@@ -80,7 +82,7 @@ export interface DataApi {
   addUpiAccount(roomId: string, input: UpiAccountInput): Promise<void>;
   updateUpiAccount(roomId: string, accountId: string, patch: Partial<UpiAccountInput> & { active?: boolean; sortOrder?: number }): Promise<void>;
   deleteUpiAccount(roomId: string, accountId: string): Promise<void>;
-  uploadQrImage(roomId: string, file: File): Promise<string>;
+  uploadQrImage(roomId: string, file: File, replaceUrl?: string | null): Promise<string>;
 
   // celebrations (never returns the caller's own)
   /** Approved celebrations in the next 7 days (what members see). */

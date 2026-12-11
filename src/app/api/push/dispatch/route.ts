@@ -8,7 +8,9 @@ import { dispatchPendingPushes } from "@/lib/push-dispatch";
 import { pushConfigProblem } from "@/lib/push";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 
-const WINDOW_MS = 60 * 60 * 1000;
+export const maxDuration = 60;
+
+const WINDOW_MS = 2 * 60 * 60 * 1000;
 
 export async function POST(request: NextRequest) {
   if (!hasCronSecret(request)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });

@@ -338,7 +338,7 @@ function ExistingUpi({
   return (
     <div className={`${account.active ? "" : "opacity-70"} ${syncing ? "sync-pending" : ""}`}>
       {account.ownerUserId === null && <span className="pill pill-sun mb-2 inline-flex">Unlinked · pick a member below</span>}
-      <UpiFields draft={draft} onChange={setDraft} owners={owners} roomId={roomId} index={index} />
+      <UpiFields draft={draft} onChange={setDraft} owners={owners} roomId={roomId} index={index} savedQrUrl={account.qrImageUrl} />
       <div className="mt-2 flex flex-wrap gap-2">
         {dirty && (
           <button

@@ -9,10 +9,14 @@ import { NextResponse, type NextRequest } from "next/server";
 import { hasCronSecret } from "@/lib/cron-auth";
 import { pushConfigProblem } from "@/lib/push";
 import { dispatchPendingPushes, pushNotifications, type DispatchResult, type PendingPush } from "@/lib/push-dispatch";
+import { cleanupQrMedia } from "@/lib/qr-media";
 import { cleanupWishMedia } from "@/lib/wish-media";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 
-const SWEEP_WINDOW_MS = 60 * 60 * 1000;
+export const maxDuration = 60;
+
+// Covers staggered deliver_after waves (+15m / +30m / +45m) with margin.
+const SWEEP_WINDOW_MS = 2 * 60 * 60 * 1000;
 
 async function run(request: NextRequest) {
   if (!hasCronSecret(request)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
@@ -40,6 +44,14 @@ async function run(request: NextRequest) {
     cleanup = { error: "cleanup failed" };
   }
 
+  let qrCleanup: Awaited<ReturnType<typeof cleanupQrMedia>> | { error: string } = { orphans: 0, removed: 0 };
+  try {
+    qrCleanup = await cleanupQrMedia(admin);
+  } catch (error) {
+    console.error("qr media cleanup failed", error instanceof Error ? error.message : error);
+    qrCleanup = { error: "cleanup failed" };
+  }
+
   // Reported on every run, so a bad VAPID setting shows up before a reminder is actually due.
   const pushProblem = pushConfigProblem();
   let push: DispatchResult = { notifications: 0, sent: 0, failed: 0, gone: 0 };
@@ -65,6 +77,7 @@ async function run(request: NextRequest) {
     notifications: created.length,
     push: { pushed: push.notifications, sent: push.sent, failed: push.failed, gone: push.gone },
     cleanup,
+    qrCleanup,
     ...(pushProblem ? { pushProblem } : {}),
   });
 }

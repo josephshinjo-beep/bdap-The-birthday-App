@@ -19,8 +19,9 @@ export interface DispatchResult {
   gone: number;
 }
 
-const CLAIM_LIMIT = 500;
-const MAX_ROUNDS = 5;
+// Claim a bounded batch per invocation so staggered pushes finish well inside serverless timeouts.
+const CLAIM_LIMIT = 40;
+const MAX_ROUNDS = 1;
 
 /** Push the given notifications to every device their recipients have registered. */
 export async function pushNotifications(admin: SupabaseClient, rows: PendingPush[]): Promise<DispatchResult> {

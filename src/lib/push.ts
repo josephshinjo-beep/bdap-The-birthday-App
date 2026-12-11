@@ -95,29 +95,48 @@ export interface PushResult {
   gone: string[];
 }
 
-export async function sendPushes(items: { sub: StoredSubscription; payload: PushPayload }[]): Promise<PushResult> {
+export interface SendPushOptions {
+  /** Minimum delay in ms between consecutive pushes so users aren't notified simultaneously. */
+  gapMs?: number;
+}
+
+const DEFAULT_PUSH_GAP_MS = 250;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export async function sendPushes(
+  items: { sub: StoredSubscription; payload: PushPayload }[],
+  opts: SendPushOptions = {},
+): Promise<PushResult> {
   const result: PushResult = { sent: 0, failed: 0, gone: [] };
   if (!configure() || items.length === 0) return result;
 
   const queue = items.filter((i) => isAllowedPushEndpoint(i.sub.endpoint));
-  // Small concurrency so a big room doesn't open hundreds of sockets at once.
-  const workers = Array.from({ length: Math.min(10, queue.length) }, async () => {
-    for (let item = queue.shift(); item; item = queue.shift()) {
-      try {
-        await webpush.sendNotification(
-          { endpoint: item.sub.endpoint, keys: { p256dh: item.sub.p256dh, auth: item.sub.auth } },
-          JSON.stringify(item.payload),
-          // Priority pushes are delivered right away even to sleeping phones; others may be batched.
-          { TTL: 60 * 60 * 12, urgency: item.payload.priority ? "high" : "normal", timeout: 10_000 },
-        );
-        result.sent++;
-      } catch (err) {
-        const status = (err as { statusCode?: number }).statusCode;
-        if (status === 404 || status === 410) result.gone.push(item.sub.endpoint);
-        else result.failed++;
-      }
+  const gapMs = Math.max(0, opts.gapMs ?? DEFAULT_PUSH_GAP_MS);
+
+  // Send sequentially with a short jittered gap so notifications trickle out
+  // instead of waking every user at the exact same millisecond.
+  for (let i = 0; i < queue.length; i++) {
+    const item = queue[i]!;
+    try {
+      await webpush.sendNotification(
+        { endpoint: item.sub.endpoint, keys: { p256dh: item.sub.p256dh, auth: item.sub.auth } },
+        JSON.stringify(item.payload),
+        // Priority pushes are delivered right away even to sleeping phones; others may be batched.
+        { TTL: 60 * 60 * 12, urgency: item.payload.priority ? "high" : "normal", timeout: 10_000 },
+      );
+      result.sent++;
+    } catch (err) {
+      const status = (err as { statusCode?: number }).statusCode;
+      if (status === 404 || status === 410) result.gone.push(item.sub.endpoint);
+      else result.failed++;
     }
-  });
-  await Promise.all(workers);
+    if (gapMs > 0 && i < queue.length - 1) {
+      const jitter = Math.floor(Math.random() * Math.min(150, gapMs));
+      await sleep(gapMs + jitter);
+    }
+  }
   return result;
 }

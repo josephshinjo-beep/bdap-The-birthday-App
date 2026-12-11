@@ -1,6 +1,7 @@
 "use client";
 import { useId, useRef, useState } from "react";
 import { data } from "@/lib/data";
+import { compressImage } from "@/lib/image";
 import { isValidUpiId } from "@/lib/upi";
 import type { AmountMode, Member, RoomSettingsInput } from "@/lib/types";
 import { formatTime } from "@/lib/dates";
@@ -185,6 +186,7 @@ export function UpiFields({
   owners,
   roomId,
   index,
+  savedQrUrl = null,
 }: {
   draft: UpiDraft;
   onChange: (d: UpiDraft) => void;
@@ -192,6 +194,8 @@ export function UpiFields({
   owners: { id: string | null; label: string }[];
   roomId: string;
   index: number;
+  /** Currently saved URL on the server so we don't delete it until changes are saved. */
+  savedQrUrl?: string | null;
 }) {
   const ids = { upi: useId(), payee: useId(), owner: useId(), qr: useId() };
   const fileRef = useRef<HTMLInputElement>(null);
@@ -200,15 +204,20 @@ export function UpiFields({
   const badUpi = draft.upiId.length > 3 && !isValidUpiId(draft.upiId);
 
   async function upload(file: File) {
-    if (file.size > 2 * 1024 * 1024) return setError("Keep the image under 2 MB.");
-    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return setError("Use a PNG, JPG or WebP image.");
     setUploading(true);
     setError(null);
     try {
-      onChange({ ...draft, qrImageUrl: await data.uploadQrImage(roomId, file) });
+      const compressed = await compressImage(file, { maxSide: 900, quality: 0.85, always: true });
+      if (compressed.size > 2 * 1024 * 1024) {
+        setError("Keep the image under 2 MB.");
+        return;
+      }
+      const replaceUrl = draft.qrImageUrl && draft.qrImageUrl !== savedQrUrl ? draft.qrImageUrl : null;
+      onChange({ ...draft, qrImageUrl: await data.uploadQrImage(roomId, compressed, replaceUrl) });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Upload failed.");
     } finally {
+      if (fileRef.current) fileRef.current.value = "";
       setUploading(false);
     }
   }

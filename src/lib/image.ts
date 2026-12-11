@@ -9,6 +9,8 @@ const KEEP_ORIGINAL_UNDER = 300 * 1024;
 export interface CompressOptions {
   maxSide?: number;
   quality?: number;
+  /** Always run resize/re-encode (e.g. QR codes), skipping the 300 KB bypass. */
+  always?: boolean;
 }
 
 function loadImage(file: File): Promise<{ img: HTMLImageElement; release: () => void }> {
@@ -83,7 +85,7 @@ export async function compressImage(file: File, opts: CompressOptions = {}): Pro
     const longest = Math.max(img.naturalWidth, img.naturalHeight);
     if (!longest) throw new Error("That image looks empty. Try another one.");
     // Already small: leave it alone (a small sticker keeps its exact pixels).
-    if (longest <= maxSide && file.size <= KEEP_ORIGINAL_UNDER) return file;
+    if (!opts.always && longest <= maxSide && file.size <= KEEP_ORIGINAL_UNDER) return file;
 
     const scale = Math.min(1, maxSide / longest);
     const width = Math.max(1, Math.round(img.naturalWidth * scale));
@@ -105,6 +107,7 @@ export async function compressImage(file: File, opts: CompressOptions = {}): Pro
       const retryHeight = Math.max(1, Math.round(img.naturalHeight * retryScale));
       blob = await encode(paint(img, retryWidth, retryHeight, transparent), type, Math.min(quality, 0.72));
     }
+    if (opts.always && longest <= maxSide && blob.size >= file.size) return file;
     return new File([blob], renamed(file.name, type), { type, lastModified: Date.now() });
   } finally {
     release();

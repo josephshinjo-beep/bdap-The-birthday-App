@@ -69,4 +69,24 @@ describe("pushConfigProblem", () => {
       push.sendPushes([{ sub: { endpoint: "https://fcm.googleapis.com/x", p256dh: "a", auth: "b" }, payload: { title: "t", body: "b", url: "/" } }]),
     ).resolves.toEqual({ sent: 0, failed: 0, gone: [] });
   });
+
+  it("sendPushes spaces consecutive pushes with a time gap", async () => {
+    const push = await load({ NEXT_PUBLIC_VAPID_PUBLIC_KEY: KEYS.publicKey, VAPID_PRIVATE_KEY: KEYS.privateKey, VAPID_SUBJECT: "mailto:a@b.co" });
+    const sendTimes: number[] = [];
+    vi.spyOn(webpush, "sendNotification").mockImplementation(async () => {
+      sendTimes.push(Date.now());
+      return {} as Awaited<ReturnType<typeof webpush.sendNotification>>;
+    });
+
+    const items = [
+      { sub: { endpoint: "https://fcm.googleapis.com/1", p256dh: "a", auth: "b" }, payload: { title: "t1", body: "b1", url: "/" } },
+      { sub: { endpoint: "https://fcm.googleapis.com/2", p256dh: "a", auth: "b" }, payload: { title: "t2", body: "b2", url: "/" } },
+      { sub: { endpoint: "https://fcm.googleapis.com/3", p256dh: "a", auth: "b" }, payload: { title: "t3", body: "b3", url: "/" } },
+    ];
+    const res = await push.sendPushes(items, { gapMs: 40 });
+    expect(res).toEqual({ sent: 3, failed: 0, gone: [] });
+    expect(sendTimes).toHaveLength(3);
+    expect(sendTimes[1]! - sendTimes[0]!).toBeGreaterThanOrEqual(35);
+    expect(sendTimes[2]! - sendTimes[1]!).toBeGreaterThanOrEqual(35);
+  });
 });

@@ -13,6 +13,7 @@ import { data } from "@/lib/data";
 import { useSyncScope } from "@/lib/offline-outbox";
 import { releaseDevice } from "@/lib/push-device";
 import { CONTACT_EMAILS, SUPPORT_EMAIL } from "@/lib/site";
+import { useAsync } from "@/lib/use-async";
 import type { Session } from "@/lib/types";
 
 export function MeView() {
@@ -25,6 +26,7 @@ function Me({ session }: { session: Session }) {
   const [saved, setSaved] = useState(false);
   const p = session.profile!;
   const profileSyncing = useSyncScope("profile");
+  const updateStatus = useAsync(() => data.profileUpdateStatus(), [session.userId]);
 
   return (
     <Page>
@@ -53,9 +55,11 @@ function Me({ session }: { session: Session }) {
           <ProfileForm
             initial={{ fullName: p.fullName, username: p.username, dob: p.dob }}
             lockDob
+            updateStatus={updateStatus.data}
             submitLabel={saved ? "Saved ✓" : "Save changes"}
             onSaved={async () => {
               await refresh();
+              updateStatus.reload();
               setSaved(true);
               setTimeout(() => setSaved(false), 2000);
             }}

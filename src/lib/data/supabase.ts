@@ -4,6 +4,7 @@
 
 import { addDays, todayIST } from "@/lib/dates";
 import { AVATARS_BUCKET, avatarStoragePath } from "@/lib/avatar-url";
+import { UPI_QR_BUCKET, qrStoragePath } from "@/lib/qr-url";
 import { DECISION_WINDOW_DAYS } from "@/lib/reminders";
 import { splitAmount } from "@/lib/split";
 import { getBrowserSupabase } from "@/lib/supabase/client";
@@ -31,7 +32,7 @@ import type { DataApi } from "./api";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Row = Record<string, any>;
 
-const KNOWN: DataErrorCode[] = ["not_signed_in", "profile_missing", "room_not_found", "not_allowed", "not_found", "username_taken", "invalid_input"];
+const KNOWN: DataErrorCode[] = ["not_signed_in", "profile_missing", "profile_update_limit", "room_not_found", "not_allowed", "not_found", "username_taken", "invalid_input"];
 
 function isAuthNetworkError(err: { name?: string; status?: number; message?: string } | null | undefined): boolean {
   if (!err) return false;
@@ -188,6 +189,18 @@ export const supabaseApi: DataApi = {
     return Boolean(data);
   },
 
+  async profileUpdateStatus() {
+    const { data, error } = await sb().rpc("profile_update_status");
+    if (error) fail(error);
+    const r = ((data as Row[] | null) ?? [])[0];
+    return {
+      usedCount: Number(r?.used_count ?? 0),
+      maxUpdates: Number(r?.max_updates ?? 2),
+      remaining: Number(r?.remaining ?? 2),
+      nextAvailableAt: (r?.next_available_at as string | null) ?? null,
+    };
+  },
+
   async saveProfile(input) {
     const id = await uid();
     const { data: { user } } = await sb().auth.getUser();
@@ -199,13 +212,16 @@ export const supabaseApi: DataApi = {
     };
     // Insert the first time, then update only the editable columns.
     // (No upsert: that would also try to update `id`, which users may not change.)
-    const read = await sb().from("profiles").select("id, deleted_at").eq("id", id).maybeSingle();
+    const read = await sb().from("profiles").select("id, full_name, username, deleted_at").eq("id", id).maybeSingle();
     let existing: Row | null = read.data;
     if (read.error) {
       // Pre-migration database: no `deleted_at` column yet.
-      const retry = await sb().from("profiles").select("id").eq("id", id).maybeSingle();
+      const retry = await sb().from("profiles").select("id, full_name, username").eq("id", id).maybeSingle();
       if (retry.error) fail(retry.error);
       existing = retry.data;
+    }
+    if (existing && !existing.deleted_at && existing.full_name === fields.full_name && existing.username === fields.username) {
+      return;
     }
     // The date of birth is locked once saved, and editing the name/username
     // should never overwrite a custom uploaded avatar (or cleared preference).
@@ -401,16 +417,23 @@ export const supabaseApi: DataApi = {
         })
         .subscribe();
     });
-    // Realtime can miss events on flaky mobile networks: poll as a backstop.
-    const timer = setInterval(async () => {
+    // Realtime can miss events on flaky mobile networks: poll as a backstop while visible.
+    const poll = async () => {
+      if (typeof document !== "undefined" && document.hidden) return;
       const me = await uid().catch(() => null);
       if (!me) return;
       const { data } = await sb().from("memberships").select("status").eq("room_id", roomId).eq("user_id", me).maybeSingle();
       if (data?.status) cb(data.status as MemberStatus);
-    }, 15_000);
+    };
+    const timer = setInterval(() => void poll(), 30_000);
+    const onVis = () => {
+      if (typeof document !== "undefined" && !document.hidden) void poll();
+    };
+    if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVis);
     return () => {
       closed = true;
       clearInterval(timer);
+      if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVis);
       if (channel) void sb().removeChannel(channel);
     };
   },
@@ -432,6 +455,12 @@ export const supabaseApi: DataApi = {
   },
 
   async updateUpiAccount(roomId, accountId, patch) {
+    let oldQrPath: string | null = null;
+    if (patch.qrImageUrl !== undefined) {
+      const { data: prev } = await sb().from("room_upi_accounts").select("qr_image_url").eq("id", accountId).eq("room_id", roomId).maybeSingle();
+      const prevUrl = (prev as Row | null)?.qr_image_url as string | null | undefined;
+      if (prevUrl && prevUrl !== patch.qrImageUrl) oldQrPath = qrStoragePath(prevUrl);
+    }
     const row: Row = {};
     if (patch.upiId !== undefined) row.upi_id = patch.upiId.trim();
     if (patch.payeeName !== undefined) row.payee_name = patch.payeeName.trim();
@@ -441,20 +470,35 @@ export const supabaseApi: DataApi = {
     if (patch.sortOrder !== undefined) row.sort_order = patch.sortOrder;
     const { error } = await sb().from("room_upi_accounts").update(row).eq("id", accountId).eq("room_id", roomId);
     if (error) fail(error);
+    if (oldQrPath) await sb().storage.from(UPI_QR_BUCKET).remove([oldQrPath]).catch(() => {});
   },
 
   async deleteUpiAccount(roomId, accountId) {
+    const { data: prev } = await sb().from("room_upi_accounts").select("qr_image_url").eq("id", accountId).eq("room_id", roomId).maybeSingle();
+    const oldQrPath = qrStoragePath((prev as Row | null)?.qr_image_url);
     const { error } = await sb().from("room_upi_accounts").delete().eq("id", accountId).eq("room_id", roomId);
     if (error) fail(error);
+    if (oldQrPath) await sb().storage.from(UPI_QR_BUCKET).remove([oldQrPath]).catch(() => {});
   },
 
-  async uploadQrImage(roomId, file) {
+  async uploadQrImage(roomId, file, replaceUrl) {
     const me = await uid();
-    const ext = (file.name.split(".").pop() ?? "png").toLowerCase().replace(/[^a-z0-9]/g, "") || "png";
-    const path = `${me}/${roomId}-${Date.now()}.${ext}`;
-    const { error } = await sb().storage.from("upi-qr").upload(path, file, { contentType: file.type, upsert: false });
+    const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+    const unique = typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const path = `${me}/${roomId}-${unique}.${ext}`;
+    const { error } = await sb().storage.from(UPI_QR_BUCKET).upload(path, file, {
+      contentType: file.type,
+      cacheControl: "31536000",
+      upsert: false,
+    });
     if (error) fail(error);
-    return sb().storage.from("upi-qr").getPublicUrl(path).data.publicUrl;
+    const oldPath = qrStoragePath(replaceUrl);
+    if (oldPath && oldPath !== path) {
+      await sb().storage.from(UPI_QR_BUCKET).remove([oldPath]).catch(() => {});
+    }
+    return sb().storage.from(UPI_QR_BUCKET).getPublicUrl(path).data.publicUrl;
   },
 
   async upcomingCelebrations(roomId) {
@@ -524,9 +568,25 @@ export const supabaseApi: DataApi = {
   },
 
   onPoolChange(_id, cb) {
-    // Other people's contributions are hidden by RLS, so poll the pool RPC.
-    const timer = setInterval(cb, 10_000);
-    return () => clearInterval(timer);
+    // Other people's contributions are hidden by RLS, so poll slowly while the tab is visible.
+    const INTERVAL_MS = 45_000;
+    let lastPoll = Date.now();
+    const poll = () => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      lastPoll = Date.now();
+      cb();
+    };
+    const timer = setInterval(poll, INTERVAL_MS);
+    const onVis = () => {
+      if (typeof document !== "undefined" && !document.hidden && Date.now() - lastPoll >= INTERVAL_MS) {
+        poll();
+      }
+    };
+    if (typeof document !== "undefined") document.addEventListener("visibilitychange", onVis);
+    return () => {
+      clearInterval(timer);
+      if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onVis);
+    };
   },
 
   async setCelebrationDetails(celebrationId, input) {
@@ -669,7 +729,11 @@ export const supabaseApi: DataApi = {
     const ext = file.type === "image/png" ? "png" : "jpg";
     const unique = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const path = `${me}/${celebrationId}-${unique}.${ext}`;
-    const { error } = await sb().storage.from("wish-media").upload(path, file, { contentType: file.type, upsert: false });
+    const { error } = await sb().storage.from("wish-media").upload(path, file, {
+      contentType: file.type,
+      cacheControl: "2592000",
+      upsert: false,
+    });
     if (error) fail(error);
     return sb().storage.from("wish-media").getPublicUrl(path).data.publicUrl;
   },

@@ -65,6 +65,7 @@ export function Providers({ children }: { children: ReactNode }) {
     void refresh();
     if (dataMode === "mock") return onMockChange(() => void refresh());
     const { data: sub } = getBrowserSupabase().auth.onAuthStateChange((event) => {
+      if (event === "INITIAL_SESSION") return;
       if (event === "SIGNED_OUT") {
         clearCache();
         currentUser.current = null;
