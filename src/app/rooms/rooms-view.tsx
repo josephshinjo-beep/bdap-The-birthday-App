@@ -108,6 +108,13 @@ function Rooms({ session }: { session: Session }) {
                   </span>
                   {r.myStatus === "pending" ? (
                     <span className="pill pill-sun">Pending</span>
+                  ) : (r.pendingCount ?? 0) > 0 ? (
+                    <>
+                      <span className="pill pill-pink">
+                        {r.pendingCount} join {r.pendingCount === 1 ? "request" : "requests"}
+                      </span>
+                      <ChevronIcon className="text-plum" />
+                    </>
                   ) : isAdminRole(r.myRole) ? (
                     <>
                       <span className="pill pill-sun">{roleLabel(r.myRole)}</span>
