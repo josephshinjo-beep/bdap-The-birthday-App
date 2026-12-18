@@ -3,7 +3,9 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AuthGate } from "@/components/auth-gate";
+import { BdayWallPreview, BdayWallViewer } from "@/components/bday-wall";
 import { BackLink, EmptyState, ErrorNote, Loading, OfflineDetails, Page, SyncBadge } from "@/components/ui";
+import { clampStackIndex } from "@/lib/bday-wall";
 import { data } from "@/lib/data";
 import { celebrate } from "@/lib/confetti";
 import { formatISODayMonth } from "@/lib/dates";
@@ -61,12 +63,58 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
   const params = useSearchParams();
   const [paidOpen, setPaidOpen] = useState(params.get("paid") === "1" && !isMe);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<"wall" | "board">("wall");
+  const [viewerOpen, setViewerOpen] = useState(false);
+  const [viewerIndex, setViewerIndex] = useState(0);
+  const [composerModalOpen, setComposerModalOpen] = useState(false);
+  const pendingJumpIdsRef = useRef<Set<string> | null>(null);
   const closePaid = useCallback(() => setPaidOpen(false), []);
+  const closeViewer = useCallback(() => setViewerOpen(false), []);
+  const openAddWishModal = useCallback(() => {
+    setComposerModalOpen(true);
+  }, []);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setWishes(initialWishes);
+    // If the user just posted a wish, jump straight to the new card in Bday Wall.
+    const prevIds = pendingJumpIdsRef.current;
+    if (prevIds) {
+      const newIdx = initialWishes.findIndex((w) => !prevIds.has(w.id));
+      if (newIdx >= 0) {
+        pendingJumpIdsRef.current = null;
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setViewerIndex(newIdx);
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setViewerOpen(true);
+      } else if (initialWishes.length > prevIds.size) {
+        pendingJumpIdsRef.current = null;
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setViewerIndex(initialWishes.length - 1);
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setViewerOpen(true);
+      }
+    }
   }, [initialWishes]);
+
+  useEffect(() => {
+    if (!composerModalOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setComposerModalOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [composerModalOpen]);
+
+  const handleWishAddedFromModal = useCallback(() => {
+    pendingJumpIdsRef.current = new Set(wishes.map((w) => w.id));
+    setComposerModalOpen(false);
+    setViewerOpen(true);
+    reload();
+  }, [wishes, reload]);
 
   useEffect(() => {
     if (isMe && info.revealed && !celebrated.current) {
@@ -96,6 +144,47 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
           onAdded={() => reload()}
         />
       )}
+      {viewerOpen && (
+        <BdayWallViewer
+          wishes={wishes}
+          index={clampStackIndex(viewerIndex, wishes.length)}
+          onIndexChange={setViewerIndex}
+          isMe={isMe}
+          firstName={first!}
+          onClose={closeViewer}
+          onOpenAddWish={openAddWishModal}
+          composerOpen={composerModalOpen}
+        />
+      )}
+      {composerModalOpen && !isMe && (
+        <div
+          className="fixed inset-0 z-[60] grid place-items-center overflow-y-auto bg-night/60 p-4 backdrop-blur-[2px]"
+          onClick={() => setComposerModalOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Add a wish for ${first}`}
+            className="pop-in relative my-8 w-full max-w-md rounded-xl border-2 border-plum bg-surface p-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="absolute right-2 top-2 grid h-9 w-9 place-items-center rounded-full text-base font-bold text-muted hover:text-plum"
+              aria-label="Close wish form"
+              onClick={() => setComposerModalOpen(false)}
+            >
+              ✕
+            </button>
+            <Composer
+              celebrationId={info.celebrationId}
+              firstName={first!}
+              onAdded={handleWishAddedFromModal}
+              plain
+            />
+          </div>
+        </div>
+      )}
       <BackLink href={`/rooms/${info.roomId}`}>{info.roomName}</BackLink>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
@@ -107,18 +196,22 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
           <h1 className="a-h mt-2">
             {isMe ? (
               <>
-                Your birthday <span className="hl">wall</span>
+                Your <span className="hl">Bday Wall</span>
               </>
             ) : (
               <>
-                <span className="hl">{first}&apos;s</span> birthday wall
+                <span className="hl">{first}&apos;s</span> Bday Wall
               </>
             )}
           </h1>
           <p className="a-sub">
-            {isMe
-              ? `${info.wishCount} ${info.wishCount === 1 ? "note" : "notes"} from ${info.roomName}. Drag them around to make it yours.`
-              : `Stick a note for ${first}. Drag your own notes to move them. ${first} sees the wall on their birthday.`}
+            {viewMode === "wall"
+              ? isMe
+                ? `${wishes.length} ${wishes.length === 1 ? "wish" : "wishes"} from ${info.roomName}. Flip through your keepsake stack or switch to Board.`
+                : `Leave a note or photo for ${first}. Flip through the Bday Wall or switch to Board to drag notes around.`
+              : isMe
+                ? `${info.wishCount} ${info.wishCount === 1 ? "note" : "notes"} from ${info.roomName}. Drag them around to make it yours.`
+                : `Stick a note for ${first}. Drag your own notes to move them. ${first} sees the wall on their birthday.`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -135,7 +228,30 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
         </p>
       )}
 
-      <Board wishes={wishes} setWishes={setWishes} canMove={canMove} canDelete={canDelete} isMe={isMe} firstName={first!} onDeleted={reload} onError={setDeleteError} />
+      {/* Wall / Board segmented toggle */}
+      <div className="seg max-w-[260px]" role="group" aria-label="View mode">
+        <button type="button" aria-pressed={viewMode === "wall"} onClick={() => setViewMode("wall")}>
+          Wall
+        </button>
+        <button type="button" aria-pressed={viewMode === "board"} onClick={() => setViewMode("board")}>
+          Board
+        </button>
+      </div>
+
+      {viewMode === "wall" ? (
+        <BdayWallPreview
+          wishes={wishes}
+          firstName={first!}
+          isMe={isMe}
+          onOpen={() => {
+            setViewerIndex((cur) => clampStackIndex(cur, wishes.length));
+            setViewerOpen(true);
+          }}
+          onAddYours={openAddWishModal}
+        />
+      ) : (
+        <Board wishes={wishes} setWishes={setWishes} canMove={canMove} canDelete={canDelete} isMe={isMe} firstName={first!} onDeleted={reload} onError={setDeleteError} />
+      )}
       <ErrorNote>{deleteError}</ErrorNote>
 
       {!isMe && <Composer celebrationId={info.celebrationId} firstName={first!} onAdded={reload} />}
@@ -204,7 +320,7 @@ function PhotoField({
           onChange={(e) => e.target.files?.[0] && pick(e.target.files[0])}
         />
         <button type="button" className="btn-secondary btn-sm" disabled={disabled || preparing} onClick={() => inputRef.current?.click()}>
-          {preparing ? "Preparing photo…" : photo ? "Change photo" : "Add photo or sticker"}
+          {preparing ? "Preparing photo…" : photo ? "Change photo" : "Add photo"}
         </button>
         {photo && (
           <button type="button" className="text-[13px] font-bold text-danger underline underline-offset-2" disabled={disabled} onClick={clear}>
@@ -485,13 +601,15 @@ function Board({
   );
 }
 
-function Composer({ celebrationId, firstName, onAdded }: { celebrationId: string; firstName: string; onAdded: () => void }) {
+function Composer({ celebrationId, firstName, onAdded, plain = false }: { celebrationId: string; firstName: string; onAdded: () => void; plain?: boolean }) {
   const [message, setMessage] = useState("");
   const [color, setColor] = useState<WishColor>("sun");
   const [isPrivate, setPrivate] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [photo, setPhoto] = useState<File | null>(null);
+  const fieldId = plain ? "wish-text-modal" : "wish-text";
+  const colorName = plain ? "wish-color-modal" : "wish-color";
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -514,11 +632,11 @@ function Composer({ celebrationId, firstName, onAdded }: { celebrationId: string
   }
 
   return (
-    <form onSubmit={submit} className="card flex flex-col gap-3 lg:max-w-2xl" noValidate>
-      <h2 className="label">Write a note for {firstName}</h2>
-      <label htmlFor="wish-text" className="sr-only">Your note</label>
+    <form onSubmit={submit} className={plain ? "flex flex-col gap-3" : "card flex flex-col gap-3 lg:max-w-2xl"} noValidate>
+      <h2 className="label">{plain ? `Add your wish for ${firstName}` : `Write a note for ${firstName}`}</h2>
+      <label htmlFor={fieldId} className="sr-only">Your note</label>
       <textarea
-        id="wish-text"
+        id={fieldId}
         className="field min-h-24"
         maxLength={500}
         placeholder={`Happy birthday ${firstName}! …`}
@@ -528,10 +646,10 @@ function Composer({ celebrationId, firstName, onAdded }: { celebrationId: string
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <fieldset className="flex items-center gap-1.5">
-          <legend className="sr-only">Note colour</legend>
+          <legend className="sr-only">Card colour</legend>
           {COLORS.map((c) => (
             <label key={c.id} className="cursor-pointer">
-              <input type="radio" name="wish-color" className="peer sr-only" checked={color === c.id} onChange={() => setColor(c.id)} />
+              <input type="radio" name={colorName} className="peer sr-only" checked={color === c.id} onChange={() => setColor(c.id)} />
               <span
                 aria-hidden="true"
                 className="block h-8 w-8 rounded-full border-2 border-line peer-checked:border-plum peer-checked:ring-2 peer-checked:ring-plum/30 peer-focus-visible:outline-3 peer-focus-visible:outline-sky"
@@ -555,7 +673,7 @@ function Composer({ celebrationId, firstName, onAdded }: { celebrationId: string
       </label>
       <ErrorNote>{error}</ErrorNote>
       <button type="submit" className="btn" disabled={busy || (!message.trim() && !photo)}>
-        {busy ? "Sticking…" : isPrivate ? `Send privately to ${firstName}` : "Stick it on the wall"}
+        {busy ? "Posting…" : isPrivate ? `Send privately to ${firstName}` : "Post to Bday Wall"}
       </button>
     </form>
   );

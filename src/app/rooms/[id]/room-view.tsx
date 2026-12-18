@@ -1,17 +1,18 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AuthGate } from "@/components/auth-gate";
 import { ExpensesPanel } from "@/components/expenses-panel";
 import { Avatar, BackLink, Columns, DateBlock, EmptyState, ErrorNote, Loading, OfflineDetails, Page, SyncBadge, TabPanel, Tabs, roleLabel } from "@/components/ui";
 import { data } from "@/lib/data";
 import { daysBetween, nextBirthday, parseISODate, relativeDays, todayIST } from "@/lib/dates";
 import { useSyncScope } from "@/lib/offline-outbox";
+import { buildRoomInviteUrl } from "@/lib/room-invite";
 import { useAsync } from "@/lib/use-async";
 import { useRoomRouteParams } from "@/lib/use-route-params";
 import { isAdminRole, type Celebration, type Member, type Room, type Session } from "@/lib/types";
-import { ChevronIcon, SettingsIcon } from "@/components/icons";
+import { ChevronIcon, SettingsIcon, ShareIcon } from "@/components/icons";
 import { BirthdayCard, featured } from "@/components/birthday-card";
 
 export function RoomView() {
@@ -94,13 +95,14 @@ function RoomHome({ room, session }: { room: Room; session: Session }) {
         ) : null}
       </div>
       <div className="flex items-center justify-between gap-2">
-        <div className={roomSyncing ? "sync-pending" : ""}>
-          <h1 className="a-h enter text-[24px] md:text-[34px]">{room.name}</h1>
-          {room.college && <p className="hint mt-0.5">{room.college}</p>}
+        <div className={`min-w-0 ${roomSyncing ? "sync-pending" : ""}`}>
+          <h1 className="a-h enter truncate text-[24px] md:text-[34px]">{room.name}</h1>
+          {room.college && <p className="hint mt-0.5 truncate">{room.college}</p>}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <SyncBadge active={roomSyncing} label="Syncing changes" />
           {members.data && <span className="pill">{approved.length} {approved.length === 1 ? "member" : "members"}</span>}
+          <ShareRoomButton room={room} />
         </div>
       </div>
 
@@ -215,6 +217,79 @@ function RoomHome({ room, session }: { room: Room; session: Session }) {
         }
       />
     </Page>
+  );
+}
+
+function ShareRoomButton({ room }: { room: Room }) {
+  const [toast, setToast] = useState<string | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+  }, []);
+
+  function showToast(msg: string) {
+    setToast(msg);
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => setToast(null), 2200);
+  }
+
+  async function copyLink(url: string) {
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast("Invite link copied");
+    } catch {
+      showToast("Couldn't copy invite link");
+    }
+  }
+
+  async function onShare() {
+    let code = room.code;
+    if (!code) {
+      const fresh = await data.getRoom(room.id).catch(() => null);
+      code = fresh?.code ?? null;
+    }
+    if (!code) {
+      showToast("Invite link isn't ready yet");
+      return;
+    }
+    const url = buildRoomInviteUrl(code);
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try {
+        await navigator.share({
+          title: `${room.name} on bdap`,
+          text: "Join our class birthday room on bdap 🎂",
+          url,
+        });
+        return;
+      } catch (e) {
+        if ((e as Error).name === "AbortError") return;
+      }
+    }
+    await copyLink(url);
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => void onShare()}
+        aria-label="Share room invite link"
+        title="Share room"
+        className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-line bg-surface text-plum transition-colors hover:bg-surface-2 active:scale-95"
+      >
+        <ShareIcon className="text-[18px]" />
+      </button>
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="bday-toast whitespace-nowrap rounded-full bg-plum px-4 py-2 text-xs font-bold text-on-plum shadow-pop"
+        >
+          {toast}
+        </div>
+      )}
+    </>
   );
 }
 

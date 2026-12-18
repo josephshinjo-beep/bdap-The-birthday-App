@@ -1,11 +1,12 @@
 "use client";
 import { useState } from "react";
+import { buildRoomInviteUrl, buildRoomShareText } from "@/lib/room-invite";
 
 /** The room code as a plum ticket with Copy (and Share). */
 export function CodeTicket({ code, roomName }: { code: string; roomName: string }) {
   const [copied, setCopied] = useState(false);
-  const joinUrl = typeof window !== "undefined" ? `${window.location.origin}/join?code=${code}` : `/join?code=${code}`;
-  const shareText = `Join ${roomName} on bdap with code ${code}: ${joinUrl}`;
+  const joinUrl = buildRoomInviteUrl(code);
+  const shareText = buildRoomShareText(roomName, code, joinUrl);
 
   async function copy() {
     try {

@@ -12,6 +12,8 @@ import type {
   WallInfo,
   Wish,
   WishInput,
+  WishReactionEmoji,
+  WishReactionsMap,
   CreateRoomInput,
   Member,
   MemberStatus,
@@ -131,6 +133,10 @@ export interface DataApi {
   moveWish(wishId: string, x: number, y: number): Promise<void>;
   /** Author, or a room moderator. Also removes the note's uploaded photo. */
   deleteWish(wishId: string): Promise<void>;
+  /** Emoji reactions for a list of wishes (returns `{}` if reactions aren't migrated yet). */
+  listWishReactions(wishIds: string[]): Promise<WishReactionsMap>;
+  /** Toggle an emoji reaction on a wish for the current user. Returns true if now reacted. */
+  toggleWishReaction(wishId: string, emoji: WishReactionEmoji): Promise<boolean>;
   /** The caller's own walls from the last 30 days (for the "your wall is ready" banner). */
   myBirthdayWalls(): Promise<{ celebrationId: string; roomId: string; roomName: string; date: string; wishCount: number }[]>;
 

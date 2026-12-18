@@ -2,7 +2,27 @@
 // Draws a 1080×1920 birthday story card (Instagram story size) on a canvas.
 // Shared with the Web Share API (on phones this offers Instagram), or downloaded.
 
+import type { WishColor } from "@/lib/types";
+
 export type CardTheme = "party" | "sunshine";
+
+export interface WishCardInput {
+  senderName: string;
+  relativeTime: string;
+  message: string;
+  imageUrl: string | null;
+  color: WishColor;
+  isPrivate: boolean;
+  positionLabel: string;
+}
+
+const WISH_CARD_GRADIENTS: Record<WishColor, [string, string]> = {
+  sun: ["#fff7d6", "#ffe48a"],
+  pink: ["#fff1f5", "#ffcedb"],
+  mint: ["#ebfcf7", "#b8efe0"],
+  sky: ["#eff5ff", "#cadfff"],
+  white: ["#ffffff", "#f6efe5"],
+};
 
 export interface StoryCardInput {
   name: string;
@@ -184,6 +204,170 @@ export async function drawStoryCard(input: StoryCardInput): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Couldn't draw the card"))), "image/png"));
 }
 
+/** Trigger a client-side file download for a Blob. */
+export function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function loadCanvasImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    const timer = setTimeout(() => resolve(null), 5000);
+    img.onload = () => {
+      clearTimeout(timer);
+      resolve(img);
+    };
+    img.onerror = () => {
+      clearTimeout(timer);
+      resolve(null);
+    };
+    img.src = src;
+  });
+}
+
+function initialsFromName(name: string): string {
+  return (
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((p) => p[0]!.toUpperCase())
+      .join("") || "?"
+  );
+}
+
+/** Draws a single 1080×1080 square Bday Wall keepsake card as a PNG blob. */
+export async function drawWishCard(input: WishCardInput): Promise<Blob> {
+  if (typeof document !== "undefined" && "fonts" in document) await document.fonts.ready;
+  const S = 1080;
+  const R = 74;
+  const canvas = document.createElement("canvas");
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext("2d")!;
+  const display = fontFamily("--font-display", "Trebuchet MS, sans-serif");
+  const body = fontFamily("--font-body", "system-ui, sans-serif");
+  const img = input.imageUrl ? await loadCanvasImage(input.imageUrl) : null;
+
+  ctx.save();
+  roundRect(ctx, 0, 0, S, S, R);
+  ctx.clip();
+
+  if (img) {
+    // Full-bleed object-cover crop
+    const scale = Math.max(S / img.naturalWidth, S / img.naturalHeight);
+    const dw = img.naturalWidth * scale;
+    const dh = img.naturalHeight * scale;
+    ctx.drawImage(img, (S - dw) / 2, (S - dh) / 2, dw, dh);
+
+    const topScrim = ctx.createLinearGradient(0, 0, 0, 240);
+    topScrim.addColorStop(0, "rgba(34,27,58,0.62)");
+    topScrim.addColorStop(1, "rgba(34,27,58,0)");
+    ctx.fillStyle = topScrim;
+    ctx.fillRect(0, 0, S, 240);
+
+    const botScrim = ctx.createLinearGradient(0, S - 360, 0, S);
+    botScrim.addColorStop(0, "rgba(34,27,58,0)");
+    botScrim.addColorStop(1, "rgba(34,27,58,0.68)");
+    ctx.fillStyle = botScrim;
+    ctx.fillRect(0, S - 360, S, 360);
+  } else {
+    const [c1, c2] = WISH_CARD_GRADIENTS[input.color] ?? WISH_CARD_GRADIENTS.sun;
+    const bg = ctx.createLinearGradient(0, 0, S, S);
+    bg.addColorStop(0, c1);
+    bg.addColorStop(1, c2);
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, S, S);
+  }
+
+  // Top row: avatar + sender name + relative time + HBD pill
+  const pad = 64;
+  ctx.fillStyle = img ? "rgba(255,253,248,0.94)" : "#2a1f4f";
+  ctx.beginPath();
+  ctx.arc(pad + 44, pad + 44, 44, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = img ? "#2a1f4f" : "#fffaf3";
+  ctx.font = `800 34px ${display}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(initialsFromName(input.senderName), pad + 44, pad + 46);
+
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = img ? "#ffffff" : "#2a1f4f";
+  ctx.font = `800 38px ${display}`;
+  ctx.fillText(input.senderName, pad + 112, pad + 40);
+  ctx.fillStyle = img ? "rgba(255,255,255,0.86)" : "#554c72";
+  ctx.font = `600 28px ${body}`;
+  const meta = input.relativeTime ? `${input.relativeTime} · ${input.positionLabel}` : input.positionLabel;
+  ctx.fillText(meta, pad + 112, pad + 78);
+
+  // HBD pill
+  const pillW = 186;
+  const pillH = 60;
+  ctx.fillStyle = img ? "rgba(255,241,184,0.96)" : "rgba(42,31,79,0.1)";
+  roundRect(ctx, S - pad - pillW, pad + 14, pillW, pillH, 30);
+  ctx.fill();
+  ctx.fillStyle = "#2a1f4f";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = `800 28px ${body}`;
+  ctx.fillText("🎂 HBD", S - pad - pillW / 2, pad + 44);
+
+  // Middle content
+  ctx.textBaseline = "alphabetic";
+  if (img) {
+    if (input.message.trim()) {
+      ctx.font = `700 38px ${body}`;
+      const lines = wrap(ctx, input.message.trim(), S - pad * 2 - 72).slice(0, 4);
+      const lh = 52;
+      const boxH = lines.length * lh + 56;
+      const boxY = S - 130 - boxH;
+      ctx.fillStyle = "rgba(255,253,248,0.94)";
+      roundRect(ctx, pad, boxY, S - pad * 2, boxH, 36);
+      ctx.fill();
+      ctx.fillStyle = "#221b3a";
+      ctx.textAlign = "center";
+      lines.forEach((l, i) => ctx.fillText(l, S / 2, boxY + 56 + i * lh));
+    }
+  } else {
+    ctx.textAlign = "center";
+    ctx.font = `148px ${body}`;
+    ctx.fillText("🎂", S / 2, input.message.trim() ? 420 : 570);
+
+    if (input.message.trim()) {
+      ctx.fillStyle = "#2a1f4f";
+      ctx.font = `700 44px ${body}`;
+      const lines = wrap(ctx, input.message.trim(), S - pad * 2 - 56).slice(0, 7);
+      const lh = 62;
+      const startY = Math.max(515, 650 - ((lines.length - 1) * lh) / 2);
+      lines.forEach((l, i) => ctx.fillText(l, S / 2, startY + i * lh));
+    }
+  }
+
+  // Footer
+  ctx.font = `700 26px ${body}`;
+  ctx.fillStyle = img ? "rgba(255,255,255,0.85)" : "rgba(85,76,114,0.8)";
+  ctx.textAlign = "left";
+  ctx.fillText(input.isPrivate ? "Private note" : "Bday Wall", pad, S - 52);
+  ctx.textAlign = "right";
+  ctx.fillText("bdap", S - pad, S - 52);
+
+  ctx.restore();
+
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Couldn't draw the card"))), "image/png"),
+  );
+}
+
 /** One tap: the share sheet on phones (Instagram shows up there), otherwise a download. */
 export async function shareStoryCard(blob: Blob, filename: string, title: string): Promise<"shared" | "downloaded" | "cancelled"> {
   const file = new File([blob], filename, { type: "image/png" });
@@ -196,13 +380,6 @@ export async function shareStoryCard(blob: Blob, filename: string, title: string
       if ((e as Error).name === "AbortError") return "cancelled";
     }
   }
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  downloadBlob(blob, filename);
   return "downloaded";
 }

@@ -5,6 +5,7 @@
 // Switch users with the demo switcher (bottom of every page in mock mode).
 
 import { addDays, birthdayInYear, daysBetween, formatISODayMonth, nextBirthday, parseISODate, timeIST, todayIST } from "@/lib/dates";
+import { aggregateWishReactions } from "@/lib/bday-wall";
 import { checkContribution, isPriority, pickWinner, splitAmount } from "@/lib/split";
 import { DECISION_WINDOW_DAYS, dueReminders, reminderText } from "@/lib/reminders";
 import { pickUpiAccount, autoPayersPerUpi } from "@/lib/upi";
@@ -18,6 +19,8 @@ import {
   type ExpenseStatus,
   type Poll,
   type WishColor,
+  type WishReactionEmoji,
+  type WishReactionsMap,
   type CreateRoomInput,
   type Member,
   type MemberStatus,
@@ -135,6 +138,13 @@ interface StoredWish {
 interface StoredNotification extends AppNotification {
   userId: string;
 }
+interface StoredWishReaction {
+  id: string;
+  wishId: string;
+  userId: string;
+  emoji: WishReactionEmoji;
+  createdAt: string;
+}
 interface Store {
   seededFor: string;
   profiles: StoredProfile[];
@@ -152,6 +162,7 @@ interface Store {
   expenses: StoredExpense[];
   expensePayments: { expenseId: string; userId: string; amount: number | null; paidAt: string | null; claimedAt?: string | null; rejectedAt?: string | null; recordedBy: string | null }[];
   wishes: StoredWish[];
+  wishReactions?: StoredWishReaction[];
   /** Birthdays an admin started by hand (optional: older saved demos don't have it). */
   started?: { roomId: string; userId: string; date: string }[];
 }
@@ -280,6 +291,12 @@ function seed(): Store {
       id: `wish-${i}`, celebrationId: riyaCel, authorId: authorId as string, message: message as string, isPrivate: isPrivate as boolean,
       color: color as WishColor, x: x as number, y: y as number, rotation: rotation as number, createdAt: now,
     })),
+    wishReactions: [
+      { id: "wr-0", wishId: "wish-0", userId: "u-kabir", emoji: "❤️", createdAt: now },
+      { id: "wr-1", wishId: "wish-0", userId: "u-aarav", emoji: "🎂", createdAt: now },
+      { id: "wr-2", wishId: "wish-1", userId: "u-f1", emoji: "🎉", createdAt: now },
+      { id: "wr-3", wishId: "wish-2", userId: "u-aarav", emoji: "🔥", createdAt: now },
+    ],
   };
 }
 
@@ -576,9 +593,9 @@ function cleanupDepartedCelebrations(store: Store, roomId: string, userId: strin
 }
 
 function toRoom(r: StoredRoom, m: StoredMembership): Room {
-  const admin = m.status === "approved" && isAdminRole(m.role);
+  const approved = m.status === "approved";
   return {
-    id: r.id, name: r.name, college: r.college ?? null, code: admin ? r.code : null, amountMode: r.amountMode, amount: r.amount,
+    id: r.id, name: r.name, college: r.college ?? null, code: approved ? r.code : null, amountMode: r.amountMode, amount: r.amount,
     payersPerUpi: r.payersPerUpi, remindWeekBefore: r.remindWeekBefore, remindDayBefore: r.remindDayBefore,
     remindOnDay: r.remindOnDay, remindWeekBeforeAt: r.remindWeekBeforeAt, remindDayBeforeAt: r.remindDayBeforeAt,
     remindOnDayAt: r.remindOnDayAt, sendBirthdayWish: r.sendBirthdayWish, autoCelebrate: r.autoCelebrate,
@@ -1496,7 +1513,50 @@ export const mockApi: DataApi = {
     const [, roomId, bdayId] = w.celebrationId.split(".");
     if (!(w.authorId === me || (isAdmin(store, roomId!, me) && bdayId !== me))) throw new DataError("not_allowed");
     store.wishes = store.wishes.filter((v) => v.id !== wishId);
+    store.wishReactions = (store.wishReactions ?? []).filter((r) => r.wishId !== wishId);
     persist(store);
+  },
+
+  async listWishReactions(wishIds): Promise<WishReactionsMap> {
+    if (wishIds.length === 0) return {};
+    const me = requireUser();
+    const store = load();
+    const today = todayIST();
+    const allowed = new Set<string>();
+    const requested = new Set(wishIds);
+    for (const w of store.wishes) {
+      if (!requested.has(w.id)) continue;
+      const [, roomId, bdayId, date] = w.celebrationId.split(".");
+      if (!roomId || !bdayId || !date || !isMember(store, roomId, me)) continue;
+      const isMe = bdayId === me;
+      if (isMe && today < date) continue;
+      if (!(isMe || !w.isPrivate || w.authorId === me)) continue;
+      allowed.add(w.id);
+    }
+    const rows = (store.wishReactions ?? []).filter((r) => allowed.has(r.wishId));
+    return delay(aggregateWishReactions(rows, me), 30);
+  },
+
+  async toggleWishReaction(wishId, emoji): Promise<boolean> {
+    const me = requireUser();
+    const store = load();
+    const w = store.wishes.find((v) => v.id === wishId);
+    if (!w) throw new DataError("not_found");
+    const [, roomId, bdayId, date] = w.celebrationId.split(".");
+    if (!roomId || !bdayId || !date || !isMember(store, roomId, me)) throw new DataError("not_allowed");
+    const isMe = bdayId === me;
+    if (isMe && todayIST() < date) throw new DataError("not_allowed");
+    if (!(isMe || !w.isPrivate || w.authorId === me)) throw new DataError("not_allowed");
+    const list = (store.wishReactions ??= []);
+    const idx = list.findIndex((r) => r.wishId === wishId && r.userId === me && r.emoji === emoji);
+    if (idx >= 0) {
+      list.splice(idx, 1);
+      persist(store);
+      return delay(false, 20);
+    }
+    list.push({ id: uid("wr"), wishId, userId: me, emoji, createdAt: new Date().toISOString() });
+    persist(store);
+    return delay(true, 20);
   },
 
   async myBirthdayWalls() {

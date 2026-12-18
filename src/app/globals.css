@@ -1463,3 +1463,99 @@
   color: var(--muted, #6b6385);
 }
 .pay-apps__group + .pay-apps { margin-top: 6px; }
+
+/* Bday Wall — square keepsake card stack + flying emoji reactions. */
+.bday-card-in {
+  animation: bday-pop-in 320ms var(--ease-pop) both;
+}
+.bday-card-fly-left {
+  animation: bday-fly-left 240ms var(--ease-out) forwards;
+}
+.bday-card-fly-right {
+  animation: bday-fly-right 240ms var(--ease-out) forwards;
+}
+.bday-emoji-fly {
+  animation: bday-emoji-fly 650ms var(--ease-pop) forwards;
+}
+.bday-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + 5.75rem);
+  z-index: 60;
+  transform: translateX(-50%);
+  animation: bday-toast-in 220ms var(--ease-pop) both;
+}
+@media (min-width: 768px) {
+  .bday-toast {
+    bottom: 2rem;
+  }
+}
+@keyframes bday-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+@keyframes bday-fly-left {
+  to {
+    opacity: 0;
+    transform: translateX(-115%) rotate(-12deg);
+  }
+}
+@keyframes bday-fly-right {
+  to {
+    opacity: 0;
+    transform: translateX(115%) rotate(12deg);
+  }
+}
+@keyframes bday-emoji-fly {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 60px) scale(0.6);
+  }
+  30% {
+    opacity: 1;
+    transform: translate(-50%, -18px) scale(1.45);
+  }
+  75% {
+    opacity: 1;
+    transform: translate(calc(34% - 10px), -110px) scale(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(38% - 10px), -120px) scale(0.7);
+  }
+}
+@keyframes bday-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bday-card-in,
+  .bday-card-fly-left,
+  .bday-card-fly-right,
+  .bday-toast {
+    animation: bday-fade 160ms linear both !important;
+  }
+  .bday-emoji-fly {
+    display: none !important;
+  }
+}
+@keyframes bday-fade {
+  from {
+    opacity: 0.4;
+  }
+  to {
+    opacity: 1;
+  }
+}

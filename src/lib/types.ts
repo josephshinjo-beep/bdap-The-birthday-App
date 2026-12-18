@@ -85,7 +85,7 @@ export interface Room {
   id: string;
   name: string;
   college: string | null;
-  /** Visible to admins only (null for members). */
+  /** Visible to approved members (null for pending/declined). */
   code: string | null;
   amountMode: AmountMode;
   amount: number | null;
@@ -336,6 +336,17 @@ export interface WishInput {
   color: WishColor;
   imageUrl?: string | null;
 }
+
+export const WISH_REACTION_EMOJIS = ["❤️", "🎂", "🎉", "🔥"] as const;
+export type WishReactionEmoji = (typeof WISH_REACTION_EMOJIS)[number];
+
+export interface WishReactionSummary {
+  emoji: WishReactionEmoji;
+  count: number;
+  mine: boolean;
+}
+
+export type WishReactionsMap = Record<string, WishReactionSummary[]>;
 
 export interface WallInfo {
   celebrationId: string;

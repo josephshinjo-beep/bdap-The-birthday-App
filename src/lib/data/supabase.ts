@@ -4,6 +4,7 @@
 
 import { addDays, todayIST } from "@/lib/dates";
 import { AVATARS_BUCKET, avatarStoragePath } from "@/lib/avatar-url";
+import { aggregateWishReactions } from "@/lib/bday-wall";
 import { sanitizeDbError } from "@/lib/db-error";
 import { googleAvatarFromMetadata, isAllowedAvatarUrl } from "@/lib/google-avatar";
 import { isAllowedMediaUrl, toProxyMediaUrl, type MediaBucket } from "@/lib/media-url";
@@ -28,6 +29,7 @@ import {
   type Session,
   type Surprise,
   type UpiAccount,
+  type WishReactionsMap,
 } from "@/lib/types";
 import type { DataApi } from "./api";
 
@@ -188,6 +190,12 @@ function roomSettingsRow(input: RoomSettingsInput): Row {
 }
 
 let channelSeq = 0;
+
+function isMissingWishReactionsError(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false;
+  if (error.code === "42P01" || error.code === "PGRST205") return true;
+  return /wish_reactions|schema cache|does not exist/i.test(error.message ?? "");
+}
 
 export const supabaseApi: DataApi = {
   mode: "supabase",
@@ -409,9 +417,9 @@ export const supabaseApi: DataApi = {
     const { data: r, error: rErr } = await sb().from("rooms").select("*").eq("id", roomId).maybeSingle();
     if (rErr) fail(rErr);
     if (!r) return null;
-    const admin = m.status === "approved" && isAdminRole(m.role);
+    const approved = m.status === "approved";
     return {
-      id: r.id, name: r.name, college: r.college ?? null, code: admin ? r.code : null, amountMode: r.amount_mode, amount: r.amount,
+      id: r.id, name: r.name, college: r.college ?? null, code: approved ? r.code : null, amountMode: r.amount_mode, amount: r.amount,
       payersPerUpi: r.payers_per_upi, remindWeekBefore: r.remind_week_before, remindDayBefore: r.remind_day_before,
       remindOnDay: r.remind_on_day, remindWeekBeforeAt: hhmm(r.remind_week_before_at, "18:00"),
       remindDayBeforeAt: hhmm(r.remind_day_before_at, "18:00"), remindOnDayAt: hhmm(r.remind_on_day_at, "07:30"),
@@ -851,6 +859,54 @@ export const supabaseApi: DataApi = {
     if (res.status === 404) return;
     const body = (await res.json().catch(() => null)) as { error?: string } | null;
     fail({ message: body?.error ?? (res.status === 401 ? "not_signed_in" : "unknown") });
+  },
+
+  async listWishReactions(wishIds): Promise<WishReactionsMap> {
+    if (wishIds.length === 0) return {};
+    const me = await uid();
+    const { data, error } = await sb()
+      .from("wish_reactions")
+      .select("wish_id, user_id, emoji")
+      .in("wish_id", wishIds);
+    if (error) {
+      // Migration may not be run yet: keep the UI working smoothly with local state.
+      if (isMissingWishReactionsError(error)) return {};
+      return {};
+    }
+    return aggregateWishReactions(
+      ((data as Row[] | null) ?? []).map((r) => ({
+        wishId: String(r.wish_id),
+        userId: String(r.user_id),
+        emoji: String(r.emoji),
+      })),
+      me,
+    );
+  },
+
+  async toggleWishReaction(wishId, emoji): Promise<boolean> {
+    const me = await uid();
+    const { data: deleted, error: delErr } = await sb()
+      .from("wish_reactions")
+      .delete()
+      .eq("wish_id", wishId)
+      .eq("user_id", me)
+      .eq("emoji", emoji)
+      .select("id");
+    if (delErr) {
+      if (isMissingWishReactionsError(delErr)) return true;
+      fail(delErr);
+    }
+    if (Array.isArray(deleted) && deleted.length > 0) return false;
+    const { error: insErr } = await sb()
+      .from("wish_reactions")
+      .insert({ wish_id: wishId, user_id: me, emoji });
+    if (insErr) {
+      if (isMissingWishReactionsError(insErr)) return true;
+      // Duplicate insert from rapid double-tap: treat as already reacted.
+      if (insErr.code === "23505") return true;
+      fail(insErr);
+    }
+    return true;
   },
 
   async myBirthdayWalls() {
