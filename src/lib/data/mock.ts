@@ -1576,12 +1576,52 @@ export const mockApi: DataApi = {
       const dates = new Set([birthdayInYear(month, day, Number(today.slice(0, 4)))]);
       for (const s of store.started ?? []) if (s.roomId === room.id && s.userId === me) dates.add(s.date);
       for (const date of dates) {
-        if (date > today || daysBetween(date, today) > 30) continue;
+        if (date > today) continue;
         const id = celebrationId(room.id, me, date);
         out.push({ celebrationId: id, roomId: room.id, roomName: room.name, date, wishCount: store.wishes.filter((w) => w.celebrationId === id).length });
       }
     }
-    return out;
+    return out.sort((a, b) => b.date.localeCompare(a.date));
+  },
+
+  async roomPastWalls(roomId) {
+    const me = currentUserId();
+    if (!me) return [];
+    const store = load();
+    if (!isMember(store, roomId, me)) throw new DataError("not_allowed");
+    const today = todayIST();
+    const out: {
+      celebrationId: string;
+      roomId: string;
+      birthdayUserId: string;
+      birthdayName: string;
+      avatarUrl: string | null;
+      date: string;
+      wishCount: number;
+      isMe: boolean;
+    }[] = [];
+    const seen = new Set<string>();
+    for (const w of store.wishes) {
+      if (seen.has(w.celebrationId)) continue;
+      const [, wRoomId, bdayId, date] = w.celebrationId.split(".");
+      if (wRoomId !== roomId || !bdayId || !date || date > today) continue;
+      if (!isMember(store, roomId, bdayId)) continue;
+      seen.add(w.celebrationId);
+      const profile = store.profiles.find((p) => p.id === bdayId);
+      if (!profile) continue;
+      const wishCount = store.wishes.filter((x) => x.celebrationId === w.celebrationId).length;
+      out.push({
+        celebrationId: w.celebrationId,
+        roomId,
+        birthdayUserId: bdayId,
+        birthdayName: profile.fullName,
+        avatarUrl: profile.avatarUrl ?? null,
+        date,
+        wishCount,
+        isMe: bdayId === me,
+      });
+    }
+    return out.sort((a, b) => b.date.localeCompare(a.date) || a.birthdayName.localeCompare(b.birthdayName));
   },
 
   async listNotifications() {

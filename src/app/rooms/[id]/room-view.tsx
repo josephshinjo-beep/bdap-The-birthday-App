@@ -12,8 +12,9 @@ import { buildRoomInviteUrl } from "@/lib/room-invite";
 import { useAsync } from "@/lib/use-async";
 import { useRoomRouteParams } from "@/lib/use-route-params";
 import { isAdminRole, type Celebration, type Member, type Room, type Session } from "@/lib/types";
-import { ChevronIcon, SettingsIcon, ShareIcon } from "@/components/icons";
+import { CalendarIcon, ChevronIcon, SettingsIcon, ShareIcon } from "@/components/icons";
 import { BirthdayCard, featured } from "@/components/birthday-card";
+import { WishesCalendar } from "@/components/wishes-calendar";
 
 export function RoomView() {
   return <AuthGate>{(s) => <RoomLoader session={s} />}</AuthGate>;
@@ -57,8 +58,9 @@ function RoomHome({ room, session }: { room: Room; session: Session }) {
   const initialTab = params.get("tab") as Tab | null;
   const [tab, setTab] = useState<Tab>(initialTab && TABS.includes(initialTab) ? initialTab : "upcoming");
   const walls = useAsync(() => data.myBirthdayWalls(), [session.userId]);
-  // Don't tell the birthday person their wall is "ready" while it's still empty.
-  const myWall = (walls.data ?? []).find((w) => w.roomId === room.id && w.wishCount > 0);
+  // Don't tell the birthday person their wall is "ready" while it's still empty or older than 30 days.
+  const today = todayIST();
+  const myWall = (walls.data ?? []).find((w) => w.roomId === room.id && w.wishCount > 0 && daysBetween(w.date, today) <= 30);
   const members = useAsync(() => data.listMembers(room.id), [room.id]);
   const celebrations = useAsync(() => data.upcomingCelebrations(room.id), [room.id]);
   const approved = useMemo(() => (members.data ?? []).filter((m) => m.status === "approved"), [members.data]);
@@ -295,11 +297,12 @@ function ShareRoomButton({ room }: { room: Room }) {
 }
 
 function Upcoming({ room, members, celebrations, me }: { room: Room; members: Member[]; celebrations: Celebration[]; me: string }) {
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const today = todayIST();
   const list = members
     .map((m) => ({ m, date: nextBirthday(m.birthMonth, m.birthDay, today) }))
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .slice(0, 12);
+    .filter(({ date }) => daysBetween(today, date) <= 30)
+    .sort((a, b) => a.date.localeCompare(b.date));
 
   return (
     <>
@@ -321,9 +324,29 @@ function Upcoming({ room, members, celebrations, me }: { room: Room; members: Me
           classmate&apos;s birthday is coming up — your own birthday stays hidden from you, so the surprise works.
         </EmptyState>
       )}
-      <h2 className="label">Coming up</h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="label">Coming up · next 30 days</h2>
+        <button
+          type="button"
+          onClick={() => setCalendarOpen((v) => !v)}
+          aria-expanded={calendarOpen}
+          className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition-colors ${
+            calendarOpen
+              ? "border-plum bg-plum text-on-plum"
+              : "border-line bg-surface text-plum hover:bg-surface-2"
+          }`}
+        >
+          <CalendarIcon className="text-[14px]" />
+          <span>{calendarOpen ? "Hide calendar" : "Past wishes"}</span>
+        </button>
+      </div>
+      {calendarOpen && <WishesCalendar roomId={room.id} />}
       {list.length === 0 ? (
-        <EmptyState title="No birthdays yet">Once classmates join, their birthdays show up here.</EmptyState>
+        <EmptyState title={members.length === 0 ? "No birthdays yet" : "No birthdays in the next 30 days"}>
+          {members.length === 0
+            ? "Once classmates join, their birthdays show up here."
+            : "Birthdays appear here once they are within 30 days."}
+        </EmptyState>
       ) : (
         <ul className="card dashed-list py-0">
           {list.map(({ m, date }) => {

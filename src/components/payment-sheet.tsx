@@ -7,14 +7,14 @@
 // on the web is best-effort only (see detectInstalledApps): detected apps
 // are listed first, but nothing is ever hidden on a negative result.
 // bdap never handles money; "I've paid" asks a moderator to confirm it.
-import QRCode from "qrcode";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { isIOS } from "./install-prompt";
 import { LockIcon } from "./icons";
+import { generateBrandedQrDataUrl } from "@/lib/qr-brand";
 import { buildUpiLink, formatRupees, openUpiAppLink, UPI_APPS, type UpiApp } from "@/lib/upi";
 import { playPaymentSound } from "@/lib/payment-sound";
 import { checkContribution } from "@/lib/split";
-import { BRAND } from "@/styles/brand-colors";
 
 type Step = "pay" | "sending" | "done";
 
@@ -138,7 +138,7 @@ export function PaymentSheet({
   useEffect(() => {
     if (!open) return;
     let live = true;
-    QRCode.toDataURL(link, { margin: 1, width: 480, errorCorrectionLevel: "M", color: { dark: BRAND.ink, light: BRAND.surface } })
+    generateBrandedQrDataUrl(link)
       .then((u) => live && setQr(u))
       .catch(() => live && setQr(null));
     return () => {
@@ -162,14 +162,15 @@ export function PaymentSheet({
     } catch {
       /* private mode */
     }
-    const t = setTimeout(() => firstButton.current?.focus(), 50);
+    const t = setTimeout(() => firstButton.current?.focus({ preventScroll: true }), 50);
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
+    const prevOverflow = document.documentElement.style.overflow;
     document.documentElement.style.overflow = "hidden";
     return () => {
       clearTimeout(t);
       window.removeEventListener("keydown", onKey);
-      document.documentElement.style.overflow = "";
+      document.documentElement.style.overflow = prevOverflow;
     };
   }, [open, onClose]);
 
@@ -187,7 +188,7 @@ export function PaymentSheet({
     };
   }, [open, openedApp]);
 
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
   async function paid() {
     if (tooLow) return setError(tooLow);
@@ -287,7 +288,7 @@ export function PaymentSheet({
     window.location.assign(openUpiAppLink(app, link, isAndroid));
   }
 
-  return (
+  return createPortal(
     <div className="pay-scrim" onClick={() => step !== "sending" && onClose()}>
       <div role="dialog" aria-modal="true" aria-labelledby="pay-title" className="pay-sheet" onClick={(e) => e.stopPropagation()}>
         <header className="pay-sheet__head">
@@ -477,6 +478,7 @@ export function PaymentSheet({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

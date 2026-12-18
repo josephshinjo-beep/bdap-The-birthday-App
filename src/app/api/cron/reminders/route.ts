@@ -34,7 +34,7 @@ async function run(request: NextRequest) {
   }
   const created = (data ?? []) as PendingPush[];
 
-  // Wall photos are only meant to live until the birthday is over. A failure
+  // Wall photos live for 1.5 years (548 days) after the birthday. A failure
   // here must never stop reminders, so it is reported separately.
   let cleanup: Awaited<ReturnType<typeof cleanupWishMedia>> | { error: string } = { expired: 0, removed: 0, orphans: 0 };
   try {

@@ -920,6 +920,24 @@ export const supabaseApi: DataApi = {
     return (data as Row[]).map((r) => ({ celebrationId: r.celebration_id, roomId: r.room_id, roomName: r.room_name, date: r.celebration_date, wishCount: r.wish_count }));
   },
 
+  async roomPastWalls(roomId) {
+    const { data, error } = await sb().rpc("room_past_walls", { p_room: roomId });
+    if (error) fail(error);
+    return (data as Row[]).map((r) => {
+      const avatar = toProxyMediaUrl(r.avatar_url);
+      return {
+        celebrationId: String(r.celebration_id),
+        roomId: String(r.room_id),
+        birthdayUserId: String(r.birthday_user_id),
+        birthdayName: String(r.birthday_name),
+        avatarUrl: isAllowedAvatarUrl(avatar) ? avatar : null,
+        date: String(r.celebration_date),
+        wishCount: Number(r.wish_count),
+        isMe: Boolean(r.is_me),
+      };
+    });
+  },
+
   async listNotifications() {
     const { data, error } = await sb().from("notifications").select("*").order("created_at", { ascending: false }).limit(50);
     if (error) fail(error);

@@ -140,3 +140,20 @@ export function TrashIcon(props: SVGProps<SVGSVGElement>) {
     </Svg>
   );
 }
+
+/** Calendar icon for past wishes / memories. */
+export function CalendarIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Svg {...props}>
+      <rect x="3" y="4" width="18" height="17" rx="3" />
+      <path d="M8 2v4" />
+      <path d="M16 2v4" />
+      <path d="M3 10h18" />
+      <path d="M8 14h.01" />
+      <path d="M12 14h.01" />
+      <path d="M16 14h.01" />
+      <path d="M8 17.5h.01" />
+      <path d="M12 17.5h.01" />
+    </Svg>
+  );
+}

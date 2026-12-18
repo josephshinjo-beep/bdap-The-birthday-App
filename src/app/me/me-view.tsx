@@ -9,11 +9,13 @@ import { useSession } from "@/components/providers";
 import { InstallCard, useInstall } from "@/components/install-prompt";
 import { PushPrompt } from "@/components/push-prompt";
 import { BackLink, ErrorNote, Page, SyncBadge } from "@/components/ui";
+import { CalendarIcon, ChevronIcon } from "@/components/icons";
 import { data } from "@/lib/data";
 import { useSyncScope } from "@/lib/offline-outbox";
 import { releaseDevice } from "@/lib/push-device";
 import { CONTACT_EMAILS, SUPPORT_EMAIL } from "@/lib/site";
 import { useAsync } from "@/lib/use-async";
+import { formatMemoryDate } from "@/lib/wishes-calendar";
 import type { Session } from "@/lib/types";
 
 export function MeView() {
@@ -27,6 +29,8 @@ function Me({ session }: { session: Session }) {
   const p = session.profile!;
   const profileSyncing = useSyncScope("profile");
   const updateStatus = useAsync(() => data.profileUpdateStatus(), [session.userId]);
+  const pastWalls = useAsync(() => data.myBirthdayWalls(), [session.userId]);
+  const myMemories = (pastWalls.data ?? []).filter((w) => w.wishCount > 0);
 
   return (
     <Page>
@@ -66,6 +70,33 @@ function Me({ session }: { session: Session }) {
           />
         </div>
       </section>
+
+      {myMemories.length > 0 && (
+        <section aria-labelledby="my-memories" className="flex flex-col gap-2">
+          <h2 id="my-memories" className="label flex items-center gap-1.5">
+            <CalendarIcon className="text-[14px]" /> Past birthday walls
+          </h2>
+          <ul className="card dashed-list py-0">
+            {myMemories.map((w) => (
+              <li key={w.celebrationId} className="py-2.5">
+                <Link
+                  href={`/rooms/${w.roomId}/wall/${w.celebrationId}`}
+                  className="flex items-center justify-between gap-2 text-left transition-colors hover:text-accent"
+                >
+                  <span className="min-w-0">
+                    <b className="block truncate text-sm text-plum">{w.roomName}</b>
+                    <span className="text-xs text-muted">
+                      {formatMemoryDate(w.date)} · {w.wishCount} {w.wishCount === 1 ? "wish" : "wishes"}
+                    </span>
+                  </span>
+                  <ChevronIcon className="shrink-0 text-xl text-muted" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <p className="hint text-[11px]">Photos stay for 1.5 years after each birthday. Written wishes stay.</p>
+        </section>
+      )}
 
       <ChangePassword />
 

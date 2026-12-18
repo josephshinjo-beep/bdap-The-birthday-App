@@ -118,6 +118,8 @@ export function withCache(api: DataApi): DataApi {
 
     myBirthdayWalls: () => staleWhileRevalidate(mine("myWalls"), TTL.walls, () => api.myBirthdayWalls()),
 
+    roomPastWalls: (roomId) => staleWhileRevalidate(mine("pastWalls", roomId), TTL.walls, () => api.roomPastWalls(roomId)),
+
     listUpiAccounts: (roomId) => staleWhileRevalidate(mine("upi", roomId), TTL.upi, () => api.listUpiAccounts(roomId)),
 
     listUpiChoices: (roomId) => staleWhileRevalidate(mine("upiChoices", roomId), TTL.upi, () => api.listUpiChoices(roomId)),

@@ -7,6 +7,7 @@ import type {
   CelebrationDetailsInput,
   Expense,
   ExpenseInput,
+  PastWall,
   Poll,
   PollOptionInput,
   WallInfo,
@@ -137,8 +138,10 @@ export interface DataApi {
   listWishReactions(wishIds: string[]): Promise<WishReactionsMap>;
   /** Toggle an emoji reaction on a wish for the current user. Returns true if now reacted. */
   toggleWishReaction(wishId: string, emoji: WishReactionEmoji): Promise<boolean>;
-  /** The caller's own walls from the last 30 days (for the "your wall is ready" banner). */
+  /** The caller's own past birthday walls (newest first). */
   myBirthdayWalls(): Promise<{ celebrationId: string; roomId: string; roomName: string; date: string; wishCount: number }[]>;
+  /** Past birthday walls in a room that have at least one wish (for the memories calendar). */
+  roomPastWalls(roomId: string): Promise<PastWall[]>;
 
   // notifications
   listNotifications(): Promise<AppNotification[]>;

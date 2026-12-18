@@ -1,7 +1,10 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { todayIST } from "@/lib/dates";
+import { addDays, todayIST } from "@/lib/dates";
 import { WISH_MEDIA_BUCKET, wishMediaPath } from "@/lib/wish-media-url";
+
+/** Keep birthday wall photos for 1.5 years (548 days) after the birthday. */
+export const WISH_PHOTO_RETENTION_DAYS = 548;
 
 interface SweepResult {
   expired: number;
@@ -20,18 +23,20 @@ async function removeInChunks(admin: SupabaseClient, paths: string[]) {
 }
 
 /**
- * Delete wall photos/stickers once the birthday is over, plus any files whose
- * note was deleted. Runs from /api/cron/reminders; safe to call repeatedly.
+ * Delete wall photos/stickers once 1.5 years (548 days) have passed since the
+ * birthday, plus any files whose note was deleted. Runs from /api/cron/reminders;
+ * safe to call repeatedly.
  */
 export async function cleanupWishMedia(admin: SupabaseClient): Promise<SweepResult> {
   const result: SweepResult = { expired: 0, removed: 0, orphans: 0 };
+  const cutoff = addDays(todayIST(), -WISH_PHOTO_RETENTION_DAYS);
 
-  // 1. Pictures on walls whose date has passed.
+  // 1. Pictures on walls older than 1.5 years.
   const { data: expired, error } = await admin
     .from("wishes")
     .select("id, image_url, celebrations!inner(celebration_date)")
     .not("image_url", "is", null)
-    .lt("celebrations.celebration_date", todayIST());
+    .lt("celebrations.celebration_date", cutoff);
   if (error) {
     // Before the wish-photos migration the column doesn't exist: nothing to do.
     if (error.code === "42703") return result;

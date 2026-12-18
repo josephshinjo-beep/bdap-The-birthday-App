@@ -287,7 +287,7 @@ export function UpiFields({
       </div>
       <div className="flex flex-col gap-3">
         <div>
-          <span className="label" id={ids.qr}>Upload UPI QR (auto-fills details)</span>
+          <span className="label" id={ids.qr}>Optional: upload UPI QR (auto-fills details)</span>
           <div className="flex items-center gap-2">
             {draft.qrImageUrl && (
               // eslint-disable-next-line @next/next/no-img-element
@@ -310,7 +310,7 @@ export function UpiFields({
             )}
             <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
           </div>
-          <p className="hint mt-1">Upload a QR image or screenshot to fill UPI ID &amp; name automatically — or skip and enter them below.</p>
+          <p className="hint mt-1">Dynamic QRs with the bdap logo are generated automatically from your UPI ID — nothing is saved unless you upload a QR image.</p>
           {qrNote && <p className="mt-1 text-xs font-bold text-ok" role="status">{qrNote}</p>}
           <ErrorNote>{error}</ErrorNote>
         </div>

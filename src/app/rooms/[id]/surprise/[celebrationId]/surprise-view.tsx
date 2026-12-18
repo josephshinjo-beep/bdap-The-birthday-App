@@ -120,7 +120,13 @@ function SurpriseFlow({ room, celebration, onChanged }: { room: Room; celebratio
   const paySyncing = useSyncScope(`pay:${celebration.id}`);
 
   useEffect(() => {
-    if (localStorage.getItem(UNWRAP_KEY(celebration.id)) !== "1") return;
+    let saved = false;
+    try {
+      saved = localStorage.getItem(UNWRAP_KEY(celebration.id)) === "1";
+    } catch {
+      /* private mode */
+    }
+    if (!saved) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setAlreadyOpened(true);
     data
@@ -274,7 +280,9 @@ function SurpriseFlow({ room, celebration, onChanged }: { room: Room; celebratio
                       // Let the "Sent for approval" tick land, then head to the wall to leave a note.
                       if (!routedToWall.current) {
                         routedToWall.current = true;
-                        setTimeout(() => router.push(`/rooms/${room.id}/wall/${celebration.id}?paid=1`), 1800);
+                        timersRef.current.push(
+                          setTimeout(() => router.push(`/rooms/${room.id}/wall/${celebration.id}?paid=1`), 1800),
+                        );
                       }
                     }
                     setPoolTick((t) => t + 1);

@@ -318,7 +318,7 @@ export interface Wish {
   authorId: string;
   authorName: string;
   message: string;
-  /** A photo or sticker uploaded with the note (removed after the birthday). */
+  /** A photo or sticker uploaded with the note (kept for 1.5 years after the birthday). */
   imageUrl: string | null;
   /** Only the birthday person (and the author) can read it. */
   isPrivate: boolean;
@@ -347,6 +347,18 @@ export interface WishReactionSummary {
 }
 
 export type WishReactionsMap = Record<string, WishReactionSummary[]>;
+
+export interface PastWall {
+  celebrationId: string;
+  roomId: string;
+  birthdayUserId: string;
+  birthdayName: string;
+  avatarUrl: string | null;
+  /** ISO date YYYY-MM-DD in Asia/Kolkata. */
+  date: string;
+  wishCount: number;
+  isMe: boolean;
+}
 
 export interface WallInfo {
   celebrationId: string;
