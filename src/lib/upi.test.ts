@@ -159,13 +159,21 @@ describe("openUpiAppLink", () => {
   it("just opens the app on Android via browsable scheme, no params, no Play Store fallback", () => {
     for (const app of UPI_APPS.filter((a) => !a.prefillWorks)) {
       const out = openUpiAppLink(app, link, true);
-      expect(out).toContain(`package=${app.package}`);
-      expect(out).toContain(`scheme=${app.scheme}`);
+      expect(out).toBe(`intent://${app.openPath}#Intent;scheme=${app.scheme};package=${app.package};end`);
       expect(out).not.toContain("browser_fallback_url");
       expect(out).not.toContain("play.google.com");
       expect(out).not.toContain("pa=");
       expect(out).not.toContain("am=");
     }
+  });
+  it("Google Pay uses tez://upi/pay (bare tez://open does not resolve)", () => {
+    const gpay = UPI_APPS.find((a) => a.id === "gpay")!;
+    expect(openUpiAppLink(gpay, link, true)).toBe(
+      "intent://upi/pay#Intent;scheme=tez;package=com.google.android.apps.nbu.paisa.user;end",
+    );
+  });
+  it("every app has a self-hosted icon", () => {
+    for (const app of UPI_APPS) expect(app.icon).toMatch(/^\/upi-icons\/[a-z]+\.svg$/);
   });
   it("keeps Navi's prefilled link", () => {
     const navi = UPI_APPS.find((a) => a.id === "navi")!;

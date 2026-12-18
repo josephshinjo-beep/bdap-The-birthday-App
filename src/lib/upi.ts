@@ -192,16 +192,30 @@ export interface UpiApp {
   prefillWorks: boolean;
   /** Browsable deep-link scheme the app registers (for just opening it). */
   scheme: string;
+  /**
+   * Host/path the app's browsable activity expects after the scheme.
+   * Google Pay needs tez://upi/pay — a bare tez://open does not resolve
+   * and Chrome leaves the payer on the page / Play Store.
+   */
+  openPath: string;
+  /** Self-hosted official brand mark (public/upi-icons). */
+  icon: string;
+  /**
+   * PaymentRequest payment-method identifier for best-effort installed
+   * detection via canMakePayment (Android Chrome). Null when the app has
+   * no well-known identifier — it is then never reported as detected.
+   */
+  paymentMethod: string | null;
 }
 
 /** UPI apps shown in the payment sheet's "choose your UPI app" grid. */
 export const UPI_APPS: UpiApp[] = [
-  { id: "gpay", name: "Google Pay", package: "com.google.android.apps.nbu.paisa.user", color: "#1a73e8", initial: "G", prefillWorks: false, scheme: "tez" },
-  { id: "phonepe", name: "PhonePe", package: "com.phonepe.app", color: "#5f259f", initial: "Pe", prefillWorks: false, scheme: "phonepe" },
-  { id: "paytm", name: "Paytm", package: "net.one97.paytm", color: "#00b9f1", initial: "P", prefillWorks: false, scheme: "paytmmp" },
-  { id: "bhim", name: "BHIM", package: "in.org.npci.upiapp", color: "#e86a17", initial: "B", prefillWorks: false, scheme: "upi" },
-  { id: "navi", name: "Navi", package: NAVI_PACKAGE, color: "#0f7b6c", initial: "N", prefillWorks: true, scheme: "upi" },
-  { id: "amazonpay", name: "Amazon Pay", package: "com.amazon.mShop.android.shopping", color: "#ff9900", initial: "a", prefillWorks: false, scheme: "amzn" },
+  { id: "gpay", name: "Google Pay", package: "com.google.android.apps.nbu.paisa.user", color: "#1a73e8", initial: "G", prefillWorks: false, scheme: "tez", openPath: "upi/pay", icon: "/upi-icons/googlepay.svg", paymentMethod: "https://tez.google.com/pay" },
+  { id: "phonepe", name: "PhonePe", package: "com.phonepe.app", color: "#5f259f", initial: "Pe", prefillWorks: false, scheme: "phonepe", openPath: "pay", icon: "/upi-icons/phonepe.svg", paymentMethod: "https://mercury.phonepe.com/transact/p2p" },
+  { id: "paytm", name: "Paytm", package: "net.one97.paytm", color: "#00b9f1", initial: "P", prefillWorks: false, scheme: "paytmmp", openPath: "pay", icon: "/upi-icons/paytm.svg", paymentMethod: "https://paytm.com/payments" },
+  { id: "bhim", name: "BHIM", package: "in.org.npci.upiapp", color: "#e86a17", initial: "B", prefillWorks: false, scheme: "bhim", openPath: "pay", icon: "/upi-icons/bhim.svg", paymentMethod: null },
+  { id: "navi", name: "Navi", package: NAVI_PACKAGE, color: "#0f7b6c", initial: "N", prefillWorks: true, scheme: "upi", openPath: "pay", icon: "/upi-icons/navi.svg", paymentMethod: null },
+  { id: "amazonpay", name: "Amazon Pay", package: "com.amazon.mShop.android.shopping", color: "#ff9900", initial: "a", prefillWorks: false, scheme: "amazonpay", openPath: "pay", icon: "/upi-icons/amazonpay.svg", paymentMethod: null },
 ];
 
 /**
@@ -230,8 +244,9 @@ export function openUpiAppLink(app: UpiApp, upiLink: string, android: boolean): 
   if (!android) return upiLink;
   // Chrome only launches BROWSABLE activities from intent URLs: a MAIN/
   // LAUNCHER intent does not resolve and Chrome falls back to the Play
-  // Store even when the app is installed. The app's own browsable scheme,
-  // pinned to its package, opens the app itself. No fallback URL: that is
-  // what sent payers to the Play Store.
-  return `intent://open#Intent;scheme=${app.scheme};package=${app.package};end`;
+  // Store even when the app is installed. The app's own browsable scheme
+  // + the host/path its activity expects (Google Pay: tez://upi/pay),
+  // pinned to its package, opens the app itself. No payment params and
+  // no fallback URL: that is what sent payers to the Play Store.
+  return `intent://${app.openPath}#Intent;scheme=${app.scheme};package=${app.package};end`;
 }
