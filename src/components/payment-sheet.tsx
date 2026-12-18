@@ -1,12 +1,14 @@
 "use client";
-// A UPI checkout sheet: payee, amount, the QR (Save QR / Copy UPI ID), "Pay with Navi", and "I've paid".
-// bdap never handles money: the UPI app pays the payee directly, and "I've paid" asks
-// a moderator to confirm it. After that the sheet shows a short submitted state and closes.
+// A UPI checkout sheet, gateway-style: choose your UPI app, or scan the QR.
+// Payees are personal UPI IDs: GPay/PhonePe/Paytm block link payments to them
+// (UPI Risk Policy), so tapping an app copies the UPI ID first, then opens the
+// app — paste the ID, enter the amount, PIN. Navi usually prefills directly.
+// bdap never handles money; "I've paid" asks a moderator to confirm it.
 import QRCode from "qrcode";
 import { useEffect, useRef, useState } from "react";
 import { isIOS } from "./install-prompt";
 import { LockIcon } from "./icons";
-import { buildUpiLink, formatRupees, naviLink } from "@/lib/upi";
+import { buildUpiLink, formatRupees, UPI_APPS, upiAppLink, type UpiApp } from "@/lib/upi";
 import { playPaymentSound } from "@/lib/payment-sound";
 import { checkContribution } from "@/lib/split";
 import { BRAND } from "@/styles/brand-colors";
@@ -52,17 +54,25 @@ export function PaymentSheet({
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState<"idle" | "saving" | "saved" | "failed">("idle");
   const [qr, setQr] = useState<string | null>(null);
+  const [copiedWhat, setCopiedWhat] = useState<"id" | "amount" | null>(null);
+  const [openedApp, setOpenedApp] = useState<UpiApp | null>(null);
+  const [returned, setReturned] = useState(false);
+  const [lastAppId, setLastAppId] = useState<string | null>(null);
   const firstButton = useRef<HTMLButtonElement>(null);
 
   const tooLow = minAmount != null && amount != null ? checkContribution(amount, minAmount) : null;
   const link = buildUpiLink({ upiId: payee.upiId, payeeName: payee.name, amount, note });
-  // Navi pays personal UPI IDs from a link; other apps block it (UPI Risk Policy).
   // The sheet only renders once opened (after hydration), so reading navigator is safe.
-  const appLink = naviLink(link, typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent));
-  const qrSrc = payee.qrImageUrl ?? qr;
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
+  const isAndroid = /Android/i.test(ua);
+  const isMobile = isAndroid || isIOS();
+  // Dynamic QR with the amount prefilled always wins; the uploaded static QR
+  // (no amount) is only a fallback if generation fails.
+  const qrSrc = qr ?? payee.qrImageUrl;
+  const apps = [...UPI_APPS].sort((a, b) => Number(b.id === lastAppId) - Number(a.id === lastAppId));
 
   useEffect(() => {
-    if (!open || payee.qrImageUrl) return;
+    if (!open) return;
     let live = true;
     QRCode.toDataURL(link, { margin: 1, width: 480, errorCorrectionLevel: "M", color: { dark: BRAND.ink, light: BRAND.surface } })
       .then((u) => live && setQr(u))
@@ -70,7 +80,7 @@ export function PaymentSheet({
     return () => {
       live = false;
     };
-  }, [open, link, payee.qrImageUrl]);
+  }, [open, link]);
 
   useEffect(() => {
     if (!open) return;
@@ -78,6 +88,13 @@ export function PaymentSheet({
     setStep("pay");
     setError(null);
     setEditing(false);
+    setOpenedApp(null);
+    setReturned(false);
+    try {
+      setLastAppId(localStorage.getItem("bdap-upi-app"));
+    } catch {
+      /* private mode */
+    }
     const t = setTimeout(() => firstButton.current?.focus(), 50);
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -88,6 +105,20 @@ export function PaymentSheet({
       document.documentElement.style.overflow = "";
     };
   }, [open, onClose]);
+
+  // Coming back from a UPI app: nudge towards "I've paid".
+  useEffect(() => {
+    if (!open || !openedApp) return;
+    const onVis = () => {
+      if (document.visibilityState === "visible") setReturned(true);
+    };
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("focus", onVis);
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("focus", onVis);
+    };
+  }, [open, openedApp]);
 
   if (!open) return null;
 
@@ -133,14 +164,58 @@ export function PaymentSheet({
     }
   }
 
-  async function copy() {
+  async function copyText(text: string): Promise<boolean> {
     try {
-      await navigator.clipboard.writeText(payee.upiId);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      await navigator.clipboard.writeText(text);
+      return true;
     } catch {
-      /* clipboard blocked: the ID is still on screen */
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand("copy");
+        ta.remove();
+        return ok;
+      } catch {
+        return false;
+      }
     }
+  }
+
+  async function copy() {
+    if (await copyText(payee.upiId)) {
+      setCopied(true);
+      setCopiedWhat("id");
+      setTimeout(() => setCopied(false), 1500);
+    }
+  }
+
+  async function copyAmount() {
+    if (amount == null) return;
+    if (await copyText(String(amount))) {
+      setCopiedWhat("amount");
+      setTimeout(() => setCopiedWhat(null), 1500);
+    }
+  }
+
+  // Copy-first, then open the app: if the app blocks the prefilled link
+  // (personal UPI ID), the payer just pastes the ID and enters the amount.
+  async function openApp(app: UpiApp) {
+    if (tooLow) return setError(tooLow);
+    await copyText(payee.upiId);
+    setOpenedApp(app);
+    setReturned(false);
+    try {
+      localStorage.setItem("bdap-upi-app", app.id);
+    } catch {
+      /* private mode */
+    }
+    setTimeout(() => {
+      window.location.href = upiAppLink(app, link, isAndroid);
+    }, 450);
   }
 
   return (
@@ -211,6 +286,44 @@ export function PaymentSheet({
               )}
             </div>
 
+            {isMobile && (
+              <section aria-label="Choose your UPI app">
+                <p className="label">Choose your UPI app</p>
+                <div className="pay-apps">
+                  {apps.map((app, i) => (
+                    <button
+                      key={app.id}
+                      ref={i === 0 ? firstButton : undefined}
+                      type="button"
+                      className={`pay-app ${app.id === lastAppId ? "pay-app--last" : ""}`}
+                      onClick={() => void openApp(app)}
+                      aria-label={`Pay with ${app.name}. Copies the UPI ID, then opens ${app.name}.`}
+                    >
+                      <span className="pay-app__icon" style={{ background: app.color }} aria-hidden="true">
+                        {app.initial}
+                      </span>
+                      <span className="pay-app__name">{app.name}</span>
+                      {app.id === lastAppId && <span className="pay-app__tag">Last used</span>}
+                      {app.prefillWorks && <span className="pay-app__tag pay-app__tag--ok">Prefills amount</span>}
+                    </button>
+                  ))}
+                </div>
+                <ol className="pay-steps">
+                  <li><b>1</b> Tap your app — UPI ID copies automatically</li>
+                  <li><b>2</b> In the app, paste the ID in search / pay-to</li>
+                  <li><b>3</b> Enter {amount ? formatRupees(amount) : "the amount"} and your PIN</li>
+                </ol>
+                <p className="mt-2 text-center text-[13px] font-bold text-plum" role="status" aria-live="polite">
+                  {openedApp
+                    ? returned
+                      ? `Done paying in ${openedApp.name}? Tap "I've paid" below.`
+                      : `UPI ID copied ✓ Paste it in ${openedApp.name}, enter ${amount ? formatRupees(amount) : "the amount"}.`
+                    : "Some apps block prefilled links to personal UPI IDs — paste works everywhere."}
+                </p>
+              </section>
+            )}
+
+            <div className="pay-sheet__or">{isMobile ? "or scan the QR" : "Scan with any UPI app"}</div>
             <div className="flex flex-col items-center gap-3">
               <div className="rounded-md border border-line bg-surface p-2">
                 {qrSrc ? (
@@ -220,13 +333,19 @@ export function PaymentSheet({
                   <div className="h-[200px] w-[200px]" />
                 )}
               </div>
+              <p className="-mt-1 text-xs font-bold text-muted">{amount ? `Amount prefilled: ${formatRupees(amount)}` : "Enter any amount in your UPI app"}</p>
               <div className="grid w-full grid-cols-2 gap-2">
-                <button ref={firstButton} type="button" className="btn" disabled={!qrSrc || saved === "saving"} onClick={saveQr}>
+                <button ref={isMobile ? undefined : firstButton} type="button" className="btn" disabled={!qrSrc || saved === "saving"} onClick={saveQr}>
                   {saved === "saving" ? "Saving…" : saved === "saved" ? "Saved ✓" : "Save QR"}
                 </button>
                 <button type="button" className="btn-secondary" onClick={copy}>
-                  {copied ? "Copied ✓" : "Copy UPI ID"}
+                  {copied && copiedWhat === "id" ? "Copied ✓" : "Copy UPI ID"}
                 </button>
+                {amount != null && (
+                  <button type="button" className="btn-secondary col-span-2" onClick={copyAmount}>
+                    {copiedWhat === "amount" ? "Amount copied ✓" : `Copy amount ${formatRupees(amount)}`}
+                  </button>
+                )}
               </div>
               <p className="text-center text-[13px] text-muted" role="status">
                 {saved === "failed"
@@ -235,22 +354,12 @@ export function PaymentSheet({
               </p>
             </div>
 
-            <div className="pay-sheet__or">or</div>
-            <a
-              href={tooLow ? undefined : appLink}
-              aria-disabled={tooLow ? true : undefined}
-              className={`btn-secondary w-full ${tooLow ? "pointer-events-none opacity-50" : ""}`}
-            >
-              Pay {amount ? formatRupees(amount) : ""} with Navi
-            </a>
-            <p className="-mt-2 text-center text-xs text-muted">No Navi? Use the QR.</p>
-
             {error && (
               <p className="text-center text-sm font-bold text-danger" role="alert">
                 {error}
               </p>
             )}
-            <button type="button" className="btn-secondary w-full" onClick={paid}>
+            <button type="button" className={`${returned ? "btn" : "btn-secondary"} w-full`} onClick={paid}>
               I&apos;ve paid
             </button>
             <p className="text-center text-xs text-muted">Money goes straight over UPI. A moderator confirms it.</p>
