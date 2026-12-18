@@ -1,6 +1,7 @@
 "use client";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import Link from "next/link";
 import { useSession } from "@/components/providers";
 import { Turnstile } from "@/components/turnstile";
 import { ErrorNote, Page } from "@/components/ui";
@@ -26,7 +27,9 @@ export function LoginView() {
   const router = useRouter();
   const { session, loading, refresh } = useSession();
 
-  const ids = { email: useId(), pass: useId() };
+  const ids = { email: useId(), emailError: useId(), pass: useId(), passError: useId() };
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passRef = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState<Step>("email");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -37,6 +40,23 @@ export function LoginView() {
   const [turnstileKey, setTurnstileKey] = useState(0);
   const urlErr = params.get("error");
   const [error, setError] = useState<string | null>(urlErr ? URL_ERROR[urlErr] ?? "Sign-in didn't finish. Please try again." : null);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [passError, setPassError] = useState<string | null>(null);
+  const needsCheck = Boolean(TURNSTILE_SITE_KEY) && !token;
+  const intent = params.get("intent");
+  const heading =
+    intent === "create" || next === "/create"
+      ? <>Create your <span className="hl">room</span></>
+      : intent === "join" || next === "/join"
+        ? <>Join your <span className="hl">room</span></>
+        : next.startsWith("/rooms")
+          ? <>Log in to see your <span className="hl">rooms</span></>
+          : <>Log in to <span className="hl">bdap</span></>;
+
+  function onToken(t: string | null) {
+    setToken(t);
+    if (t) setError((e) => (e && e.includes("quick check") ? null : e));
+  }
 
   function resetTurnstile() {
     setToken(null);
@@ -61,9 +81,14 @@ export function LoginView() {
   async function submitEmail(e?: React.FormEvent) {
     e?.preventDefault();
     const target = normalizedEmail();
-    if (!isValidEmail(target)) return setError("Enter a valid email address.");
+    if (!isValidEmail(target)) {
+      setEmailError(email.trim() ? "Enter a valid email address." : "Enter your email address.");
+      emailRef.current?.focus();
+      return;
+    }
+    setEmailError(null);
     if (TURNSTILE_SITE_KEY && !token && step === "email") {
-      return setError("Please finish the quick check below, then continue.");
+      return setError("Please finish the quick check, then continue.");
     }
     setBusy(true);
     setError(null);
@@ -93,9 +118,14 @@ export function LoginView() {
 
   async function submitPassword(e: React.FormEvent) {
     e.preventDefault();
-    if (!password) return setError("Enter your password.");
+    if (!password) {
+      setPassError("Enter your password.");
+      passRef.current?.focus();
+      return;
+    }
+    setPassError(null);
     if (TURNSTILE_SITE_KEY && !token) {
-      return setError("Please finish the quick check below, then try again.");
+      return setError("Please finish the quick check, then try again.");
     }
     setBusy(true);
     setError(null);
@@ -118,7 +148,7 @@ export function LoginView() {
 
   async function sendResetLink() {
     if (TURNSTILE_SITE_KEY && !token) {
-      return setError("Please finish the quick check below, then try again.");
+      return setError("Please finish the quick check, then try again.");
     }
     setBusy(true);
     setError(null);
@@ -142,7 +172,7 @@ export function LoginView() {
 
   async function google() {
     if (TURNSTILE_SITE_KEY) {
-      if (!token) return setError("Please finish the quick check below, then try again.");
+      if (!token) return setError("Please finish the quick check, then try again.");
       setBusy(true);
       setError(null);
       try {
@@ -181,46 +211,28 @@ export function LoginView() {
     resetTurnstile();
   }
 
+  const turnstileBlock = TURNSTILE_SITE_KEY ? (
+    <div className="w-full">
+      <Turnstile key={turnstileKey} siteKey={TURNSTILE_SITE_KEY} onToken={onToken} />
+      {needsCheck && <p className="hint mt-1 text-center">Finish the quick check to continue.</p>}
+    </div>
+  ) : null;
+
   return (
     <Page narrow>
-      <div className="card enter mt-4 flex flex-col items-center gap-1 p-6 text-center">
+      <div className="card enter mt-2 flex flex-col items-center gap-1 p-5 text-center">
         <div className="float">
-          <GiftArt size={110} />
+          <GiftArt size={64} />
         </div>
 
         {step === "email" && (
           <>
-            <h1 className="a-h mt-3">
-              Log in to <span className="hl">bdap</span>
-            </h1>
-            <p className="a-sub">Enter your email to get started or sign back in.</p>
+            <h1 className="a-h mt-2">{heading}</h1>
+            <p className="a-sub">Continue with Google, or enter your email — new here? We&apos;ll email a magic link to verify you and set your password.</p>
 
-            <form onSubmit={submitEmail} className="mt-4 flex w-full flex-col gap-3 text-left" noValidate>
-              <div>
-                <label htmlFor={ids.email} className="label">Email</label>
-                <input
-                  id={ids.email}
-                  type="email"
-                  className="field"
-                  autoComplete="email"
-                  inputMode="email"
-                  placeholder="you@college.edu"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-              </div>
-              <button type="submit" className="btn w-full" disabled={busy}>
-                {busy ? "Checking…" : "Continue with email"}
-              </button>
-            </form>
+            <div className="mt-4 w-full">{turnstileBlock}</div>
 
-            <div className="my-3 flex w-full items-center gap-3 text-xs font-bold uppercase tracking-wider text-muted">
-              <span className="h-px flex-1 bg-line" />
-              or
-              <span className="h-px flex-1 bg-line" />
-            </div>
-
-            <button type="button" onClick={google} disabled={busy} className="btn-secondary w-full">
+            <button type="button" onClick={google} disabled={busy || needsCheck} className="btn w-full">
               <svg aria-hidden="true" width="20" height="20" viewBox="0 0 48 48">
                 <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
                 <path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
@@ -229,6 +241,40 @@ export function LoginView() {
               </svg>
               {busy ? "Opening Google…" : "Continue with Google"}
             </button>
+
+            <div className="my-3 flex w-full items-center gap-3 text-xs font-bold uppercase tracking-wider text-muted">
+              <span className="h-px flex-1 bg-line" />
+              or
+              <span className="h-px flex-1 bg-line" />
+            </div>
+
+            <form onSubmit={submitEmail} className="flex w-full flex-col gap-3 text-left" noValidate>
+              <div>
+                <label htmlFor={ids.email} className="label">Email</label>
+                <input
+                  id={ids.email}
+                  ref={emailRef}
+                  type="email"
+                  className="field"
+                  autoComplete="email"
+                  inputMode="email"
+                  placeholder="you@college.edu"
+                  value={email}
+                  aria-invalid={emailError ? true : undefined}
+                  aria-describedby={emailError ? ids.emailError : undefined}
+                  onChange={(e) => { setEmail(e.target.value); setEmailError(null); }}
+                />
+                {emailError && (
+                  <p id={ids.emailError} role="alert" className="mt-1.5 flex items-start gap-1.5 text-sm font-bold text-danger">
+                    <span aria-hidden="true">!</span>
+                    <span>{emailError}</span>
+                  </p>
+                )}
+              </div>
+              <button type="submit" className="btn-secondary w-full" disabled={busy || needsCheck}>
+                {busy ? "Checking…" : "Continue with email"}
+              </button>
+            </form>
           </>
         )}
 
@@ -257,15 +303,25 @@ export function LoginView() {
                 </div>
                 <input
                   id={ids.pass}
+                  ref={passRef}
                   type={showPass ? "text" : "password"}
                   className="field"
                   autoComplete="current-password"
                   autoFocus
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  aria-invalid={passError ? true : undefined}
+                  aria-describedby={passError ? ids.passError : undefined}
+                  onChange={(e) => { setPassword(e.target.value); setPassError(null); }}
                 />
+                {passError && (
+                  <p id={ids.passError} role="alert" className="mt-1.5 flex items-start gap-1.5 text-sm font-bold text-danger">
+                    <span aria-hidden="true">!</span>
+                    <span>{passError}</span>
+                  </p>
+                )}
               </div>
-              <button type="submit" className="btn w-full" disabled={busy}>
+              {turnstileBlock}
+              <button type="submit" className="btn w-full" disabled={busy || needsCheck}>
                 {busy ? "Logging in…" : "Log in"}
               </button>
               <button
@@ -310,7 +366,8 @@ export function LoginView() {
             <p className="a-sub">
               We&apos;ll send a magic link to <b className="text-plum">{normalizedEmail()}</b> so you can change your password (or choose to change it later).
             </p>
-            <button type="button" className="btn mt-4 w-full" disabled={busy || resendCooldown > 0} onClick={sendResetLink}>
+            <div className="mt-4 w-full">{turnstileBlock}</div>
+            <button type="button" className="btn mt-3 w-full" disabled={busy || needsCheck || resendCooldown > 0} onClick={sendResetLink}>
               {busy ? "Sending link…" : resendCooldown > 0 ? `Send magic link in ${resendCooldown}s` : "Send magic link"}
             </button>
             <button
@@ -351,13 +408,20 @@ export function LoginView() {
           </>
         )}
 
-        {TURNSTILE_SITE_KEY && (step === "email" || step === "password" || step === "forgot") && (
-          <div className="mt-3 w-full">
-            <Turnstile key={turnstileKey} siteKey={TURNSTILE_SITE_KEY} onToken={setToken} />
-          </div>
-        )}
         <ErrorNote>{error}</ErrorNote>
       </div>
+
+      <p className="text-center text-sm font-bold text-plum">
+        Have a 6-letter room code?{" "}
+        <Link href="/join" className="underline underline-offset-2">Join your room</Link>
+      </p>
+      <p className="text-center text-xs text-muted">
+        <Link href="/how-it-works" className="font-bold underline underline-offset-2">How it works</Link>
+        {" · "}
+        <Link href="/privacy" className="font-bold underline underline-offset-2">Privacy Policy</Link>
+        {" · "}
+        <Link href="/terms" className="font-bold underline underline-offset-2">Terms of Service</Link>
+      </p>
 
       {dataMode === "mock" && (
         <section aria-labelledby="demo" className="card">
