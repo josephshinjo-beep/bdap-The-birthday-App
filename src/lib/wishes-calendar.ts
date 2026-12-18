@@ -64,3 +64,17 @@ export function formatMemoryDate(iso: string): string {
   const month = CALENDAR_MONTHS[Number(m[2]) - 1]?.slice(0, 3) ?? m[2];
   return `${Number(m[3])} ${month} ${m[1]}`;
 }
+
+/** Years shown in the calendar year dropdown (newest first). */
+export function calendarYearOptions(currentYear: number, earliestWallYear?: number): number[] {
+  const minYear = Math.min(earliestWallYear ?? currentYear, currentYear);
+  const years: number[] = [];
+  for (let y = currentYear; y >= minYear; y--) years.push(y);
+  return years;
+}
+
+/** Clamp a month (1-12) so selecting the current year never lands in a future month. */
+export function clampMonthForYear(year: number, month: number, todayYear: number, todayMonth: number): number {
+  if (year === todayYear && month > todayMonth) return todayMonth;
+  return month;
+}

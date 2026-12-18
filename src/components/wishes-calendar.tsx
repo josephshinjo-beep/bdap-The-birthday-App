@@ -10,6 +10,8 @@ import {
   buildMonthGrid,
   CALENDAR_MONTHS,
   CALENDAR_WEEKDAYS,
+  calendarYearOptions,
+  clampMonthForYear,
   formatMemoryDate,
   groupWallsByDate,
   shiftMonth,
@@ -52,6 +54,22 @@ function CalendarBody({ roomId, walls }: { roomId: string; walls: PastWall[] }) 
   const atCurrentMonth =
     view.year > todayParts.year || (view.year === todayParts.year && view.month >= todayParts.month);
 
+  const earliestWallYear = useMemo(() => {
+    let min = todayParts.year;
+    for (const w of walls) {
+      const y = Number(w.date.slice(0, 4));
+      if (y < min) min = y;
+    }
+    return min;
+  }, [walls, todayParts.year]);
+
+  const yearOptions = useMemo(
+    () => calendarYearOptions(todayParts.year, earliestWallYear),
+    [todayParts.year, earliestWallYear],
+  );
+
+  const atEarliestMonth = view.year < earliestWallYear || (view.year === earliestWallYear && view.month <= 1);
+
   const monthWallCount = useMemo(() => {
     const prefix = `${view.year}-${String(view.month).padStart(2, "0")}-`;
     return walls.filter((w) => w.date.startsWith(prefix)).length;
@@ -61,6 +79,20 @@ function CalendarBody({ roomId, walls }: { roomId: string; walls: PastWall[] }) 
 
   function stepMonth(delta: number) {
     setView((prev) => shiftMonth(prev.year, prev.month, delta));
+  }
+
+  function handleMonthChange(nextMonth: number) {
+    setView((prev) => ({
+      year: prev.year,
+      month: clampMonthForYear(prev.year, nextMonth, todayParts.year, todayParts.month),
+    }));
+  }
+
+  function handleYearChange(nextYear: number) {
+    setView((prev) => ({
+      year: nextYear,
+      month: clampMonthForYear(nextYear, prev.month, todayParts.year, todayParts.month),
+    }));
   }
 
   if (walls.length === 0) {
@@ -73,34 +105,63 @@ function CalendarBody({ roomId, walls }: { roomId: string; walls: PastWall[] }) 
 
   return (
     <section aria-label="Past wishes calendar" className="card flex flex-col gap-3 p-4">
-      <div className="flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => stepMonth(-1)}
-          aria-label="Previous month"
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-surface-2 text-lg font-bold text-plum transition-colors hover:bg-line"
-        >
-          ‹
-        </button>
-        <div className="min-w-0 text-center">
-          <h3 className="font-display text-base font-extrabold text-plum">
-            {CALENDAR_MONTHS[view.month - 1]} {view.year}
-          </h3>
-          <p className="text-[11px] font-semibold text-muted">
-            {monthWallCount === 0
-              ? "No walls this month"
-              : `${monthWallCount} birthday ${monthWallCount === 1 ? "wall" : "walls"}`}
-          </p>
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-center justify-between gap-1.5">
+          <button
+            type="button"
+            onClick={() => stepMonth(-1)}
+            disabled={atEarliestMonth}
+            aria-label="Previous month"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-surface-2 text-lg font-bold text-plum transition-colors hover:bg-line disabled:opacity-35"
+          >
+            ‹
+          </button>
+          <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5">
+            <select
+              aria-label="Select month"
+              value={view.month}
+              onChange={(e) => handleMonthChange(Number(e.target.value))}
+              className="min-h-9 min-w-0 cursor-pointer rounded-full border border-line bg-surface-2 px-2.5 text-center font-display text-sm font-extrabold text-plum transition-colors hover:bg-line focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky"
+            >
+              {CALENDAR_MONTHS.map((name, idx) => {
+                const m = idx + 1;
+                const disabled = view.year === todayParts.year && m > todayParts.month;
+                return (
+                  <option key={name} value={m} disabled={disabled}>
+                    {name.slice(0, 3)}
+                  </option>
+                );
+              })}
+            </select>
+            <select
+              aria-label="Select year"
+              value={view.year}
+              onChange={(e) => handleYearChange(Number(e.target.value))}
+              className="min-h-9 min-w-0 cursor-pointer rounded-full border border-line bg-surface-2 px-2.5 text-center font-display text-sm font-extrabold text-plum transition-colors hover:bg-line focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky"
+            >
+              {yearOptions.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button
+            type="button"
+            onClick={() => stepMonth(1)}
+            disabled={atCurrentMonth}
+            aria-label="Next month"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-surface-2 text-lg font-bold text-plum transition-colors hover:bg-line disabled:opacity-35"
+          >
+            ›
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => stepMonth(1)}
-          disabled={atCurrentMonth}
-          aria-label="Next month"
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line bg-surface-2 text-lg font-bold text-plum transition-colors hover:bg-line disabled:opacity-35"
-        >
-          ›
-        </button>
+        <p className="text-center text-[11px] font-semibold text-muted">
+          {CALENDAR_MONTHS[view.month - 1]} {view.year} ·{" "}
+          {monthWallCount === 0
+            ? "No walls this month"
+            : `${monthWallCount} birthday ${monthWallCount === 1 ? "wall" : "walls"}`}
+        </p>
       </div>
 
       <div className="grid grid-cols-7 gap-1 text-center" role="row">

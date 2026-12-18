@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { buildMonthGrid, formatMemoryDate, groupWallsByDate, shiftMonth } from "./wishes-calendar";
+import {
+  buildMonthGrid,
+  calendarYearOptions,
+  clampMonthForYear,
+  formatMemoryDate,
+  groupWallsByDate,
+  shiftMonth,
+} from "./wishes-calendar";
 import type { PastWall } from "./types";
 
 const sampleWall = (id: string, date: string): PastWall => ({
@@ -48,5 +55,16 @@ describe("wishes calendar helpers", () => {
 
   it("formats historical dates with the year", () => {
     expect(formatMemoryDate("2026-03-14")).toBe("14 Mar 2026");
+  });
+
+  it("builds year options newest first down to earliest wall year", () => {
+    expect(calendarYearOptions(2026, 2024)).toEqual([2026, 2025, 2024]);
+    expect(calendarYearOptions(2026)).toEqual([2026]);
+  });
+
+  it("clamps future months when switching back to the current year", () => {
+    expect(clampMonthForYear(2026, 12, 2026, 5)).toBe(5);
+    expect(clampMonthForYear(2025, 12, 2026, 5)).toBe(12);
+    expect(clampMonthForYear(2026, 3, 2026, 5)).toBe(3);
   });
 });
