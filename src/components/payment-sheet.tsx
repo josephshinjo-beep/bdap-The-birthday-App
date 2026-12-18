@@ -1,14 +1,16 @@
 "use client";
-// A UPI checkout sheet, gateway-style: choose your UPI app, or scan the QR.
-// Payees are personal UPI IDs: GPay/PhonePe/Paytm block link payments to them
-// (UPI Risk Policy), so tapping an app copies the UPI ID first, then opens the
-// app — paste the ID, enter the amount, PIN. Navi usually prefills directly.
+// A UPI checkout sheet, Razorpay-style: QR first, then a "Pay by UPI apps"
+// dropdown. Payees are personal UPI IDs: GPay/PhonePe/Paytm block prefilled
+// link payments to them (UPI Risk Policy), so tapping an app only copies the
+// UPI ID and opens the app — paste the ID, enter the amount, PIN. Navi's
+// normal prefilled link works, so Navi keeps it. The web cannot reliably
+// detect installed Android apps, so all major apps are listed.
 // bdap never handles money; "I've paid" asks a moderator to confirm it.
 import QRCode from "qrcode";
 import { useEffect, useRef, useState } from "react";
 import { isIOS } from "./install-prompt";
 import { LockIcon } from "./icons";
-import { buildUpiLink, formatRupees, UPI_APPS, upiAppLink, type UpiApp } from "@/lib/upi";
+import { buildUpiLink, formatRupees, openUpiAppLink, UPI_APPS, type UpiApp } from "@/lib/upi";
 import { playPaymentSound } from "@/lib/payment-sound";
 import { checkContribution } from "@/lib/split";
 import { BRAND } from "@/styles/brand-colors";
@@ -19,6 +21,52 @@ export interface Payee {
   name: string;
   upiId: string;
   qrImageUrl: string | null;
+}
+
+
+/** Brand-mark approximations as inline SVG (no external logos: CSP/offline). */
+function UpiAppIcon({ app }: { app: UpiApp }) {
+  const common = "pay-app__icon";
+  if (app.id === "gpay")
+    return (
+      <span className={common} style={{ background: "#fff" }} aria-hidden="true">
+        <svg viewBox="0 0 48 48" width="30" height="30">
+          <path fill="#EA4335" d="M24 10c3.2 0 5.8 1.1 7.8 3l5.6-5.6C34 4.2 29.3 2.5 24 2.5 15.9 2.5 8.9 7.1 5.6 13.9l6.5 5C13.7 13.5 18.4 10 24 10z" transform="scale(.92) translate(2 2)"/>
+          <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.6H24v8.7h12.6c-.5 2.9-2.2 5.4-4.7 7l7.3 5.7c4.3-4 7.3-9.8 7.3-16.8z" transform="scale(.92) translate(2 2)"/>
+          <path fill="#FBBC05" d="M12.1 29.1a13.6 13.6 0 0 1 0-10.2l-6.5-5a22.4 22.4 0 0 0 0 20.2l6.5-5z" transform="scale(.92) translate(2 2)"/>
+          <path fill="#34A853" d="M24 45.5c6 0 11.1-2 14.8-5.4l-7.3-5.7c-2 1.4-4.6 2.2-7.5 2.2-5.6 0-10.3-3.5-11.9-8.9l-6.5 5c3.3 6.8 10.3 11.4 18.4 11.4z" transform="scale(.92) translate(2 2)"/>
+        </svg>
+      </span>
+    );
+  if (app.id === "phonepe")
+    return (
+      <span className={common} style={{ background: "#5f259f" }} aria-hidden="true">
+        <svg viewBox="0 0 48 48" width="32" height="32"><text x="24" y="31" textAnchor="middle" fontSize="19" fontWeight="800" fill="#fff" fontFamily="inherit">Pe</text><path d="M10 36c8 4 20 4 28-2" stroke="#c9a7eb" strokeWidth="3" fill="none" strokeLinecap="round"/></svg>
+      </span>
+    );
+  if (app.id === "paytm")
+    return (
+      <span className={common} style={{ background: "#fff" }} aria-hidden="true">
+        <svg viewBox="0 0 48 48" width="38" height="38"><text x="24" y="29" textAnchor="middle" fontSize="13" fontWeight="800" fontFamily="inherit"><tspan fill="#002e6e">pay</tspan><tspan fill="#00b9f1">tm</tspan></text></svg>
+      </span>
+    );
+  if (app.id === "bhim")
+    return (
+      <span className={common} style={{ background: "#fff" }} aria-hidden="true">
+        <svg viewBox="0 0 48 48" width="36" height="36"><path d="M8 14h32l-4 6H12z" fill="#f26522"/><text x="24" y="33" textAnchor="middle" fontSize="12" fontWeight="800" fill="#1b3a6b" fontFamily="inherit">BHIM</text><path d="M12 38h24l-3 4H15z" fill="#1a9e54"/></svg>
+      </span>
+    );
+  if (app.id === "navi")
+    return (
+      <span className={common} style={{ background: "#0f7b6c" }} aria-hidden="true">
+        <svg viewBox="0 0 48 48" width="30" height="30"><path d="M14 36V12l20 24V12" stroke="#fff" strokeWidth="6" fill="none" strokeLinecap="round" strokeLinejoin="round"/></svg>
+      </span>
+    );
+  return (
+    <span className={common} style={{ background: "#232f3e" }} aria-hidden="true">
+      <svg viewBox="0 0 48 48" width="32" height="32"><text x="24" y="28" textAnchor="middle" fontSize="24" fontWeight="800" fill="#fff" fontFamily="inherit">a</text><path d="M12 34c7 5 17 5 24-1" stroke="#ff9900" strokeWidth="3.5" fill="none" strokeLinecap="round"/><path d="M33 30l4 2-3 4z" fill="#ff9900"/></svg>
+    </span>
+  );
 }
 
 export function PaymentSheet({
@@ -58,6 +106,7 @@ export function PaymentSheet({
   const [openedApp, setOpenedApp] = useState<UpiApp | null>(null);
   const [returned, setReturned] = useState(false);
   const [lastAppId, setLastAppId] = useState<string | null>(null);
+  const [appsOpen, setAppsOpen] = useState(false);
   const firstButton = useRef<HTMLButtonElement>(null);
 
   const tooLow = minAmount != null && amount != null ? checkContribution(amount, minAmount) : null;
@@ -90,6 +139,7 @@ export function PaymentSheet({
     setEditing(false);
     setOpenedApp(null);
     setReturned(false);
+    setAppsOpen(false);
     try {
       setLastAppId(localStorage.getItem("bdap-upi-app"));
     } catch {
@@ -201,8 +251,9 @@ export function PaymentSheet({
     }
   }
 
-  // Copy-first, then open the app: if the app blocks the prefilled link
-  // (personal UPI ID), the payer just pastes the ID and enters the amount.
+  // Copy the UPI ID only, then just open the app (no prefill — personal IDs
+  // get blocked). Navi keeps its working prefilled link. Payer pastes the
+  // ID inside the app and enters the amount.
   async function openApp(app: UpiApp) {
     if (tooLow) return setError(tooLow);
     await copyText(payee.upiId);
@@ -214,7 +265,7 @@ export function PaymentSheet({
       /* private mode */
     }
     setTimeout(() => {
-      window.location.href = upiAppLink(app, link, isAndroid);
+      window.location.href = openUpiAppLink(app, link, isAndroid);
     }, 450);
   }
 
@@ -286,44 +337,7 @@ export function PaymentSheet({
               )}
             </div>
 
-            {isMobile && (
-              <section aria-label="Choose your UPI app">
-                <p className="label">Choose your UPI app</p>
-                <div className="pay-apps">
-                  {apps.map((app, i) => (
-                    <button
-                      key={app.id}
-                      ref={i === 0 ? firstButton : undefined}
-                      type="button"
-                      className={`pay-app ${app.id === lastAppId ? "pay-app--last" : ""}`}
-                      onClick={() => void openApp(app)}
-                      aria-label={`Pay with ${app.name}. Copies the UPI ID, then opens ${app.name}.`}
-                    >
-                      <span className="pay-app__icon" style={{ background: app.color }} aria-hidden="true">
-                        {app.initial}
-                      </span>
-                      <span className="pay-app__name">{app.name}</span>
-                      {app.id === lastAppId && <span className="pay-app__tag">Last used</span>}
-                      {app.prefillWorks && <span className="pay-app__tag pay-app__tag--ok">Prefills amount</span>}
-                    </button>
-                  ))}
-                </div>
-                <ol className="pay-steps">
-                  <li><b>1</b> Tap your app — UPI ID copies automatically</li>
-                  <li><b>2</b> In the app, paste the ID in search / pay-to</li>
-                  <li><b>3</b> Enter {amount ? formatRupees(amount) : "the amount"} and your PIN</li>
-                </ol>
-                <p className="mt-2 text-center text-[13px] font-bold text-plum" role="status" aria-live="polite">
-                  {openedApp
-                    ? returned
-                      ? `Done paying in ${openedApp.name}? Tap "I've paid" below.`
-                      : `UPI ID copied ✓ Paste it in ${openedApp.name}, enter ${amount ? formatRupees(amount) : "the amount"}.`
-                    : "Some apps block prefilled links to personal UPI IDs — paste works everywhere."}
-                </p>
-              </section>
-            )}
-
-            <div className="pay-sheet__or">{isMobile ? "or scan the QR" : "Scan with any UPI app"}</div>
+            <div className="pay-sheet__or">Scan QR to pay</div>
             <div className="flex flex-col items-center gap-3">
               <div className="rounded-md border border-line bg-surface p-2">
                 {qrSrc ? (
@@ -335,7 +349,7 @@ export function PaymentSheet({
               </div>
               <p className="-mt-1 text-xs font-bold text-muted">{amount ? `Amount prefilled: ${formatRupees(amount)}` : "Enter any amount in your UPI app"}</p>
               <div className="grid w-full grid-cols-2 gap-2">
-                <button ref={isMobile ? undefined : firstButton} type="button" className="btn" disabled={!qrSrc || saved === "saving"} onClick={saveQr}>
+                <button ref={firstButton} type="button" className="btn" disabled={!qrSrc || saved === "saving"} onClick={saveQr}>
                   {saved === "saving" ? "Saving…" : saved === "saved" ? "Saved ✓" : "Save QR"}
                 </button>
                 <button type="button" className="btn-secondary" onClick={copy}>
@@ -353,6 +367,56 @@ export function PaymentSheet({
                   : "In your UPI app: Scan → pick the QR from gallery."}
               </p>
             </div>
+
+            {isMobile ? (
+              <section className="pay-accordion" aria-label="Pay by UPI apps">
+                <button
+                  type="button"
+                  className="pay-accordion__head"
+                  aria-expanded={appsOpen}
+                  aria-controls="pay-apps-panel"
+                  onClick={() => setAppsOpen((v) => !v)}
+                >
+                  <span className="pay-accordion__badge" aria-hidden="true">UPI</span>
+                  <span className="pay-accordion__title">
+                    Pay by UPI apps
+                    <small>{lastAppId ? `Last used: ${apps[0]?.name}` : "Google Pay, PhonePe, Paytm & more"}</small>
+                  </span>
+                  <span className={`pay-accordion__chev ${appsOpen ? "pay-accordion__chev--open" : ""}`} aria-hidden="true">▾</span>
+                </button>
+                <div id="pay-apps-panel" className={`pay-accordion__panel ${appsOpen ? "pay-accordion__panel--open" : ""}`}>
+                  <div className="pay-accordion__inner">
+                    <div className="pay-apps">
+                      {apps.map((app) => (
+                        <button
+                          key={app.id}
+                          type="button"
+                          className={`pay-app ${app.id === lastAppId ? "pay-app--last" : ""}`}
+                          onClick={() => void openApp(app)}
+                          aria-label={`Open ${app.name}. Copies the UPI ID first.`}
+                        >
+                          <UpiAppIcon app={app} />
+                          <span className="pay-app__name">{app.name}</span>
+                          {app.id === lastAppId && <span className="pay-app__tag">Last used</span>}
+                          {app.prefillWorks && <span className="pay-app__tag pay-app__tag--ok">Prefills amount</span>}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="pay-apps__hint" role="status" aria-live="polite">
+                      {openedApp
+                        ? returned
+                          ? `Done paying in ${openedApp.name}? Tap "I've paid" below.`
+                          : `UPI ID copied ✓ Paste it in ${openedApp.name}, enter ${amount ? formatRupees(amount) : "the amount"}, pay with PIN.`
+                        : `Tap an app — UPI ID copies automatically. Paste it in the app, enter ${amount ? formatRupees(amount) : "the amount"}, pay with PIN.`}
+                    </p>
+                  </div>
+                </div>
+              </section>
+            ) : (
+              <p className="text-center text-[13px] text-muted">
+                On your phone you can also pay by UPI apps. Here, scan the QR or copy the UPI ID and amount.
+              </p>
+            )}
 
             {error && (
               <p className="text-center text-sm font-bold text-danger" role="alert">
