@@ -8,7 +8,7 @@ import "./globals.css";
 import { OPEN_GRAPH, SHARE_DESCRIPTION, SITE_KEYWORDS, SITE_TITLE, SITE_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
-  // Always the canonical host, whichever address served the page (bdap.surf, the vercel.app alias).
+  // Always the canonical host, whichever address served the page (app.bdap.surf, the vercel.app alias).
   metadataBase: new URL(SITE_URL),
   title: { default: SITE_TITLE, template: "%s · bdap" },
   description: SHARE_DESCRIPTION,

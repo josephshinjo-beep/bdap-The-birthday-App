@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 
-// The one public address of the site. Canonicals, the sitemap, robots.txt and
-// structured data all use it, so Google sees a single host: https://www.bdap.surf
-// (bdap.surf redirects here at Vercel).
-export const SITE_URL = "https://www.bdap.surf";
-export const SITE_HOST = "www.bdap.surf";
+// The one public address of the PWA app. Canonicals, the sitemap, robots.txt and
+// email links all use it, so search engines and browsers see https://app.bdap.surf
+// (the separate marketing landing page lives at https://bdap.surf).
+export const SITE_URL = "https://app.bdap.surf";
+export const SITE_HOST = "app.bdap.surf";
 export const SITE_NAME = "bdap";
 export const SUPPORT_EMAIL = "support@bdap.surf";
 export const CONTACT_EMAILS = ["abhi@bdap.surf", "joseph@bdap.surf"] as const;

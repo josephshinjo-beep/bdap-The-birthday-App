@@ -2,7 +2,7 @@
 // on every request and sends signed-out visitors on protected pages to /login.
 // This is an optimistic check only; RLS and the RPCs are the real guard.
 // It also tells search engines not to index any host but the canonical one
-// (e.g. the vercel.app alias), whose pages point their canonical at www.bdap.surf.
+// (e.g. the vercel.app alias), whose pages point their canonical at app.bdap.surf.
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { SITE_HOST } from "@/lib/site";
