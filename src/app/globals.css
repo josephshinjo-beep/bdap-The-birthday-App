@@ -1380,3 +1380,77 @@
   .pay-app { transition: none; }
   .pay-app:active { transform: none; }
 }
+
+/* Razorpay-style "Pay by UPI apps" accordion under the QR. */
+.pay-accordion {
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  overflow: hidden;
+}
+.pay-accordion__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 12px 14px;
+  background: none;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.pay-accordion__head:focus-visible { outline: 3px solid var(--sun); outline-offset: -3px; }
+.pay-accordion__badge {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--plum);
+  color: var(--on-plum);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  flex: none;
+}
+.pay-accordion__title {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink);
+}
+.pay-accordion__title small { font-size: 12px; font-weight: 600; color: var(--muted); }
+.pay-accordion__chev {
+  font-size: 20px;
+  color: var(--muted);
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.pay-accordion__chev--open { transform: rotate(180deg); }
+.pay-accordion__panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 320ms var(--ease-out);
+}
+.pay-accordion__panel--open { grid-template-rows: 1fr; }
+.pay-accordion__inner {
+  overflow: hidden;
+  min-height: 0;
+  padding: 0 12px;
+}
+.pay-accordion__panel--open .pay-accordion__inner { padding-bottom: 14px; }
+.pay-apps__hint {
+  margin-top: 12px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--plum);
+}
+.pay-app__icon { border: 1px solid var(--line); overflow: hidden; }
+@media (prefers-reduced-motion: reduce) {
+  .pay-accordion__panel, .pay-accordion__chev { transition: none; }
+}
