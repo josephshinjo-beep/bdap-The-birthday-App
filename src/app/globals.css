@@ -459,6 +459,282 @@
 .float {
   animation: float 3.2s ease-in-out infinite;
 }
+
+/* Gift box (src/components/gift.tsx): stage 0 idle, 1 rattle, 2 glow peek,
+   3 open. SVG groups animate via CSS; transform-box makes origins local. */
+.gift svg {
+  overflow: visible;
+}
+.gift-bob,
+.gift-box,
+.gift-lid,
+.gift-lid-rattle,
+.gift-bow,
+.gift-rays,
+.gift-sparkle,
+.gift-shadow {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.gift[data-stage="0"] .gift-bob,
+.gift[data-stage="1"] .gift-bob,
+.gift[data-stage="2"] .gift-bob {
+  animation: gift-bob 3.2s ease-in-out infinite;
+}
+.gift--small[data-stage="0"] .gift-bob {
+  animation-duration: 4.5s;
+}
+@keyframes gift-bob {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  50% {
+    transform: translateY(-6px) scale(0.995, 1.01);
+  }
+}
+.gift-shadow {
+  opacity: 0.55;
+  transition: transform 500ms var(--ease-out), opacity 500ms;
+}
+.gift[data-stage="3"] .gift-shadow {
+  transform: scaleX(1.12);
+  opacity: 0.4;
+}
+.gift-lid {
+  transition: transform 450ms var(--ease-pop), opacity 450ms var(--ease-out);
+}
+.gift[data-stage="1"] .gift-lid {
+  transform: translateY(-3px) rotate(-2deg);
+}
+.gift[data-stage="2"] .gift-lid {
+  transform: translateY(-11px) rotate(4deg);
+}
+.gift[data-stage="3"] .gift-lid {
+  transform: translate(64px, -78px) rotate(42deg);
+  opacity: 0;
+  transition: transform 650ms var(--ease-pop), opacity 550ms var(--ease-out) 80ms;
+}
+.gift[data-stage="1"] .gift-lid-rattle {
+  animation: gift-rattle 450ms ease-in-out;
+}
+.gift[data-stage="2"] .gift-lid-rattle {
+  animation: gift-rattle 550ms ease-in-out;
+}
+@keyframes gift-rattle {
+  20% {
+    transform: rotate(-3.5deg) translateY(-1px);
+  }
+  45% {
+    transform: rotate(3deg);
+  }
+  70% {
+    transform: rotate(-2deg) translateY(-2px);
+  }
+}
+.gift[data-stage="1"] .gift-bow,
+.gift[data-stage="2"] .gift-bow {
+  animation: gift-bow-wobble 600ms var(--ease-pop);
+}
+@keyframes gift-bow-wobble {
+  30% {
+    transform: rotate(-6deg) scale(1.06);
+  }
+  60% {
+    transform: rotate(5deg) scale(0.97);
+  }
+}
+.gift-glow {
+  opacity: 0;
+  transition: opacity 450ms var(--ease-out);
+}
+.gift[data-stage="2"] .gift-glow {
+  opacity: 0.65;
+  animation: gift-glow-pulse 1.1s ease-in-out infinite;
+}
+.gift[data-stage="3"] .gift-glow {
+  opacity: 1;
+}
+@keyframes gift-glow-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+.gift-seam {
+  opacity: 0;
+  transition: opacity 350ms var(--ease-out);
+}
+.gift[data-stage="2"] .gift-seam {
+  opacity: 0.9;
+}
+.gift-rays {
+  opacity: 0;
+  transform: scale(0.4) rotate(-12deg);
+  transition: opacity 500ms var(--ease-out), transform 700ms var(--ease-pop);
+}
+.gift[data-stage="3"] .gift-rays {
+  opacity: 0.85;
+  transform: scale(1) rotate(0deg);
+  animation: gift-rays-spin 14s linear 700ms infinite;
+}
+@keyframes gift-rays-spin {
+  to {
+    transform: scale(1) rotate(360deg);
+  }
+}
+.gift[data-stage="3"] .gift-box {
+  animation: gift-box-pop 700ms var(--ease-pop);
+  transform-origin: 50% 100%;
+}
+@keyframes gift-box-pop {
+  0% {
+    transform: scale(1, 1);
+  }
+  25% {
+    transform: scale(1.07, 0.9);
+  }
+  55% {
+    transform: scale(0.96, 1.06);
+  }
+  75% {
+    transform: scale(1.02, 0.98);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}
+.gift-sparkle {
+  opacity: 0;
+}
+.gift[data-stage="0"] .gift-sparkle,
+.gift[data-stage="1"] .gift-sparkle {
+  animation: gift-twinkle 2.8s ease-in-out infinite;
+}
+.gift[data-stage="2"] .gift-sparkle {
+  animation: gift-twinkle 1.2s ease-in-out infinite;
+}
+.gift[data-stage="3"] .gift-sparkle {
+  animation: gift-sparkle-burst 800ms var(--ease-pop) both;
+}
+.gift-sparkle:nth-child(2) {
+  animation-delay: 0.7s;
+}
+.gift-sparkle:nth-child(3) {
+  animation-delay: 1.3s;
+}
+.gift-sparkle:nth-child(4) {
+  animation-delay: 1.9s;
+}
+.gift-sparkle:nth-child(5) {
+  animation-delay: 0.4s;
+}
+.gift[data-stage="3"] .gift-sparkle:nth-child(2) {
+  animation-delay: 70ms;
+}
+.gift[data-stage="3"] .gift-sparkle:nth-child(3) {
+  animation-delay: 140ms;
+}
+.gift[data-stage="3"] .gift-sparkle:nth-child(4) {
+  animation-delay: 210ms;
+}
+.gift[data-stage="3"] .gift-sparkle:nth-child(5) {
+  animation-delay: 100ms;
+}
+@keyframes gift-twinkle {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.5) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15) rotate(20deg);
+  }
+}
+@keyframes gift-sparkle-burst {
+  0% {
+    opacity: 0;
+    transform: scale(0.3) translateY(10px);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.5) translateY(-8px) rotate(25deg);
+  }
+  100% {
+    opacity: 0.9;
+    transform: scale(1) translateY(-14px) rotate(40deg);
+  }
+}
+/* Login-size gift stays calm: no sparkle show, gentler bob. */
+.gift--small .gift-sparkles,
+.gift--small .gift-rays {
+  display: none;
+}
+.gift--small[data-stage="0"] .gift-bob {
+  animation-name: gift-bob-small;
+}
+@keyframes gift-bob-small {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+/* Unwrap progress dots + revealed pay area */
+.gift-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1.5px solid var(--line);
+  transition: transform 300ms var(--ease-pop), background 300ms, border-color 300ms;
+}
+.gift-dot--on {
+  background: var(--accent);
+  border-color: var(--accent);
+  transform: scale(1.3);
+}
+.gift-reveal {
+  animation: gift-reveal 550ms var(--ease-pop) both;
+}
+@keyframes gift-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gift .gift-bob,
+  .gift .gift-lid-rattle,
+  .gift .gift-bow,
+  .gift .gift-box,
+  .gift .gift-rays,
+  .gift .gift-sparkle,
+  .gift-reveal {
+    animation: none !important;
+  }
+  .gift .gift-rays,
+  .gift .gift-sparkles {
+    display: none;
+  }
+  .gift[data-stage="3"] .gift-lid {
+    transform: none;
+    opacity: 0;
+    transition: none;
+  }
+  .gift .gift-lid,
+  .gift .gift-glow,
+  .gift .gift-seam,
+  .gift-dot {
+    transition: none;
+  }
+}
 .pulse-dot {
   animation: dot 1.4s ease-in-out infinite;
 }
