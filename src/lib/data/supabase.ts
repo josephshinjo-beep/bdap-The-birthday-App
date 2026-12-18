@@ -123,7 +123,7 @@ function toNotification(r: Row): AppNotification {
   };
 }
 
-type Names = Map<string, string> & { approvedCount?: number };
+type Names = Map<string, string> & { approvedCount?: number; approvedIds?: Set<string> };
 
 async function memberNames(roomId: string): Promise<Names> {
   const { data, error } = await sb().rpc("room_members", { p_room: roomId });
@@ -131,6 +131,7 @@ async function memberNames(roomId: string): Promise<Names> {
   const rows = data as Row[];
   const names: Names = new Map(rows.map((m) => [m.user_id as string, m.full_name as string]));
   names.approvedCount = rows.filter((m) => m.status === "approved").length;
+  names.approvedIds = new Set(rows.filter((m) => m.status === "approved").map((m) => m.user_id as string));
   return names;
 }
 
@@ -142,6 +143,14 @@ function toCelebration(r: Row, names: Names): Celebration {
     purpose: r.purpose ?? null, totalExpense: r.total_expense ?? null, plan: r.plan ?? null,
     splitAmount: splitAmount(r.total_expense, payers),
   };
+}
+
+/** Never show a surprise for someone who left/was removed (or a past date). */
+function currentCelebrations(rows: Row[], names: Names): Celebration[] {
+  const today = todayIST();
+  return rows
+    .filter((r) => names.approvedIds?.has(r.birthday_user_id) && r.celebration_date >= today)
+    .map((r) => toCelebration(r, names));
 }
 
 function toExpense(r: Row): Expense {
@@ -435,8 +444,9 @@ export const supabaseApi: DataApi = {
   },
 
   async leaveRoom(roomId) {
-    const me = await uid();
-    const { error } = await sb().from("memberships").delete().eq("room_id", roomId).eq("user_id", me);
+    // RPC handles moderator succession (co-moderator, else longest-serving
+    // member), sole-member room deletion, and celebration cleanup.
+    const { error } = await sb().rpc("leave_room", { p_room: roomId });
     if (error) fail(error);
   },
 
@@ -568,7 +578,7 @@ export const supabaseApi: DataApi = {
       memberNames(roomId),
     ]);
     if (error) fail(error);
-    return (data as Row[]).map((r) => toCelebration(r, names));
+    return currentCelebrations(data as Row[], names);
   },
 
   async adminCelebrations(roomId) {
@@ -579,7 +589,7 @@ export const supabaseApi: DataApi = {
       memberNames(roomId),
     ]);
     if (error) fail(error);
-    return (data as Row[]).map((r) => toCelebration(r, names));
+    return currentCelebrations(data as Row[], names);
   },
 
   async setCelebrationDecision(celebrationId, decision) {
@@ -591,7 +601,9 @@ export const supabaseApi: DataApi = {
     const { data, error } = await sb().from("celebrations").select("*").eq("id", id).maybeSingle();
     if (error) fail(error);
     if (!data) return null;
-    return toCelebration(data, await memberNames(data.room_id));
+    const names = await memberNames(data.room_id);
+    if (!names.approvedIds?.has(data.birthday_user_id)) return null;
+    return toCelebration(data, names);
   },
 
   async openSurprise(id): Promise<Surprise> {

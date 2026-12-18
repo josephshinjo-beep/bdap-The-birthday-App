@@ -555,6 +555,26 @@ function runReminders(store: Store) {
   }
 }
 
+/** Drop a departed member's not-yet-happened celebration traces (mirrors the
+ *  membership-delete trigger; paid history is kept). */
+function cleanupDepartedCelebrations(store: Store, roomId: string, userId: string) {
+  const today = todayIST();
+  const prefix = `c.${roomId}.${userId}.`;
+  const paidIds = new Set(
+    store.contributions.filter((c) => c.celebrationId.startsWith(prefix) && c.paidAt).map((c) => c.celebrationId),
+  );
+  store.started = (store.started ?? []).filter(
+    (x) => !(x.roomId === roomId && x.userId === userId && x.date >= today && !paidIds.has(celebrationId(roomId, userId, x.date))),
+  );
+  for (const id of Object.keys(store.decisions)) {
+    if (!id.startsWith(prefix) || paidIds.has(id)) continue;
+    if (id.slice(prefix.length) >= today) delete store.decisions[id];
+  }
+  store.notifications = store.notifications.filter(
+    (n) => !(n.roomId === roomId && n.celebrationId?.startsWith(prefix) && !paidIds.has(n.celebrationId)),
+  );
+}
+
 function toRoom(r: StoredRoom, m: StoredMembership): Room {
   const admin = m.status === "approved" && isAdminRole(m.role);
   return {
@@ -805,8 +825,32 @@ export const mockApi: DataApi = {
     const me = requireUser();
     const store = load();
     const m = membership(store, roomId, me);
-    if (m?.role === "moderator") throw new DataError("not_allowed", "Moderators can't leave their own room.");
+    if (!m) throw new DataError("not_found");
+    if (m.role === "moderator" && m.status === "approved") {
+      const heir = store.memberships
+        .filter((x) => x.roomId === roomId && x.userId !== me && x.status === "approved")
+        .sort(
+          (a, b) =>
+            Number(b.role === "co_moderator") - Number(a.role === "co_moderator") ||
+            a.requestedAt.localeCompare(b.requestedAt) ||
+            a.userId.localeCompare(b.userId),
+        )[0];
+      if (!heir) {
+        // Sole approved member: room is deleted (same cascade as deleteRoom).
+        const prefix = `c.${roomId}.`;
+        store.rooms = store.rooms.filter((r) => r.id !== roomId);
+        store.memberships = store.memberships.filter((x) => x.roomId !== roomId);
+        store.upi = store.upi.filter((u) => u.roomId !== roomId);
+        store.notifications = store.notifications.filter((n) => n.roomId !== roomId);
+        store.contributions = store.contributions.filter((c) => !c.celebrationId.startsWith(prefix));
+        for (const k of Object.keys(store.decisions)) if (k.startsWith(prefix)) delete store.decisions[k];
+        persist(store);
+        return;
+      }
+      heir.role = "moderator";
+    }
     store.memberships = store.memberships.filter((x) => !(x.roomId === roomId && x.userId === me));
+    cleanupDepartedCelebrations(store, roomId, me);
     persist(store);
   },
 
@@ -861,6 +905,7 @@ export const mockApi: DataApi = {
     const m = membership(store, roomId, userId);
     if (!m || m.role === "moderator" || (m.role === "co_moderator" && !isModerator(store, roomId, me))) throw new DataError("not_allowed");
     store.memberships = store.memberships.filter((x) => x !== m);
+    cleanupDepartedCelebrations(store, roomId, userId);
     persist(store);
   },
 
