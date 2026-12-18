@@ -10,7 +10,7 @@
 
 const PAGE_CACHE = "bdap-pages-v4";
 const STATIC_CACHE = "bdap-static-v2";
-const IMAGE_CACHE = "bdap-images-v1";
+const IMAGE_CACHE = "bdap-images-v2";
 const KEEP_CACHES = new Set([PAGE_CACHE, STATIC_CACHE, IMAGE_CACHE]);
 
 const MAX_PAGES = 24;

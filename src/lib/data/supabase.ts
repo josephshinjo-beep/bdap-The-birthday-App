@@ -90,14 +90,11 @@ function markGoogleAvatarAttempted(userId: string): void {
  * attempted once the server responds cleanly so transient failures (or a
  * missing migration) don't permanently block seeding after re-login.
  */
-async function seedGoogleAvatar(userId: string): Promise<string | null> {
+async function seedGoogleAvatar(): Promise<string | null> {
   try {
     const res = await fetch("/api/avatar/google", { method: "POST" });
     if (!res.ok) return null;
     const body = (await res.json().catch(() => null)) as { url?: string | null; reason?: string } | null;
-    if (body?.reason === "no_google_photo") {
-      markGoogleAvatarAttempted(userId);
-    }
     return body?.url && isAllowedAvatarUrl(body.url) ? body.url : null;
   } catch {
     return null;
@@ -236,7 +233,7 @@ export const supabaseApi: DataApi = {
     let avatarUrl: string | null = p && isAllowedAvatarUrl(p.avatar_url) ? p.avatar_url : null;
     if (p && !p.deleted_at && !avatarUrl) {
       if (googleAvatarFromMetadata(meta) && !googleAvatarAttempted(user.id)) {
-        avatarUrl = await seedGoogleAvatar(user.id);
+        avatarUrl = await seedGoogleAvatar();
       }
     }
     return {
@@ -319,6 +316,12 @@ export const supabaseApi: DataApi = {
         : await sb().from("profiles").update(editable).eq("id", id)
       : await sb().from("profiles").insert({ id, ...fields });
     if (error) fail(error);
+    // restore_my_profile resets avatar_url to null, so a Google user who
+    // deleted their account and signed in again lost their photo. Put the
+    // Google default back (best effort; getSession seeding is the backstop).
+    if (existing?.deleted_at && googleAvatar) {
+      await sb().from("profiles").update({ avatar_url: googleAvatar }).eq("id", id).is("avatar_url", null);
+    }
   },
 
   async uploadAvatar(file) {
@@ -347,8 +350,20 @@ export const supabaseApi: DataApi = {
   },
 
   async deleteAccount() {
+    const { data: userData } = await sb().auth.getUser().catch(() => ({ data: { user: null } }));
     const res = await fetch("/api/account/delete", { method: "POST" });
-    if (res.ok) return;
+    if (res.ok) {
+      // A fresh signup after deletion should get the Google default avatar
+      // again, even if this browser once recorded a deliberate removal.
+        if (userData.user) {
+          try {
+            window.localStorage.removeItem(googleAvatarFlag(userData.user.id));
+        } catch {
+          // best effort only
+        }
+      }
+      return;
+    }
     const body = (await res.json().catch(() => null)) as { error?: string } | null;
     if (res.status === 401) throw new DataError("not_signed_in");
     throw new DataError("unknown", body?.error ?? "Couldn't delete your account. Try again.");
