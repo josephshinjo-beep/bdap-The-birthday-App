@@ -133,12 +133,20 @@ export function initials(name: string) {
 
 /** Round avatar with initials (falls back cleanly if an external or expired photo fails to load). */
 export function Avatar({ name, url, size = 36 }: { name: string; url?: string | null; size?: number }) {
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  if (url && failedUrl !== url) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={url}
+  // The service worker caches images cache-first, including opaque
+  // cross-origin responses it cannot verify. If a bad copy of a Google
+  // avatar ever lands in that cache, every load fails forever. Retry once
+  // with a cache-busting query (a different cache key, straight to Google)
+  // before giving up to initials.
+    const [attempt, setAttempt] = useState<{ url: string; retried: boolean } | null>(null);
+    const failed = attempt !== null && attempt.url === url && attempt.retried;
+    if (url && !failed) {
+      const src =
+        attempt?.url === url ? `${url}${url.includes("?") ? "&" : "?"}bdap-retry=1` : url;
+      return (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+        src={src}
         alt=""
         width={size}
         height={size}
@@ -146,7 +154,7 @@ export function Avatar({ name, url, size = 36 }: { name: string; url?: string | 
         style={{ width: size, height: size }}
         referrerPolicy="no-referrer"
         decoding="async"
-        onError={() => setFailedUrl(url)}
+        onError={() => setAttempt({ url, retried: attempt?.url === url })}
       />
     );
   }

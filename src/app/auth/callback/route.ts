@@ -30,7 +30,9 @@ async function afterVerify(supabase: Awaited<ReturnType<typeof getServerSupabase
         .is("avatar_url", null);
     }
   }
-  const dest = profile ? next : `/onboarding?next=${encodeURIComponent(next)}`;
+  // A deleted account leaves a placeholder profile row; it still needs
+  // onboarding (restore) before the app, same as having no profile.
+  const dest = profile && !profile.deleted_at ? next : `/onboarding?next=${encodeURIComponent(next)}`;
   const response = NextResponse.redirect(new URL(dest, origin));
   response.cookies.delete(AUTH_PASS_COOKIE);
   return response;
