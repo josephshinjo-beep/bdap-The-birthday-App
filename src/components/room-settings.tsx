@@ -317,7 +317,11 @@ export function UpiFields({
         <div>
           <label htmlFor={ids.upi} className="label">UPI ID that collects money</label>
           <input id={ids.upi} className="field" placeholder="name@okaxis" autoCapitalize="none" spellCheck={false} value={draft.upiId} aria-invalid={badUpi || undefined} onChange={(e) => onChange({ ...draft, upiId: e.target.value.trim() })} />
-          {badUpi && <ErrorNote>That doesn&apos;t look like a UPI ID (name@bank).</ErrorNote>}
+          {badUpi ? (
+            <ErrorNote>That doesn&apos;t look like a UPI ID (name@bank).</ErrorNote>
+          ) : (
+            <p className="hint mt-1">Format: name@bank, e.g. abhinav@okaxis. Room members see this ID when they pay; only moderators see who has paid.</p>
+          )}
         </div>
         <div>
           <label htmlFor={ids.payee} className="label">Payee name</label>
