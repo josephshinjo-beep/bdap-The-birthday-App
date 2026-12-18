@@ -64,7 +64,11 @@ function RoomHome({ room, session }: { room: Room; session: Session }) {
   const pendingCount = (members.data ?? []).filter((m) => m.status === "pending").length;
 
   const loaded = !members.loading && !celebrations.loading;
-  const cels = celebrations.data ?? [];
+  // Never feature a surprise for someone who left/was removed, or my own.
+  const approvedIds = useMemo(() => new Set(approved.map((m) => m.userId)), [approved]);
+  const cels = (celebrations.data ?? []).filter(
+    (c) => approvedIds.has(c.birthdayUserId) && c.birthdayUserId !== session.userId && c.date >= todayIST(),
+  );
   const roomSyncing = useSyncScope([`room:${room.id}`, `settings:${room.id}`]);
 
   return (
@@ -343,19 +347,22 @@ function MeTab({ room, session }: { room: Room; session: Session }) {
       </div>
       <p className="hint">Classmates see your birthday as a day and month only. On your birthday, your room goes quiet for you.</p>
       <Link href="/me" className="btn-secondary">Edit profile and notifications</Link>
-      {room.myRole !== "moderator" &&
-        (confirm ? (
+      {confirm ? (
           <div className="card card-danger flex flex-col gap-2">
             <span className="label !text-danger">Leave {room.name}?</span>
-            <p className="text-[13px]">You can join again later with the code.</p>
+            <p className="text-[13px]">
+              {room.myRole === "moderator"
+                ? "Main admin control passes to your longest-serving co-moderator (or longest-serving member if there's no co-moderator). If you're the only approved member, the room is deleted. You can join again later with the code if the room still exists."
+                : "You can join again later with the code."}
+            </p>
             <div className="flex gap-2">
               <button type="button" className="btn-secondary btn-sm flex-1 !border-danger !text-danger" onClick={leave}>Leave room</button>
               <button type="button" className="btn-secondary btn-sm flex-1" onClick={() => setConfirm(false)}>Stay</button>
             </div>
           </div>
         ) : (
-          <button type="button" className="min-h-11 text-sm font-bold text-danger" onClick={() => setConfirm(true)}>Leave this room</button>
-        ))}
+        <button type="button" className="min-h-11 text-sm font-bold text-danger" onClick={() => setConfirm(true)}>Leave this room</button>
+      )}
       <ErrorNote>{error}</ErrorNote>
     </>
   );
