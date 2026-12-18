@@ -13,7 +13,7 @@ export function BirthdayCard({ celebration: c, roomName }: { celebration: Celebr
   const headingId = useId();
   const first = c.birthdayName.split(" ")[0];
   const days = daysBetween(todayIST(), c.date);
-  const today = days <= 0;
+  const today = days === 0;
   return (
     <section aria-labelledby={headingId} className="tilt relative flex flex-col gap-2.5 overflow-hidden rounded-[20px] bg-accent p-4 text-white lg:gap-3.5 lg:p-6">
       <span className="pill pill-glass self-start">
@@ -34,7 +34,7 @@ export function BirthdayCard({ celebration: c, roomName }: { celebration: Celebr
 /** Which celebrations to feature: everyone whose birthday is today, else the next one. */
 export function featured(celebrations: Celebration[]): Celebration[] {
   const today = todayIST();
-  const sorted = [...celebrations].sort((a, b) => a.date.localeCompare(b.date));
-  const todays = sorted.filter((c) => c.date <= today);
+  const sorted = celebrations.filter((c) => c.date >= today).sort((a, b) => a.date.localeCompare(b.date));
+  const todays = sorted.filter((c) => c.date === today);
   return todays.length ? todays : sorted.slice(0, 1);
 }
