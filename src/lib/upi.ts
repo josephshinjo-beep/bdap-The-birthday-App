@@ -190,16 +190,18 @@ export interface UpiApp {
    * copies the UPI ID first so the payer can paste it inside the app instead.
    */
   prefillWorks: boolean;
+  /** Browsable deep-link scheme the app registers (for just opening it). */
+  scheme: string;
 }
 
 /** UPI apps shown in the payment sheet's "choose your UPI app" grid. */
 export const UPI_APPS: UpiApp[] = [
-  { id: "gpay", name: "Google Pay", package: "com.google.android.apps.nbu.paisa.user", color: "#1a73e8", initial: "G", prefillWorks: false },
-  { id: "phonepe", name: "PhonePe", package: "com.phonepe.app", color: "#5f259f", initial: "Pe", prefillWorks: false },
-  { id: "paytm", name: "Paytm", package: "net.one97.paytm", color: "#00b9f1", initial: "P", prefillWorks: false },
-  { id: "bhim", name: "BHIM", package: "in.org.npci.upiapp", color: "#e86a17", initial: "B", prefillWorks: false },
-  { id: "navi", name: "Navi", package: NAVI_PACKAGE, color: "#0f7b6c", initial: "N", prefillWorks: true },
-  { id: "amazonpay", name: "Amazon Pay", package: "com.amazon.mShop.android.shopping", color: "#ff9900", initial: "a", prefillWorks: false },
+  { id: "gpay", name: "Google Pay", package: "com.google.android.apps.nbu.paisa.user", color: "#1a73e8", initial: "G", prefillWorks: false, scheme: "tez" },
+  { id: "phonepe", name: "PhonePe", package: "com.phonepe.app", color: "#5f259f", initial: "Pe", prefillWorks: false, scheme: "phonepe" },
+  { id: "paytm", name: "Paytm", package: "net.one97.paytm", color: "#00b9f1", initial: "P", prefillWorks: false, scheme: "paytmmp" },
+  { id: "bhim", name: "BHIM", package: "in.org.npci.upiapp", color: "#e86a17", initial: "B", prefillWorks: false, scheme: "upi" },
+  { id: "navi", name: "Navi", package: NAVI_PACKAGE, color: "#0f7b6c", initial: "N", prefillWorks: true, scheme: "upi" },
+  { id: "amazonpay", name: "Amazon Pay", package: "com.amazon.mShop.android.shopping", color: "#ff9900", initial: "a", prefillWorks: false, scheme: "amzn" },
 ];
 
 /**
@@ -217,18 +219,19 @@ export function upiAppLink(app: UpiApp, upiLink: string, android: boolean): stri
  * first and pasted inside the app). Navi is the exception — its normal
  * prefilled upi:// link works for personal IDs, so it keeps upiAppLink.
  *
- * Android: a LAUNCHER intent pinned to the package opens the app's home
- * screen with no payment params at all (a bare intent://pay with no pa/am
- * can land on an error screen in some apps). If the app isn't installed,
- * S.browser_fallback_url sends the payer to its Play Store listing.
- * Note: the web cannot reliably detect which Android apps are installed,
- * so the sheet shows all apps and relies on this fallback.
+ * Android: intent pinned to the package with the app's browsable scheme
+ * opens the app with no payment params. Note: the web cannot reliably
+ * detect which Android apps are installed, so the sheet shows all apps.
  * iOS/desktop: no package intents exist; return the plain upi:// link,
  * which iOS routes to an installed UPI app (copy-first still applies).
  */
 export function openUpiAppLink(app: UpiApp, upiLink: string, android: boolean): string {
   if (app.prefillWorks) return upiAppLink(app, upiLink, android);
   if (!android) return upiLink;
-  const fallback = encodeURIComponent(`https://play.google.com/store/apps/details?id=${app.package}`);
-  return `intent://#Intent;package=${app.package};action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;S.browser_fallback_url=${fallback};end`;
+  // Chrome only launches BROWSABLE activities from intent URLs: a MAIN/
+  // LAUNCHER intent does not resolve and Chrome falls back to the Play
+  // Store even when the app is installed. The app's own browsable scheme,
+  // pinned to its package, opens the app itself. No fallback URL: that is
+  // what sent payers to the Play Store.
+  return `intent://open#Intent;scheme=${app.scheme};package=${app.package};end`;
 }

@@ -156,12 +156,13 @@ describe("upiAppLink", () => {
 
 describe("openUpiAppLink", () => {
   const link = "upi://pay?pa=a@okaxis&pn=A&am=50.00&cu=INR";
-  it("just opens the app on Android, no payment params, Play Store fallback", () => {
+  it("just opens the app on Android via browsable scheme, no params, no Play Store fallback", () => {
     for (const app of UPI_APPS.filter((a) => !a.prefillWorks)) {
       const out = openUpiAppLink(app, link, true);
       expect(out).toContain(`package=${app.package}`);
-      expect(out).toContain("android.intent.action.MAIN");
-      expect(out).toContain("S.browser_fallback_url=" + encodeURIComponent(`https://play.google.com/store/apps/details?id=${app.package}`));
+      expect(out).toContain(`scheme=${app.scheme}`);
+      expect(out).not.toContain("browser_fallback_url");
+      expect(out).not.toContain("play.google.com");
       expect(out).not.toContain("pa=");
       expect(out).not.toContain("am=");
     }
