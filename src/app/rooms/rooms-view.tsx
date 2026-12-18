@@ -70,7 +70,7 @@ function Rooms({ session }: { session: Session }) {
             action={
               <div className="flex flex-col gap-2">
                 <Link href="/join" className="btn">
-                  Join your class room
+                  Join your room
                 </Link>
                 <Link href="/create" className="btn-secondary">
                   Create a room
@@ -91,7 +91,20 @@ function Rooms({ session }: { session: Session }) {
                   <RoomBadge name={r.name} />
                   <span className="min-w-0 flex-1">
                     <b className="block truncate text-plum">{r.name}</b>
-                    <span className="hint">{r.myStatus === "pending" ? "Waiting for approval" : roleLabel(r.myRole)}</span>
+                    <span className="hint">
+                      {r.myStatus === "pending"
+                        ? "Waiting for approval"
+                        : (() => {
+                            const next = (upcoming.data ?? [])
+                              .filter((c) => c.roomId === r.id)
+                              .sort((a, b) => a.date.localeCompare(b.date))[0];
+                            return next
+                              ? `Next: ${next.birthdayName.split(" ")[0]} · ${next.date.slice(8, 10)}/${next.date.slice(5, 7)}`
+                              : isAdminRole(r.myRole)
+                                ? "No birthdays this week"
+                                : roleLabel(r.myRole);
+                          })()}
+                    </span>
                   </span>
                   {r.myStatus === "pending" ? (
                     <span className="pill pill-sun">Pending</span>
