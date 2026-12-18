@@ -9,14 +9,21 @@ export const metadata: Metadata = { title: "Page not found" };
 export default function NotFound() {
   return (
     <Page>
-      <h1 className="a-h mt-6">This page doesn&apos;t exist</h1>
+      <span className="pill pill-sun mt-6 self-start">404</span>
+      <h1 className="a-h">This page doesn&apos;t exist</h1>
       <p className="a-sub">The link may be old, or the room was deleted.</p>
       <div className="mt-2 flex flex-col gap-3 sm:flex-row">
-        <Link href="/rooms" className="btn">
+        <a href="https://bdap.surf" className="btn">
+          bdap home
+        </a>
+        <Link href="/how-it-works" className="btn-secondary">
+          How it works
+        </Link>
+        <Link href="/rooms" className="btn-secondary">
           My rooms
         </Link>
         <Link href="/join" className="btn-secondary">
-          Join your class room
+          Join with a code
         </Link>
       </div>
     </Page>
