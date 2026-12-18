@@ -216,7 +216,7 @@ async function runOp(
     }
 
     case "leaveRoom": {
-      const { error } = await sb.from("memberships").delete().eq("room_id", a.roomId as string).eq("user_id", user.id);
+      const { error } = await sb.rpc("leave_room", { p_room: a.roomId });
       return error ? fail(error) : { ok: true };
     }
 
