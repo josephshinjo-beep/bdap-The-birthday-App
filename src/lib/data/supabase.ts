@@ -5,6 +5,7 @@
 import { addDays, todayIST } from "@/lib/dates";
 import { AVATARS_BUCKET, avatarStoragePath } from "@/lib/avatar-url";
 import { sanitizeDbError } from "@/lib/db-error";
+import { googleAvatarFromMetadata, isAllowedAvatarUrl } from "@/lib/google-avatar";
 import { isAllowedMediaUrl, toProxyMediaUrl, type MediaBucket } from "@/lib/media-url";
 import { UPI_QR_BUCKET, qrStoragePath } from "@/lib/qr-url";
 import { DECISION_WINDOW_DAYS } from "@/lib/reminders";
@@ -63,6 +64,41 @@ async function uploadMedia(bucket: MediaBucket, scope: string, file: File, repla
 
 const sb = () => getBrowserSupabase();
 
+const googleAvatarFlag = (userId: string) => `bdap-google-avatar-seeded:${userId}`;
+
+function googleAvatarAttempted(userId: string): boolean {
+  try {
+    return window.localStorage.getItem(googleAvatarFlag(userId)) === "1";
+  } catch {
+    return true; // storage unavailable: don't retry on every session load
+  }
+}
+
+function markGoogleAvatarAttempted(userId: string): void {
+  try {
+    window.localStorage.setItem(googleAvatarFlag(userId), "1");
+  } catch {
+    // best effort only
+  }
+}
+
+/**
+ * One-time (per browser) seed of the Google profile photo as the default
+ * avatar. The server stores the Google URL directly (no download); the flag is
+ * set before the attempt so removing the avatar later doesn't re-add it in
+ * this browser. Failures are swallowed: initials remain the fallback.
+ */
+async function seedGoogleAvatar(userId: string): Promise<string | null> {
+  markGoogleAvatarAttempted(userId);
+  try {
+    const res = await fetch("/api/avatar/google", { method: "POST" });
+    const body = (await res.json().catch(() => null)) as { url?: string | null } | null;
+    return body?.url && isAllowedAvatarUrl(body.url) ? body.url : null;
+  } catch {
+    return null;
+  }
+}
+
 async function uid(): Promise<string> {
   const { data } = await sb().auth.getUser();
   if (!data.user) throw new DataError("not_signed_in");
@@ -71,7 +107,7 @@ async function uid(): Promise<string> {
 
 function toMember(r: Row): Member {
   return {
-    userId: r.user_id, fullName: r.full_name, username: r.username, avatarUrl: toProxyMediaUrl(r.avatar_url),
+    userId: r.user_id, fullName: r.full_name, username: r.username, avatarUrl: (() => { const u = toProxyMediaUrl(r.avatar_url); return isAllowedAvatarUrl(u) ? u : null; })(),
     birthMonth: r.birth_month, birthDay: r.birth_day, birthdayEdited: Boolean(r.birthday_edited), role: r.role, status: r.status, requestedAt: r.requested_at,
   };
 }
@@ -167,6 +203,14 @@ export const supabaseApi: DataApi = {
       p = retry.data as Row | null;
     }
     const meta = user.user_metadata ?? {};
+    let avatarUrl: string | null = p && isAllowedAvatarUrl(p.avatar_url) ? p.avatar_url : null;
+    if (p && !p.deleted_at) {
+      if (avatarUrl) {
+        markGoogleAvatarAttempted(user.id);
+      } else if (googleAvatarFromMetadata(meta) && !googleAvatarAttempted(user.id)) {
+        avatarUrl = await seedGoogleAvatar(user.id);
+      }
+    }
     return {
       userId: user.id,
       email: user.email ?? null,
@@ -177,7 +221,7 @@ export const supabaseApi: DataApi = {
             fullName: p.full_name,
             username: p.username,
             dob: p.dob,
-            avatarUrl: isAllowedMediaUrl(p.avatar_url, "avatars") ? p.avatar_url : null,
+            avatarUrl,
           }
         : null,
     };
