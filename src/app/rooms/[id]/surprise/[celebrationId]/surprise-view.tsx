@@ -101,6 +101,12 @@ function SurpriseFlow({ room, celebration, onChanged }: { room: Room; celebratio
   const [justUnwrapped, setJustUnwrapped] = useState(false);
   const [poolTick, setPoolTick] = useState(0);
   const routedToWall = useRef(false);
+  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  useEffect(() => () => {
+    timersRef.current.forEach(clearTimeout);
+    timersRef.current = [];
+  }, []);
 
   function receive(s: Surprise) {
     setAmount(s.myAmount ?? s.splitAmount ?? (s.amountMode === "suggested" ? s.amount : null));
@@ -135,19 +141,26 @@ function SurpriseFlow({ room, celebration, onChanged }: { room: Room; celebratio
     if (next === 2) burstFrom(giftRef.current, 35);
     if (next < 3) return;
     // Sync the big burst with the lid popping off.
-    setTimeout(() => burstFrom(giftRef.current, 170), 120);
+    timersRef.current.push(setTimeout(() => burstFrom(giftRef.current, 170), 120));
     setOpening(true);
     try {
       const s = await data.openSurprise(celebration.id);
-      localStorage.setItem(UNWRAP_KEY(celebration.id), "1");
-      setTimeout(() => {
-        receive(s);
-        setJustUnwrapped(true);
-      }, 600);
+      try {
+        localStorage.setItem(UNWRAP_KEY(celebration.id), "1");
+      } catch {
+        // Private mode / quota full: never block unwrapping.
+      }
+      // Keep `opening` true until the reveal completes so rapid taps don't re-fire.
+      timersRef.current.push(
+        setTimeout(() => {
+          receive(s);
+          setJustUnwrapped(true);
+          setOpening(false);
+        }, 600),
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't open the surprise.");
       setTaps(0);
-    } finally {
       setOpening(false);
     }
   }

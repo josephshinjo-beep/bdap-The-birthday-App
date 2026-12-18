@@ -86,15 +86,18 @@ function markGoogleAvatarAttempted(userId: string): void {
 
 /**
  * One-time (per browser) seed of the Google profile photo as the default
- * avatar. The server stores the Google URL directly (no download); the flag is
- * set before the attempt so removing the avatar later doesn't re-add it in
- * this browser. Failures are swallowed: initials remain the fallback.
+ * avatar. The server stores the Google URL directly (no download); only mark
+ * attempted once the server responds cleanly so transient failures (or a
+ * missing migration) don't permanently block seeding after re-login.
  */
 async function seedGoogleAvatar(userId: string): Promise<string | null> {
-  markGoogleAvatarAttempted(userId);
   try {
     const res = await fetch("/api/avatar/google", { method: "POST" });
-    const body = (await res.json().catch(() => null)) as { url?: string | null } | null;
+    if (!res.ok) return null;
+    const body = (await res.json().catch(() => null)) as { url?: string | null; reason?: string } | null;
+    if (body?.reason !== "update_failed") {
+      markGoogleAvatarAttempted(userId);
+    }
     return body?.url && isAllowedAvatarUrl(body.url) ? body.url : null;
   } catch {
     return null;

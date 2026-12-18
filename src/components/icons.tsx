@@ -89,13 +89,11 @@ export function SettingsIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-/** Share / upload-arrow icon. */
+/** Share / filled curved forward arrow pointing right. */
 export function ShareIcon(props: SVGProps<SVGSVGElement>) {
   return (
-    <Svg {...props}>
-      <path d="M12 3v12" />
-      <path d="m7 8 5-5 5 5" />
-      <path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" />
+    <Svg {...props} fill="currentColor" stroke="none">
+      <path d="M14 3.5 22.5 10 14 16.5v-3.9c-5.8.3-9.8 2.6-12.5 7.9 1.2-7.5 5.3-12.3 12.5-13.1V3.5Z" />
     </Svg>
   );
 }

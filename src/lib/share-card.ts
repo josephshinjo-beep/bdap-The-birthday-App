@@ -357,7 +357,7 @@ export async function drawWishCard(input: WishCardInput): Promise<Blob> {
   ctx.font = `700 26px ${body}`;
   ctx.fillStyle = img ? "rgba(255,255,255,0.85)" : "rgba(85,76,114,0.8)";
   ctx.textAlign = "left";
-  ctx.fillText(input.isPrivate ? "Private note" : "Bday Wall", pad, S - 52);
+  ctx.fillText(input.isPrivate ? "Private note" : "Instant", pad, S - 52);
   ctx.textAlign = "right";
   ctx.fillText("bdap", S - pad, S - 52);
 

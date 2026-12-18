@@ -113,3 +113,79 @@ export function aggregateWishReactions(
   }
   return out;
 }
+
+export interface BoardNotePosition {
+  id: string;
+  x: number;
+  y: number;
+}
+
+export interface BoardLayoutOptions {
+  cols?: number;
+  noteWidthPct?: number;
+  noteHeightPct?: number;
+  maxX?: number;
+  maxY?: number;
+  /** IDs manually dragged this session — keep them exactly where placed. */
+  pinnedIds?: Set<string>;
+}
+
+/**
+ * Keeps Board notes readable by gently nudging heavily overlapping default
+ * notes apart. Small playful corner overlaps are allowed, well-spaced notes
+ * keep their saved coordinates, and manually dragged notes stay put.
+ */
+export function layoutBoardNotes(
+  notes: BoardNotePosition[],
+  options: BoardLayoutOptions = {},
+): Map<string, { x: number; y: number }> {
+  const cols = Math.max(1, options.cols ?? 2);
+  const noteW = options.noteWidthPct ?? (cols >= 4 ? 21 : 46);
+  const noteH = options.noteHeightPct ?? 24;
+  const maxX = options.maxX ?? (cols >= 4 ? 78 : 52);
+  const maxY = options.maxY ?? 84;
+  const pinned = options.pinnedIds;
+
+  // Require enough separation horizontally OR vertically so notes may slightly
+  // overlap at corners without fully covering each other.
+  const minDx = noteW * 0.72;
+  const minDy = noteH * 0.72;
+
+  const placed: { id: string; x: number; y: number }[] = [];
+  const result = new Map<string, { x: number; y: number }>();
+
+  const overlapsHeavily = (x: number, y: number) =>
+    placed.some((p) => Math.abs(p.x - x) < minDx && Math.abs(p.y - y) < minDy);
+
+  for (let i = 0; i < notes.length; i++) {
+    const n = notes[i]!;
+    let x = Math.max(0, Math.min(maxX, n.x));
+    let y = Math.max(0, Math.min(maxY, n.y));
+
+    if (!pinned?.has(n.id) && overlapsHeavily(x, y)) {
+      let found = false;
+      const numRows = Math.max(cols * 3, Math.ceil(notes.length / cols) + 4);
+      const colStep = cols === 1 ? 0 : maxX / (cols - 1);
+      const rowStep = Math.max(12, maxY / Math.max(1, Math.ceil(notes.length / cols)));
+
+      for (let row = 0; row < numRows && !found; row++) {
+        for (let col = 0; col < cols && !found; col++) {
+          const jitterX = ((i * 5 + row * 3) % 5) - 2; // small organic offset (-2%..+2%)
+          const jitterY = ((i * 3 + col * 2) % 3) - 1; // (-1%..+1%)
+          const candX = Math.max(0, Math.min(maxX, Math.round(col * colStep + jitterX)));
+          const candY = Math.max(2, Math.min(maxY, Math.round(2 + row * rowStep + jitterY)));
+          if (!overlapsHeavily(candX, candY)) {
+            x = candX;
+            y = candY;
+            found = true;
+          }
+        }
+      }
+    }
+
+    placed.push({ id: n.id, x, y });
+    result.set(n.id, { x, y });
+  }
+
+  return result;
+}

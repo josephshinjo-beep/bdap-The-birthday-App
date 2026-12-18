@@ -1,11 +1,11 @@
 "use client";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AuthGate } from "@/components/auth-gate";
 import { BdayWallPreview, BdayWallViewer } from "@/components/bday-wall";
 import { BackLink, EmptyState, ErrorNote, Loading, OfflineDetails, Page, SyncBadge } from "@/components/ui";
-import { clampStackIndex } from "@/lib/bday-wall";
+import { clampStackIndex, layoutBoardNotes } from "@/lib/bday-wall";
 import { data } from "@/lib/data";
 import { celebrate } from "@/lib/confetti";
 import { formatISODayMonth } from "@/lib/dates";
@@ -194,13 +194,23 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
             <span className="pill pill-pink">{info.revealed ? `${first}'s birthday is today` : `Revealed to ${first} on ${formatISODayMonth(info.date)}`}</span>
           )}
           <h1 className="a-h mt-2">
-            {isMe ? (
+            {viewMode === "wall" ? (
+              isMe ? (
+                <>
+                  Your <span className="hl">Instant</span>
+                </>
+              ) : (
+                <>
+                  <span className="hl">{first}&apos;s</span> Instant
+                </>
+              )
+            ) : isMe ? (
               <>
-                Your <span className="hl">Bday Wall</span>
+                Your birthday <span className="hl">wall</span>
               </>
             ) : (
               <>
-                <span className="hl">{first}&apos;s</span> Bday Wall
+                <span className="hl">{first}&apos;s</span> birthday wall
               </>
             )}
           </h1>
@@ -208,10 +218,10 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
             {viewMode === "wall"
               ? isMe
                 ? `${wishes.length} ${wishes.length === 1 ? "wish" : "wishes"} from ${info.roomName}. Flip through your keepsake stack or switch to Board.`
-                : `Leave a note or photo for ${first}. Flip through the Bday Wall or switch to Board to drag notes around.`
+                : `Leave a note or photo for ${first}. Flip through Instant or switch to Board to drag notes around.`
               : isMe
-                ? `${info.wishCount} ${info.wishCount === 1 ? "note" : "notes"} from ${info.roomName}. Drag them around to make it yours.`
-                : `Stick a note for ${first}. Drag your own notes to move them. ${first} sees the wall on their birthday.`}
+                ? `${info.wishCount} ${info.wishCount === 1 ? "note" : "notes"} from ${info.roomName}. Scroll down for more space and drag notes around.`
+                : `Stick a note for ${first}. Scroll down for more space and drag your own notes to move them.`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -228,10 +238,10 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
         </p>
       )}
 
-      {/* Wall / Board segmented toggle */}
+      {/* Instant / Board segmented toggle */}
       <div className="seg max-w-[260px]" role="group" aria-label="View mode">
         <button type="button" aria-pressed={viewMode === "wall"} onClick={() => setViewMode("wall")}>
-          Wall
+          Instant
         </button>
         <button type="button" aria-pressed={viewMode === "board"} onClick={() => setViewMode("board")}>
           Board
@@ -254,7 +264,7 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
       )}
       <ErrorNote>{deleteError}</ErrorNote>
 
-      {!isMe && <Composer celebrationId={info.celebrationId} firstName={first!} onAdded={reload} />}
+      {!isMe && viewMode === "board" && <Composer celebrationId={info.celebrationId} firstName={first!} onAdded={reload} />}
     </Page>
   );
 }
@@ -475,9 +485,42 @@ function Board({
   onDeleted: () => void;
   onError: (message: string | null) => void;
 }) {
+  const scrollRef = useRef<HTMLDivElement>(null);
   const boardRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: string; dx: number; dy: number; moved: boolean } | null>(null);
+  const [pinnedIds, setPinnedIds] = useState<Set<string>>(() => new Set());
   const [top, setTop] = useState<string | null>(null);
+  const [cols, setCols] = useState(2);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 768px)");
+    const sync = () => setCols(mq.matches ? 4 : 2);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+
+  // Give the wall generous vertical height scaled by row count so notes stay readable.
+  const rows = Math.max(1, Math.ceil(wishes.length / cols));
+  const canvasHeight = Math.max(760, Math.min(2800, rows * 290 + 180));
+  const noteHeightPct = Math.min(34, Math.max(12, Math.round((240 / canvasHeight) * 100)));
+
+  const positions = useMemo(
+    () =>
+      layoutBoardNotes(wishes, {
+        cols,
+        noteWidthPct: cols >= 4 ? 21 : 46,
+        noteHeightPct,
+        maxX: cols >= 4 ? 78 : 52,
+        maxY: 84,
+        pinnedIds,
+      }),
+    [wishes, cols, noteHeightPct, pinnedIds],
+  );
+
+  function scrollBoard(delta: number) {
+    scrollRef.current?.scrollBy({ top: delta, behavior: "smooth" });
+  }
 
   async function remove(w: Wish) {
     onError(null);
@@ -496,7 +539,7 @@ function Board({
   }
 
   function place(id: string, x: number, y: number) {
-    setWishes((list) => list.map((w) => (w.id === id ? { ...w, x: Math.min(88, Math.max(0, x)), y: Math.min(86, Math.max(0, y)) } : w)));
+    setWishes((list) => list.map((w) => (w.id === id ? { ...w, x: Math.min(88, Math.max(0, x)), y: Math.min(88, Math.max(0, y)) } : w)));
   }
 
   async function save(id: string) {
@@ -505,98 +548,140 @@ function Board({
   }
 
   return (
-    <div
-      ref={boardRef}
-      role="region"
-      aria-label="Birthday wall"
-      className="relative w-full touch-pan-y select-none overflow-hidden rounded-xl border-[10px] border-cork-edge shadow-board"
-      style={{
-        aspectRatio: "var(--wall-ratio)",
-        background:
-          "radial-gradient(circle at 20% 15%, var(--wall-gloss), transparent 40%), repeating-linear-gradient(0deg, var(--wall-rule) 0 2px, transparent 2px 26px), linear-gradient(160deg, var(--note-peach), var(--note-rose) 55%, var(--lilac))",
-      }}
-    >
-      <style>{`[aria-label="Birthday wall"]{--wall-ratio:3/4.4;--note-max-x:57%}@media(min-width:768px){[aria-label="Birthday wall"]{--wall-ratio:16/10;--note-max-x:80%}}`}</style>
-      {wishes.length === 0 && (
-        <p className="absolute inset-0 grid place-items-center p-6 text-center font-display text-xl font-bold text-plum/60">
-          {isMe ? "No notes yet. They're on their way!" : `Be the first to stick a note for ${firstName}.`}
-        </p>
-      )}
-      {wishes.map((w) => {
-        const movable = canMove(w);
-        return (
-          <article
-            key={w.id}
-            tabIndex={movable ? 0 : undefined}
-            aria-label={`Note from ${w.authorName}${w.isPrivate ? ", private" : ""}${movable ? ". Use arrow keys to move it." : ""}`}
-            className={`absolute w-[42%] max-w-[230px] p-3 pt-5 text-[13px] leading-snug text-plum shadow-note md:w-[19%] md:text-sm ${
-              movable ? "cursor-grab touch-none active:cursor-grabbing" : ""
-            } ${w.id.startsWith("offline-") ? "sync-pending" : ""} ${top === w.id ? "z-20" : "z-10"} focus-visible:outline-3 focus-visible:outline-sky`}
-            // Clamp so a note always fits on the wall, whatever the screen width.
-            style={{ left: `min(${w.x}%, var(--note-max-x))`, top: `min(${w.y}%, calc(100% - 140px))`, transform: `rotate(${w.rotation}deg)`, background: colorBg(w.color) }}
-            onPointerDown={(e) => {
-              if (!movable || (e.target as HTMLElement).closest("button")) return;
-              const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-              drag.current = { id: w.id, dx: e.clientX - r.left, dy: e.clientY - r.top, moved: false };
-              setTop(w.id);
-              e.currentTarget.setPointerCapture(e.pointerId);
-            }}
-            onPointerMove={(e) => {
-              const d = drag.current;
-              if (!d || d.id !== w.id) return;
-              d.moved = true;
-              const p = toPercent(e.clientX - d.dx, e.clientY - d.dy);
-              place(w.id, p.x, p.y);
-            }}
-            onPointerUp={() => {
-              const d = drag.current;
-              drag.current = null;
-              if (d?.moved) void save(d.id);
-            }}
-            onKeyDown={(e) => {
-              if (!movable) return;
-              const step = e.shiftKey ? 6 : 2;
-              const moves: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
-              const m = moves[e.key];
-              if (!m) return;
-              e.preventDefault();
-              place(w.id, w.x + m[0], w.y + m[1]);
-              setTop(w.id);
-            }}
-            onKeyUp={(e) => e.key.startsWith("Arrow") && void save(w.id)}
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2 text-xs font-bold text-muted">
+        <span>
+          {wishes.length} {wishes.length === 1 ? "wish" : "wishes"} · scroll down for more space
+        </span>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => scrollBoard(-320)}
+            aria-label="Scroll wall up"
+            className="grid h-8 w-8 place-items-center rounded-full border border-line bg-surface text-base font-bold text-plum transition-colors hover:bg-surface-2"
           >
-            <span aria-hidden="true" className="absolute -top-2.5 left-1/2 h-5 w-16 -translate-x-1/2 rotate-[-3deg] bg-white/70 shadow-sm" />
-            {w.imageUrl && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={w.imageUrl}
-                alt={`Photo or sticker from ${w.authorName.split(" ")[0]}`}
-                draggable={false}
-                loading="lazy"
-                decoding="async"
-                className="mb-2 max-h-44 w-full rounded-sm border border-black/5 bg-white object-cover"
-              />
-            )}
-            {w.isPrivate && (
-              <span className="mb-1 inline-block rounded-full bg-plum px-2 py-0.5 text-[10px] font-bold text-white">
-                <LockIcon /> {isMe ? "Only you can read this" : "Private"}
-              </span>
-            )}
-            {w.message && <p className="whitespace-pre-wrap break-words">{w.message}</p>}
-            <p className="mt-2 text-right text-xs font-bold text-muted">{w.authorName.split(" ")[0]}</p>
-            {canDelete(w) && (
-              <button
-                type="button"
-                className="absolute -right-2 -top-2 grid h-7 w-7 place-items-center rounded-full bg-plum text-xs font-bold text-white"
-                aria-label={w.mine ? "Delete your note" : `Delete the note from ${w.authorName.split(" ")[0]}`}
-                onClick={() => remove(w)}
+            ↑
+          </button>
+          <button
+            type="button"
+            onClick={() => scrollBoard(320)}
+            aria-label="Scroll wall down"
+            className="grid h-8 w-8 place-items-center rounded-full border border-line bg-surface text-base font-bold text-plum transition-colors hover:bg-surface-2"
+          >
+            ↓
+          </button>
+        </div>
+      </div>
+
+      <div
+        ref={scrollRef}
+        className="board-scroll max-h-[72dvh] w-full overflow-x-hidden overflow-y-auto rounded-xl border-[10px] border-cork-edge shadow-board"
+        style={{
+          background:
+            "linear-gradient(160deg, var(--note-peach), var(--note-rose) 55%, var(--lilac))",
+        }}
+      >
+        <div
+          ref={boardRef}
+          role="region"
+          aria-label="Birthday wall"
+          className="relative w-full select-none overflow-hidden"
+          style={{
+            height: `${canvasHeight}px`,
+            background:
+              "radial-gradient(circle at 20% 15%, var(--wall-gloss), transparent 40%), repeating-linear-gradient(0deg, var(--wall-rule) 0 2px, transparent 2px 26px), linear-gradient(160deg, var(--note-peach), var(--note-rose) 55%, var(--lilac))",
+          }}
+        >
+          <style>{`[aria-label="Birthday wall"]{--note-max-x:52%}@media(min-width:768px){[aria-label="Birthday wall"]{--note-max-x:78%}}`}</style>
+          {wishes.length === 0 && (
+            <p className="flex h-[360px] w-full items-center justify-center p-6 text-center font-display text-xl font-bold text-plum/60">
+              {isMe ? "No notes yet. They're on their way!" : `Be the first to stick a note for ${firstName}.`}
+            </p>
+          )}
+          {wishes.map((w) => {
+            const movable = canMove(w);
+            const pos = positions.get(w.id) ?? { x: w.x, y: w.y };
+            return (
+              <article
+                key={w.id}
+                tabIndex={movable ? 0 : undefined}
+                aria-label={`Note from ${w.authorName}${w.isPrivate ? ", private" : ""}${movable ? ". Use arrow keys to move it." : ""}`}
+                className={`absolute w-[46%] max-w-[230px] p-3 pt-5 text-[13px] leading-snug text-plum shadow-note md:w-[21%] md:text-sm ${
+                  movable ? "cursor-grab touch-none active:cursor-grabbing" : ""
+                } ${w.id.startsWith("offline-") ? "sync-pending" : ""} ${top === w.id ? "z-20" : "z-10"} focus-visible:outline-3 focus-visible:outline-sky`}
+                // Clamp so a note always fits inside the full-width vertical wall.
+                style={{ left: `min(${pos.x}%, var(--note-max-x))`, top: `min(${pos.y}%, calc(100% - 190px))`, transform: `rotate(${w.rotation}deg)`, background: colorBg(w.color) }}
+                onPointerDown={(e) => {
+                  if (!movable || (e.target as HTMLElement).closest("button")) return;
+                  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                  drag.current = { id: w.id, dx: e.clientX - r.left, dy: e.clientY - r.top, moved: false };
+                  setPinnedIds((prev) => (prev.has(w.id) ? prev : new Set(prev).add(w.id)));
+                  setTop(w.id);
+                  try {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  } catch {
+                    // Rapid taps or emulated touch can end the pointer before capture.
+                  }
+                }}
+                onPointerMove={(e) => {
+                  const d = drag.current;
+                  if (!d || d.id !== w.id) return;
+                  d.moved = true;
+                  const p = toPercent(e.clientX - d.dx, e.clientY - d.dy);
+                  place(w.id, p.x, p.y);
+                }}
+                onPointerUp={() => {
+                  const d = drag.current;
+                  drag.current = null;
+                  if (d?.moved) void save(d.id);
+                }}
+                onKeyDown={(e) => {
+                  if (!movable) return;
+                  const step = e.shiftKey ? 6 : 2;
+                  const moves: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+                  const m = moves[e.key];
+                  if (!m) return;
+                  e.preventDefault();
+                  setPinnedIds((prev) => (prev.has(w.id) ? prev : new Set(prev).add(w.id)));
+                  place(w.id, pos.x + m[0], pos.y + m[1]);
+                  setTop(w.id);
+                }}
+                onKeyUp={(e) => e.key.startsWith("Arrow") && void save(w.id)}
               >
-                ✕
-              </button>
-            )}
-          </article>
-        );
-      })}
+                <span aria-hidden="true" className="absolute -top-2.5 left-1/2 h-5 w-16 -translate-x-1/2 rotate-[-3deg] bg-white/70 shadow-sm" />
+                {w.imageUrl && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={w.imageUrl}
+                    alt={`Photo or sticker from ${w.authorName.split(" ")[0]}`}
+                    draggable={false}
+                    loading="lazy"
+                    decoding="async"
+                    className="mb-2 max-h-52 w-full rounded-sm border border-black/5 bg-white object-cover"
+                  />
+                )}
+                {w.isPrivate && (
+                  <span className="mb-1 inline-block rounded-full bg-plum px-2 py-0.5 text-[10px] font-bold text-white">
+                    <LockIcon /> {isMe ? "Only you can read this" : "Private"}
+                  </span>
+                )}
+                {w.message && <p className="whitespace-pre-wrap break-words">{w.message}</p>}
+                <p className="mt-2 text-right text-xs font-bold text-muted">{w.authorName.split(" ")[0]}</p>
+                {canDelete(w) && (
+                  <button
+                    type="button"
+                    className="absolute -right-2 -top-2 grid h-7 w-7 place-items-center rounded-full bg-plum text-xs font-bold text-white"
+                    aria-label={w.mine ? "Delete your note" : `Delete the note from ${w.authorName.split(" ")[0]}`}
+                    onClick={() => remove(w)}
+                  >
+                    ✕
+                  </button>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }
@@ -673,7 +758,7 @@ function Composer({ celebrationId, firstName, onAdded, plain = false }: { celebr
       </label>
       <ErrorNote>{error}</ErrorNote>
       <button type="submit" className="btn" disabled={busy || (!message.trim() && !photo)}>
-        {busy ? "Posting…" : isPrivate ? `Send privately to ${firstName}` : "Post to Bday Wall"}
+        {busy ? "Posting…" : isPrivate ? `Send privately to ${firstName}` : "Post to Instant"}
       </button>
     </form>
   );

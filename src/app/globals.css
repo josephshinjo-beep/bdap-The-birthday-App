@@ -1559,3 +1559,24 @@
     opacity: 1;
   }
 }
+
+/* Vertically-scrollable Board wall scrollbar. */
+.board-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--plum-soft) var(--surface-2);
+}
+.board-scroll::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.board-scroll::-webkit-scrollbar-track {
+  background: var(--surface-2);
+}
+.board-scroll::-webkit-scrollbar-thumb {
+  background: var(--plum-soft);
+  border-radius: 999px;
+  border: 2px solid var(--surface-2);
+}
+.board-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
+}

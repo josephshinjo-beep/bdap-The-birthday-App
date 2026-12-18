@@ -4,6 +4,7 @@ import {
   clampStackIndex,
   formatWishRelativeTime,
   isEndCard,
+  layoutBoardNotes,
   nextStackIndex,
   prevStackIndex,
   sanitizeCardFilename,
@@ -107,5 +108,41 @@ describe("sanitizeCardFilename", () => {
     expect(sanitizeCardFilename("Kabir Mehta", 3)).toBe("bday-wall-kabir-3.png");
     expect(sanitizeCardFilename("Riya!@#", 1)).toBe("bday-wall-riya-1.png");
     expect(sanitizeCardFilename("   ", 0)).toBe("bday-wall-friend-1.png");
+  });
+});
+
+describe("layoutBoardNotes", () => {
+  it("keeps well-spaced notes in their saved positions", () => {
+    const pos = layoutBoardNotes(
+      [
+        { id: "a", x: 5, y: 5 },
+        { id: "b", x: 50, y: 50 },
+      ],
+      { cols: 2, noteWidthPct: 46, noteHeightPct: 24, maxX: 52, maxY: 84 },
+    );
+    expect(pos.get("a")).toEqual({ x: 5, y: 5 });
+    expect(pos.get("b")).toEqual({ x: 50, y: 50 });
+  });
+
+  it("nudges heavily overlapping default notes apart while respecting pinned drags", () => {
+    const notes = [
+      { id: "a", x: 10, y: 10 },
+      { id: "b", x: 12, y: 11 },
+      { id: "c", x: 11, y: 12 },
+    ];
+    const auto = layoutBoardNotes(notes, { cols: 2, noteWidthPct: 46, noteHeightPct: 24, maxX: 52, maxY: 84 });
+    expect(auto.get("a")).toEqual({ x: 10, y: 10 });
+    expect(auto.get("b")).not.toEqual({ x: 12, y: 11 });
+    expect(auto.get("c")).not.toEqual({ x: 11, y: 12 });
+
+    const pinned = layoutBoardNotes(notes, {
+      cols: 2,
+      noteWidthPct: 46,
+      noteHeightPct: 24,
+      maxX: 52,
+      maxY: 84,
+      pinnedIds: new Set(["b"]),
+    });
+    expect(pinned.get("b")).toEqual({ x: 12, y: 11 });
   });
 });

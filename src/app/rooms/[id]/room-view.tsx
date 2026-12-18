@@ -94,7 +94,7 @@ function RoomHome({ room, session }: { room: Room; session: Session }) {
           </Link>
         ) : null}
       </div>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className={`min-w-0 ${roomSyncing ? "sync-pending" : ""}`}>
           <h1 className="a-h enter truncate text-[24px] md:text-[34px]">{room.name}</h1>
           {room.college && <p className="hint mt-0.5 truncate">{room.college}</p>}
@@ -276,9 +276,10 @@ function ShareRoomButton({ room }: { room: Room }) {
         onClick={() => void onShare()}
         aria-label="Share room invite link"
         title="Share room"
-        className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-line bg-surface text-plum transition-colors hover:bg-surface-2 active:scale-95"
+        className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-[13px] font-bold text-plum transition-colors hover:bg-surface-2 active:scale-95"
       >
-        <ShareIcon className="text-[18px]" />
+        <ShareIcon className="text-[15px]" />
+        <span>Invite</span>
       </button>
       {toast && (
         <div

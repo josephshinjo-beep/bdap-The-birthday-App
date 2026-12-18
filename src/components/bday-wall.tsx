@@ -59,13 +59,13 @@ export function BdayWallPreview({
 
   return (
     <section
-      aria-label="Bday Wall preview"
+      aria-label="Instant preview"
       className="card flex flex-col items-center gap-4 px-4 py-7 text-center sm:py-8"
     >
       <button
         type="button"
         onClick={onOpen}
-        aria-label={count > 0 ? `Open Bday Wall (${count} ${count === 1 ? "wish" : "wishes"})` : "Open Bday Wall"}
+        aria-label={count > 0 ? `Open Instant (${count} ${count === 1 ? "wish" : "wishes"})` : "Open Instant"}
         className="group relative mx-auto aspect-square w-[min(78vw,290px)] cursor-pointer focus-visible:outline-3 focus-visible:outline-sky"
       >
         {/* Back cards peeking out rotated */}
@@ -163,7 +163,7 @@ export function BdayWallPreview({
                 {isMe ? "No wishes yet — they're on their way" : "No wishes yet — be the first 🎂"}
               </p>
               <p className="text-xs font-semibold text-muted">
-                {isMe ? `Check back soon for notes from your room.` : `Start ${firstName}'s Bday Wall with a wish or photo.`}
+                {isMe ? `Check back soon for notes from your room.` : `Start ${firstName}'s Instant with a wish or photo.`}
               </p>
             </div>
           )}
@@ -172,7 +172,7 @@ export function BdayWallPreview({
 
       <div className="flex flex-col items-center gap-1">
         <p className="text-sm font-bold text-plum">
-          {count === 0 ? "Bday Wall" : `${count} ${count === 1 ? "wish" : "wishes"} · tap to open`}
+          {count === 0 ? "Instant" : `${count} ${count === 1 ? "wish" : "wishes"} · tap to open`}
         </p>
         <p className="hint">Keepsake card stack — wishes never disappear.</p>
       </div>
@@ -180,7 +180,7 @@ export function BdayWallPreview({
       <div className="flex w-full max-w-xs flex-col gap-2">
         <button type="button" className="btn w-full" onClick={onOpen}>
           <PlayIcon className="text-[14px]" />
-          <span>Open Bday Wall</span>
+          <span>Open Instant</span>
         </button>
         {!isMe && count === 0 && (
           <button type="button" className="btn-secondary w-full" onClick={onAddYours}>
@@ -226,6 +226,7 @@ export function BdayWallViewer({
   const pointerStart = useRef<{ x: number; y: number; id: number; rect: DOMRect } | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const exitingRef = useRef(false);
   const flyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flySeqRef = useRef(0);
 
@@ -255,12 +256,13 @@ export function BdayWallViewer({
     };
   }, [wishIdsKey]);
 
-  // Lock page scroll while dialog is open.
+  // Lock page scroll while dialog is open and always clean up on close/unmount.
   useEffect(() => {
-    const prev = document.documentElement.style.overflow;
+    const prevHtml = document.documentElement.style.overflow;
     document.documentElement.style.overflow = "hidden";
     return () => {
-      document.documentElement.style.overflow = prev;
+      document.documentElement.style.overflow = prevHtml;
+      exitingRef.current = false;
       if (exitTimerRef.current) clearTimeout(exitTimerRef.current);
       if (flyTimerRef.current) clearTimeout(flyTimerRef.current);
     };
@@ -272,21 +274,23 @@ export function BdayWallViewer({
 
   const stepTo = useCallback(
     (dir: "next" | "prev") => {
-      if (exitDir || total === 0) return;
+      if (exitingRef.current || total === 0) return;
       const target = dir === "next" ? nextStackIndex(index, total) : prevStackIndex(index, total);
       if (target === index) return;
       if (prefersReducedMotion()) {
         onIndexChange(target);
         return;
       }
+      exitingRef.current = true;
       setExitDir(dir === "next" ? "left" : "right");
       if (exitTimerRef.current) clearTimeout(exitTimerRef.current);
       exitTimerRef.current = setTimeout(() => {
+        exitingRef.current = false;
         onIndexChange(target);
         setExitDir(null);
       }, 210);
     },
-    [exitDir, total, index, onIndexChange, prefersReducedMotion],
+    [total, index, onIndexChange, prefersReducedMotion],
   );
 
   // Keyboard navigation: Left/Right arrows move, Esc closes.
@@ -311,12 +315,16 @@ export function BdayWallViewer({
   }, [composerOpen, onClose, stepTo]);
 
   function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
-    if (exitDir || total === 0) return;
+    if (exitingRef.current || total === 0) return;
     if ((e.target as HTMLElement).closest("button, a")) return;
     const rect = e.currentTarget.getBoundingClientRect();
     pointerStart.current = { x: e.clientX, y: e.clientY, id: e.pointerId, rect };
     setDrag({ dx: 0, dy: 0, active: true });
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Rapid taps or emulated touch can end the pointer before capture.
+    }
   }
 
   function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
@@ -329,6 +337,13 @@ export function BdayWallViewer({
     const start = pointerStart.current;
     if (!start || start.id !== e.pointerId) return;
     pointerStart.current = null;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore if capture was already released.
+    }
     const dx = e.clientX - start.x;
     const dy = e.clientY - start.y;
     setDrag({ dx: 0, dy: 0, active: false });
@@ -438,8 +453,8 @@ export function BdayWallViewer({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Bday Wall"
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center overflow-y-auto overflow-x-clip bg-night/70 px-3 py-5 backdrop-blur-sm"
+      aria-label="Instant"
+      className="fixed inset-0 z-50 flex flex-col items-center justify-center overflow-y-auto overflow-x-clip overscroll-contain bg-night/70 px-3 py-5 backdrop-blur-sm"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -447,7 +462,7 @@ export function BdayWallViewer({
       {/* Top bar */}
       <div className="mb-3 flex w-[min(92vw,380px)] items-center justify-between gap-2 text-white">
         <div className="min-w-0">
-          <span className="block font-display text-lg font-extrabold leading-tight">Bday Wall</span>
+          <span className="block font-display text-lg font-extrabold leading-tight">Instant</span>
           <span className="block truncate text-xs text-white/75">
             {total === 0 ? `For ${firstName}` : end ? `All ${total} wishes` : `${total} ${total === 1 ? "wish" : "wishes"} for ${firstName}`}
           </span>
@@ -455,7 +470,7 @@ export function BdayWallViewer({
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close Bday Wall"
+          aria-label="Close Instant"
           className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/15 text-lg font-bold text-white transition-colors hover:bg-white/25"
         >
           ✕
@@ -516,14 +531,14 @@ export function BdayWallViewer({
               That&apos;s all {total} {total === 1 ? "wish" : "wishes"} 🎉
             </p>
             <p className="text-sm font-medium text-muted">
-              Every card stays right here on the Bday Wall as a keepsake.
+              Every card stays right here in Instant as a keepsake.
             </p>
             <div className="mt-2 flex w-full max-w-[230px] flex-col gap-2">
               <button
                 type="button"
                 className="btn w-full"
                 onClick={() => onIndexChange(0)}
-                aria-label="Replay Bday Wall"
+                aria-label="Replay Instant"
               >
                 Replay
               </button>

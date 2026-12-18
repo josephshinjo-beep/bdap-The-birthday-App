@@ -131,11 +131,24 @@ export function initials(name: string) {
   );
 }
 
-/** Round avatar with initials (or the Google photo). */
+/** Round avatar with initials (falls back cleanly if an external or expired photo fails to load). */
 export function Avatar({ name, url, size = 36 }: { name: string; url?: string | null; size?: number }) {
-  if (url) {
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={url} alt="" width={size} height={size} className="shrink-0 rounded-full object-cover" style={{ width: size, height: size }} referrerPolicy="no-referrer" decoding="async" />;
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  if (url && failedUrl !== url) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={url}
+        alt=""
+        width={size}
+        height={size}
+        className="shrink-0 rounded-full bg-avatar object-cover"
+        style={{ width: size, height: size }}
+        referrerPolicy="no-referrer"
+        decoding="async"
+        onError={() => setFailedUrl(url)}
+      />
+    );
   }
   return (
     <span
