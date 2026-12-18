@@ -94,7 +94,7 @@ function RoomHome({ room, session }: { room: Room; session: Session }) {
         </div>
         <div className="flex items-center gap-2">
           <SyncBadge active={roomSyncing} label="Syncing changes" />
-          {members.data && <span className="pill">{approved.length} members</span>}
+          {members.data && <span className="pill">{approved.length} {approved.length === 1 ? "member" : "members"}</span>}
         </div>
       </div>
 
@@ -152,7 +152,7 @@ function RoomHome({ room, session }: { room: Room; session: Session }) {
                 ) : members.error && !members.data ? (
                   <OfflineDetails onRetry={members.reload} />
                 ) : (
-                  <MemberList members={approved} me={session.userId} />
+                  <MemberList members={approved} me={session.userId} room={room} />
                 )}
               </TabPanel>
             )}
@@ -203,6 +203,19 @@ function Upcoming({ room, members, celebrations, me }: { room: Room; members: Me
         <NextCard room={room} members={members} celebrations={celebrations} me={me} />
       </div>
 
+      {members.length <= 1 && (
+        <EmptyState
+          title="It's just you here — for now"
+          action={
+            isAdminRole(room.myRole) ? (
+              <Link href={`/rooms/${room.id}/manage`} className="btn w-full">Invite your class</Link>
+            ) : undefined
+          }
+        >
+          Share the room code from Manage so classmates can join. Greeting walls and gift polls appear here when a
+          classmate&apos;s birthday is coming up — your own birthday stays hidden from you, so the surprise works.
+        </EmptyState>
+      )}
       <h2 className="label">Coming up</h2>
       {list.length === 0 ? (
         <EmptyState title="No birthdays yet">Once classmates join, their birthdays show up here.</EmptyState>
@@ -269,8 +282,23 @@ function NextCard({ members, celebrations, me }: { room?: Room; members: Member[
   );
 }
 
-function MemberList({ members, me }: { members: Member[]; me: string }) {
+function MemberList({ members, me, room }: { members: Member[]; me: string; room: Room }) {
   return (
+    <>
+    {members.length <= 1 && (
+      <EmptyState
+        title="No classmates yet"
+        action={
+          isAdminRole(room.myRole) ? (
+            <Link href={`/rooms/${room.id}/manage`} className="btn w-full">Get the invite code</Link>
+          ) : undefined
+        }
+      >
+        {isAdminRole(room.myRole)
+          ? "Share the 6-letter room code or invite link from Manage. Walls and gift polls unlock once classmates join and a birthday is near."
+          : "Ask your moderator for the invite code to bring classmates in."}
+      </EmptyState>
+    )}
     <ul className="card dashed-list py-0">
       {members.map((m) => (
         <li key={m.userId} className="grid grid-cols-[36px_1fr_auto] items-center gap-2.5 py-2.5">
@@ -283,6 +311,7 @@ function MemberList({ members, me }: { members: Member[]; me: string }) {
         </li>
       ))}
     </ul>
+    </>
   );
 }
 
