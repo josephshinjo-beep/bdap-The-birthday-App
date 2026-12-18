@@ -31,14 +31,41 @@ export function tooMany(key: string, now = Date.now(), max = MAX_PER_IP): boolea
 }
 
 export function isSameSiteOrigin(request: NextRequest): boolean {
-  const origin = request.headers.get("origin");
-  const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "").split(":")[0];
-  if (!origin || !host) return true;
-  try {
-    return new URL(origin).hostname === host;
-  } catch {
+  const secFetchSite = request.headers.get("sec-fetch-site")?.toLowerCase();
+  if (secFetchSite && secFetchSite !== "same-origin" && secFetchSite !== "none") {
     return false;
   }
+
+  const rawHost = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "";
+  const expectedHost = rawHost.split(",")[0]?.trim().toLowerCase() ?? "";
+  const expectedHostname = expectedHost.split(":")[0] ?? "";
+  if (!expectedHost) return false;
+
+  const origin = request.headers.get("origin");
+  if (origin) {
+    try {
+      const u = new URL(origin);
+      if (u.protocol !== "https:" && u.protocol !== "http:") return false;
+      return u.host.toLowerCase() === expectedHost || u.hostname.toLowerCase() === expectedHostname;
+    } catch {
+      return false;
+    }
+  }
+
+  if (secFetchSite === "same-origin") return true;
+
+  const referer = request.headers.get("referer");
+  if (referer) {
+    try {
+      const u = new URL(referer);
+      if (u.protocol !== "https:" && u.protocol !== "http:") return false;
+      return u.host.toLowerCase() === expectedHost || u.hostname.toLowerCase() === expectedHostname;
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
 }
 
 export function requestOrigin(request: NextRequest): string {

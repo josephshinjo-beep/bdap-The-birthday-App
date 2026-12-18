@@ -34,8 +34,14 @@ export function LoginView() {
   const [busy, setBusy] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [token, setToken] = useState<string | null>(null);
+  const [turnstileKey, setTurnstileKey] = useState(0);
   const urlErr = params.get("error");
   const [error, setError] = useState<string | null>(urlErr ? URL_ERROR[urlErr] ?? "Sign-in didn't finish. Please try again." : null);
+
+  function resetTurnstile() {
+    setToken(null);
+    setTurnstileKey((k) => k + 1);
+  }
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -71,12 +77,14 @@ export function LoginView() {
       if (!res.ok) throw new Error(body?.error ?? "Couldn't continue with that email.");
       if (body?.status === "password") {
         setPassword("");
+        resetTurnstile();
         setStep("password");
       } else {
         setResendCooldown(RESEND_COOLDOWN_SECONDS);
         setStep("sent");
       }
     } catch (err) {
+      resetTurnstile();
       setError(err instanceof Error ? err.message : "Couldn't check your email.");
     } finally {
       setBusy(false);
@@ -86,25 +94,32 @@ export function LoginView() {
   async function submitPassword(e: React.FormEvent) {
     e.preventDefault();
     if (!password) return setError("Enter your password.");
+    if (TURNSTILE_SITE_KEY && !token) {
+      return setError("Please finish the quick check below, then try again.");
+    }
     setBusy(true);
     setError(null);
     try {
       const res = await fetch("/api/auth/email/login", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email: normalizedEmail(), password, next }),
+        body: JSON.stringify({ email: normalizedEmail(), password, next, token: token ?? "" }),
       });
       const body = (await res.json().catch(() => null)) as { ok?: boolean; redirectTo?: string; error?: string } | null;
       if (!res.ok) throw new Error(body?.error ?? "Wrong password. Try again.");
       await refresh();
       router.replace(body?.redirectTo ?? next);
     } catch (err) {
+      resetTurnstile();
       setError(err instanceof Error ? err.message : "Couldn't log you in.");
       setBusy(false);
     }
   }
 
   async function sendResetLink() {
+    if (TURNSTILE_SITE_KEY && !token) {
+      return setError("Please finish the quick check below, then try again.");
+    }
     setBusy(true);
     setError(null);
     try {
@@ -118,6 +133,7 @@ export function LoginView() {
       setResendCooldown(RESEND_COOLDOWN_SECONDS);
       setStep("forgot_sent");
     } catch (err) {
+      resetTurnstile();
       setError(err instanceof Error ? err.message : "Couldn't send the reset link.");
     } finally {
       setBusy(false);
@@ -140,6 +156,7 @@ export function LoginView() {
           throw new Error(body?.error ?? "The quick check didn't pass. Please try again.");
         }
       } catch (e) {
+        resetTurnstile();
         setError(e instanceof Error ? e.message : "Could not start Google sign-in.");
         setBusy(false);
         return;
@@ -150,6 +167,7 @@ export function LoginView() {
     try {
       await data.signInWithGoogle(next);
     } catch (e) {
+      resetTurnstile();
       setError(e instanceof Error ? e.message : "Could not start Google sign-in.");
       setBusy(false);
     }
@@ -160,6 +178,7 @@ export function LoginView() {
     setPassword("");
     setResendCooldown(0);
     setError(null);
+    resetTurnstile();
   }
 
   return (
@@ -255,6 +274,7 @@ export function LoginView() {
                 disabled={busy}
                 onClick={() => {
                   setError(null);
+                  resetTurnstile();
                   setStep("forgot");
                 }}
               >
@@ -298,6 +318,7 @@ export function LoginView() {
               className="mt-3 text-xs font-bold text-muted hover:text-plum"
               onClick={() => {
                 setError(null);
+                resetTurnstile();
                 setStep("password");
               }}
             >
@@ -321,6 +342,7 @@ export function LoginView() {
               className="mt-3 text-xs font-bold text-muted hover:text-plum"
               onClick={() => {
                 setError(null);
+                resetTurnstile();
                 setStep("password");
               }}
             >
@@ -329,9 +351,9 @@ export function LoginView() {
           </>
         )}
 
-        {TURNSTILE_SITE_KEY && (
-          <div className={step === "email" ? "mt-3 w-full" : "sr-only"}>
-            <Turnstile siteKey={TURNSTILE_SITE_KEY} onToken={setToken} />
+        {TURNSTILE_SITE_KEY && (step === "email" || step === "password" || step === "forgot") && (
+          <div className="mt-3 w-full">
+            <Turnstile key={turnstileKey} siteKey={TURNSTILE_SITE_KEY} onToken={setToken} />
           </div>
         )}
         <ErrorNote>{error}</ErrorNote>

@@ -45,7 +45,7 @@ function SetPassword({ session }: { session: Session }) {
     try {
       if (dataMode !== "mock") {
         const { error: updateErr } = await getBrowserSupabase().auth.updateUser({ password });
-        if (updateErr) throw new Error(updateErr.message);
+        if (updateErr) throw new Error("Couldn't save your password. Try again.");
       }
       await refresh();
       router.replace(destination());

@@ -3,6 +3,8 @@
 // Background Sync event when internet returns even with the browser closed.
 import { NextResponse, type NextRequest } from "next/server";
 import { isSameSiteOrigin } from "@/lib/auth-guard";
+import { sanitizeDbError } from "@/lib/db-error";
+import { isAllowedMediaUrl } from "@/lib/media-url";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { hasSupabase } from "@/lib/supabase/env";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -70,7 +72,7 @@ function roomSettingsRow(input: RoomSettingsInput): Row {
 
 async function runOp(
   sb: Awaited<ReturnType<typeof getServerSupabase>>,
-  user: { id: string; user_metadata?: Row },
+  user: { id: string },
   op: string,
   a: Record<string, unknown>,
   idMap: Map<string, string>,
@@ -79,18 +81,17 @@ async function runOp(
   const fail = (err: { message?: string; code?: string } | null) => ({
     ok: false,
     permanent: isPermanentError(err),
-    error: err?.message ?? "unknown",
+    error: sanitizeDbError(err).message,
   });
 
   switch (op) {
     case "saveProfile": {
       const input = a.input as ProfileInput;
-      const meta = user.user_metadata ?? {};
       const fields = {
         full_name: input.fullName.trim(),
         username: input.username.toLowerCase(),
         dob: input.dob,
-        avatar_url: (meta.avatar_url as string) ?? null,
+        avatar_url: null,
       };
       const read = await sb.from("profiles").select("id, full_name, username, deleted_at").eq("id", user.id).maybeSingle();
       let existing: Row | null = read.data;
@@ -119,6 +120,9 @@ async function runOp(
     case "addUpiAccount": {
       const roomId = a.roomId as string;
       const input = a.input as UpiAccountInput;
+      if (input.qrImageUrl && !isAllowedMediaUrl(input.qrImageUrl, "upi-qr")) {
+        return { ok: false, permanent: true, error: "Invalid QR image URL." };
+      }
       const { data: existing } = await sb
         .from("room_upi_accounts")
         .select("sort_order")
@@ -155,7 +159,12 @@ async function runOp(
       if (patch.upiId !== undefined) row.upi_id = patch.upiId.trim();
       if (patch.payeeName !== undefined) row.payee_name = patch.payeeName.trim();
       if (patch.ownerUserId !== undefined) row.owner_user_id = patch.ownerUserId;
-      if (patch.qrImageUrl !== undefined) row.qr_image_url = patch.qrImageUrl;
+      if (patch.qrImageUrl !== undefined) {
+        if (patch.qrImageUrl !== null && !isAllowedMediaUrl(patch.qrImageUrl, "upi-qr")) {
+          return { ok: false, permanent: true, error: "Invalid QR image URL." };
+        }
+        row.qr_image_url = patch.qrImageUrl;
+      }
       if (patch.active !== undefined) row.active = patch.active;
       if (patch.sortOrder !== undefined) row.sort_order = patch.sortOrder;
       const { error } = await sb
@@ -314,6 +323,9 @@ async function runOp(
 
     case "addWish": {
       const input = a.input as WishInput;
+      if (input.imageUrl && !isAllowedMediaUrl(input.imageUrl, "wish-media")) {
+        return { ok: false, permanent: true, error: "Invalid image URL." };
+      }
       const { error } = await sb.rpc("add_wish", {
         p_celebration: a.celebrationId,
         p_message: input.message,
@@ -388,7 +400,8 @@ export async function POST(request: NextRequest) {
       const res = await runOp(supabase, data.user, item.op, item.args ?? {}, idMap, item.optimisticId);
       results.push({ id: item.id, ...res });
     } catch (err) {
-      results.push({ id: item.id, ok: false, error: err instanceof Error ? err.message : "sync_error" });
+      console.error("offline-sync op failed", item.op, err instanceof Error ? err.message : err);
+      results.push({ id: item.id, ok: false, error: "Couldn't sync change. Please try again." });
     }
   }
 

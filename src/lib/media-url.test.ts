@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isAllowedMediaPath, mediaUrl, toProxyMediaUrl } from "./media-url";
+import { isAllowedMediaPath, isAllowedMediaUrl, mediaUrl, toProxyMediaUrl } from "./media-url";
 
 describe("mediaUrl", () => {
   it("builds a clean /media proxy URL", () => {
@@ -23,6 +23,26 @@ describe("isAllowedMediaPath", () => {
     expect(isAllowedMediaPath("upi-qr", "not-a-uuid/a.jpg")).toBe(false);
     expect(isAllowedMediaPath("upi-qr", `${uid}/a.svg`)).toBe(false);
     expect(isAllowedMediaPath("upi-qr", `${uid}/sub/a.jpg`)).toBe(false);
+  });
+});
+
+describe("isAllowedMediaUrl", () => {
+  const uid = "f5a430ed-96c7-43d7-bb3c-424b72941a20";
+
+  it("accepts only /media/<bucket>/<uuid>/<file>.<ext>", () => {
+    expect(isAllowedMediaUrl(`/media/avatars/${uid}/avatar-1.png`, "avatars")).toBe(true);
+    expect(isAllowedMediaUrl(`/media/wish-media/${uid}/cel-1.jpg`, "wish-media")).toBe(true);
+    expect(isAllowedMediaUrl(`/media/upi-qr/${uid}/room-1.webp`, "upi-qr")).toBe(true);
+  });
+
+  it("rejects javascript:, data:, external http(s), query strings, traversal, and wrong buckets", () => {
+    expect(isAllowedMediaUrl("javascript:alert(1)")).toBe(false);
+    expect(isAllowedMediaUrl("data:image/png;base64,AAA")).toBe(false);
+    expect(isAllowedMediaUrl("https://evil.example/pixel.png")).toBe(false);
+    expect(isAllowedMediaUrl(`https://lh3.googleusercontent.com/a/123`)).toBe(false);
+    expect(isAllowedMediaUrl(`/media/avatars/${uid}/avatar.png?cb=1`, "avatars")).toBe(false);
+    expect(isAllowedMediaUrl(`/media/avatars/${uid}/../x.png`, "avatars")).toBe(false);
+    expect(isAllowedMediaUrl(`/media/wish-media/${uid}/cel-1.png`, "avatars")).toBe(false);
   });
 });
 

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Avatar, ErrorNote } from "@/components/ui";
 import { data } from "@/lib/data";
 import { compressImage } from "@/lib/image";
+import { detectImageType } from "@/lib/image-bytes";
 
 const VIEW_PX = 224;
 const EXPORT_PX = 512;
@@ -174,6 +175,12 @@ export function AvatarEditor({
     if (file.size > MAX_SOURCE_BYTES) {
       setOpen(true);
       setError("That image is too big. Pick one under 12 MB.");
+      return;
+    }
+    const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+    if (!detectImageType(head)) {
+      setOpen(true);
+      setError("Use a valid PNG, JPG or WebP image.");
       return;
     }
 

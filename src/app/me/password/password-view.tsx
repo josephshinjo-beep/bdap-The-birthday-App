@@ -3,11 +3,13 @@ import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 import { AuthGate } from "@/components/auth-gate";
 import { PasswordFields } from "@/components/password-fields";
+import { Turnstile } from "@/components/turnstile";
 import { BackLink, ErrorNote, Page } from "@/components/ui";
 import { dataMode } from "@/lib/data";
 import { checkPassword, PASSWORD_MAX, passwordError } from "@/lib/password";
 import type { Session } from "@/lib/types";
 
+const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 const RESET_RESEND_SECONDS = 60;
 
 export function PasswordChangeView() {
@@ -27,6 +29,8 @@ function ChangePasswordScreen({ session }: { session: Session }) {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [token, setToken] = useState<string | null>(null);
+  const [turnstileKey, setTurnstileKey] = useState(0);
 
   const [sendingReset, setSendingReset] = useState(false);
   const [resetSent, setResetSent] = useState(false);
@@ -80,6 +84,9 @@ function ChangePasswordScreen({ session }: { session: Session }) {
     if (newPassword !== confirm) {
       return setError("Passwords don't match.");
     }
+    if (hasPassword && dataMode !== "mock" && TURNSTILE_SITE_KEY && !token) {
+      return setError("Please finish the quick check below, then try again.");
+    }
 
     setSaving(true);
     try {
@@ -87,7 +94,7 @@ function ChangePasswordScreen({ session }: { session: Session }) {
         const res = await fetch("/api/auth/email/change-password", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ oldPassword, newPassword }),
+          body: JSON.stringify({ oldPassword, newPassword, token: token ?? "" }),
         });
         const body = (await res.json().catch(() => null)) as { error?: string } | null;
         if (!res.ok) {
@@ -100,6 +107,8 @@ function ChangePasswordScreen({ session }: { session: Session }) {
       setHasPassword(true);
       setSaved(true);
     } catch (err) {
+      setToken(null);
+      setTurnstileKey((k) => k + 1);
       setError(err instanceof Error ? err.message : "Couldn't update password. Try again.");
     } finally {
       setSaving(false);
@@ -229,6 +238,10 @@ function ChangePasswordScreen({ session }: { session: Session }) {
             />
 
             <ErrorNote>{error}</ErrorNote>
+
+            {hasPassword && dataMode !== "mock" && TURNSTILE_SITE_KEY && (
+              <Turnstile key={turnstileKey} siteKey={TURNSTILE_SITE_KEY} onToken={setToken} />
+            )}
 
             <button type="submit" className="btn" disabled={!canSubmit}>
               {saving ? "Updating…" : hasPassword ? "Update password" : "Save password"}

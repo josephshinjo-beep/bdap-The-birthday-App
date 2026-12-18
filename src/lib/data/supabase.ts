@@ -4,7 +4,8 @@
 
 import { addDays, todayIST } from "@/lib/dates";
 import { AVATARS_BUCKET, avatarStoragePath } from "@/lib/avatar-url";
-import { mediaUrl, toProxyMediaUrl } from "@/lib/media-url";
+import { sanitizeDbError } from "@/lib/db-error";
+import { isAllowedMediaUrl, toProxyMediaUrl, type MediaBucket } from "@/lib/media-url";
 import { UPI_QR_BUCKET, qrStoragePath } from "@/lib/qr-url";
 import { DECISION_WINDOW_DAYS } from "@/lib/reminders";
 import { splitAmount } from "@/lib/split";
@@ -15,7 +16,6 @@ import {
   type AppNotification,
   type Celebration,
   type Expense,
-  type DataErrorCode,
   type Member,
   type MemberStatus,
   type Payer,
@@ -33,20 +33,6 @@ import type { DataApi } from "./api";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Row = Record<string, any>;
 
-const KNOWN: DataErrorCode[] = [
-  "not_signed_in",
-  "profile_missing",
-  "profile_update_limit",
-  "room_limit",
-  "poll_limit",
-  "rate_limited",
-  "room_not_found",
-  "not_allowed",
-  "not_found",
-  "username_taken",
-  "invalid_input",
-];
-
 function isAuthNetworkError(err: { name?: string; status?: number; message?: string } | null | undefined): boolean {
   if (!err) return false;
   if (typeof navigator !== "undefined" && !navigator.onLine) return true;
@@ -56,12 +42,23 @@ function isAuthNetworkError(err: { name?: string; status?: number; message?: str
 }
 
 function fail(error: { message?: string; code?: string } | null): never {
-  const msg = error?.message ?? "unknown";
-  const code = KNOWN.find((k) => msg.includes(k));
-  if (code) throw new DataError(code, msg);
-  if (error?.code === "23505") throw new DataError("username_taken", msg);
-  if (error?.code === "23514") throw new DataError("invalid_input", msg);
-  throw new DataError("unknown", msg);
+  const { code, message } = sanitizeDbError(error);
+  throw new DataError(code, message);
+}
+
+async function uploadMedia(bucket: MediaBucket, scope: string, file: File, replaceUrl?: string | null): Promise<string> {
+  const form = new FormData();
+  form.set("bucket", bucket);
+  form.set("scope", scope);
+  if (replaceUrl) form.set("replaceUrl", replaceUrl);
+  form.set("file", file);
+  const res = await fetch("/api/media/upload", { method: "POST", body: form });
+  const body = (await res.json().catch(() => null)) as { url?: string; error?: string } | null;
+  if (!res.ok || !body?.url || !isAllowedMediaUrl(body.url, bucket)) {
+    if (res.status === 401) throw new DataError("not_signed_in");
+    throw new DataError("invalid_input", body?.error ?? "Couldn't upload that image. Try again.");
+  }
+  return body.url;
 }
 
 const sb = () => getBrowserSupabase();
@@ -180,7 +177,7 @@ export const supabaseApi: DataApi = {
             fullName: p.full_name,
             username: p.username,
             dob: p.dob,
-            avatarUrl: p.avatar_url === "" ? null : toProxyMediaUrl(p.avatar_url ?? (meta.avatar_url as string) ?? null),
+            avatarUrl: isAllowedMediaUrl(p.avatar_url, "avatars") ? p.avatar_url : null,
           }
         : null,
     };
@@ -216,12 +213,11 @@ export const supabaseApi: DataApi = {
 
   async saveProfile(input) {
     const id = await uid();
-    const { data: { user } } = await sb().auth.getUser();
     const fields = {
       full_name: input.fullName.trim(),
       username: input.username.toLowerCase(),
       dob: input.dob,
-      avatar_url: (user?.user_metadata?.avatar_url as string) ?? null,
+      avatar_url: null,
     };
     // Insert the first time, then update only the editable columns.
     // (No upsert: that would also try to update `id`, which users may not change.)
@@ -252,30 +248,13 @@ export const supabaseApi: DataApi = {
 
   async uploadAvatar(file) {
     const id = await uid();
-    const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
-    const unique = typeof crypto !== "undefined" && "randomUUID" in crypto
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const path = `${id}/avatar-${unique}.${ext}`;
-
     const { data: prev } = await sb().from("profiles").select("avatar_url").eq("id", id).maybeSingle();
-    const { error: uploadErr } = await sb().storage.from(AVATARS_BUCKET).upload(path, file, {
-      contentType: file.type,
-      cacheControl: "31536000",
-      upsert: false,
-    });
-    if (uploadErr) fail(uploadErr);
+    const prevUrl = (prev as Row | null)?.avatar_url as string | null | undefined;
+    const publicUrl = await uploadMedia(AVATARS_BUCKET, "avatar", file, prevUrl);
 
-    const publicUrl = mediaUrl(AVATARS_BUCKET, path);
     const { error: dbErr } = await sb().from("profiles").update({ avatar_url: publicUrl }).eq("id", id);
     if (dbErr) {
-      await sb().storage.from(AVATARS_BUCKET).remove([path]).catch(() => {});
       fail(dbErr);
-    }
-
-    const oldPath = avatarStoragePath((prev as Row | null)?.avatar_url);
-    if (oldPath && oldPath !== path) {
-      await sb().storage.from(AVATARS_BUCKET).remove([oldPath]).catch(() => {});
     }
     return publicUrl;
   },
@@ -283,8 +262,7 @@ export const supabaseApi: DataApi = {
   async removeAvatar() {
     const id = await uid();
     const { data: prev } = await sb().from("profiles").select("avatar_url").eq("id", id).maybeSingle();
-    // Store "" so getSession knows the user explicitly cleared any Google photo.
-    const { error } = await sb().from("profiles").update({ avatar_url: "" }).eq("id", id);
+    const { error } = await sb().from("profiles").update({ avatar_url: null }).eq("id", id);
     if (error) fail(error);
     const oldPath = avatarStoragePath((prev as Row | null)?.avatar_url);
     if (oldPath) {
@@ -317,6 +295,10 @@ export const supabaseApi: DataApi = {
 
   async myRooms(): Promise<RoomSummary[]> {
     const me = await uid();
+    const summary = await sb().rpc("my_rooms_summary");
+    if (!summary.error && Array.isArray(summary.data)) {
+      return (summary.data as Row[]).map((r) => ({ id: r.id, name: r.name, myRole: r.my_role, myStatus: r.my_status }));
+    }
     const { data, error } = await sb().from("memberships").select("role, status, rooms(id, name)").eq("user_id", me).neq("status", "declined");
     if (error) fail(error);
     return (data as Row[]).filter((m) => m.rooms).map((m) => ({ id: m.rooms.id, name: m.rooms.name, myRole: m.role, myStatus: m.status }));
@@ -324,13 +306,26 @@ export const supabaseApi: DataApi = {
 
   async getRoom(roomId): Promise<Room | null> {
     const me = await uid();
-    const [{ data: r, error: rErr }, { data: m, error: mErr }] = await Promise.all([
-      sb().from("rooms").select("*").eq("id", roomId).maybeSingle(),
-      sb().from("memberships").select("role, status").eq("room_id", roomId).eq("user_id", me).maybeSingle(),
-    ]);
-    if (rErr) fail(rErr);
+    const { data: m, error: mErr } = await sb().from("memberships").select("role, status").eq("room_id", roomId).eq("user_id", me).maybeSingle();
     if (mErr) fail(mErr);
-    if (!r || !m) return null;
+    if (!m) return null;
+    if (m.status !== "approved") {
+      const pending = await sb().rpc("pending_room_info", { p_room: roomId });
+      if (!pending.error && Array.isArray(pending.data)) {
+        const p = (pending.data as Row[])[0];
+        if (!p) return null;
+        return {
+          id: p.id, name: p.name, college: null, code: null, amountMode: "suggested", amount: null,
+          payersPerUpi: 20, remindWeekBefore: false, remindDayBefore: true, remindOnDay: true,
+          remindWeekBeforeAt: "18:00", remindDayBeforeAt: "18:00", remindOnDayAt: "07:30",
+          sendBirthdayWish: true, autoCelebrate: false,
+          createdBy: "", myRole: p.my_role, myStatus: p.my_status,
+        };
+      }
+    }
+    const { data: r, error: rErr } = await sb().from("rooms").select("*").eq("id", roomId).maybeSingle();
+    if (rErr) fail(rErr);
+    if (!r) return null;
     const admin = m.status === "approved" && isAdminRole(m.role);
     return {
       id: r.id, name: r.name, college: r.college ?? null, code: admin ? r.code : null, amountMode: r.amount_mode, amount: r.amount,
@@ -343,6 +338,11 @@ export const supabaseApi: DataApi = {
   },
 
   async createRoom(input) {
+    for (const a of input.upiAccounts) {
+      if (a.qrImageUrl && !isAllowedMediaUrl(a.qrImageUrl, "upi-qr")) {
+        throw new DataError("invalid_input", "Invalid QR image URL.");
+      }
+    }
     const { data, error } = await sb().rpc("create_room", {
       p_name: input.name,
       p_amount_mode: input.amountMode,
@@ -458,6 +458,9 @@ export const supabaseApi: DataApi = {
   },
 
   async addUpiAccount(roomId, input) {
+    if (input.qrImageUrl && !isAllowedMediaUrl(input.qrImageUrl, "upi-qr")) {
+      throw new DataError("invalid_input", "Invalid QR image URL.");
+    }
     const { data: existing } = await sb().from("room_upi_accounts").select("sort_order").eq("room_id", roomId).order("sort_order", { ascending: false }).limit(1);
     const order = ((existing?.[0]?.sort_order as number | undefined) ?? -1) + 1;
     const { error } = await sb().from("room_upi_accounts").insert({
@@ -468,6 +471,9 @@ export const supabaseApi: DataApi = {
   },
 
   async updateUpiAccount(roomId, accountId, patch) {
+    if (patch.qrImageUrl !== undefined && patch.qrImageUrl !== null && !isAllowedMediaUrl(patch.qrImageUrl, "upi-qr")) {
+      throw new DataError("invalid_input", "Invalid QR image URL.");
+    }
     let oldQrPath: string | null = null;
     if (patch.qrImageUrl !== undefined) {
       const { data: prev } = await sb().from("room_upi_accounts").select("qr_image_url").eq("id", accountId).eq("room_id", roomId).maybeSingle();
@@ -495,23 +501,8 @@ export const supabaseApi: DataApi = {
   },
 
   async uploadQrImage(roomId, file, replaceUrl) {
-    const me = await uid();
-    const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
-    const unique = typeof crypto !== "undefined" && "randomUUID" in crypto
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const path = `${me}/${roomId}-${unique}.${ext}`;
-    const { error } = await sb().storage.from(UPI_QR_BUCKET).upload(path, file, {
-      contentType: file.type,
-      cacheControl: "31536000",
-      upsert: false,
-    });
-    if (error) fail(error);
-    const oldPath = qrStoragePath(replaceUrl);
-    if (oldPath && oldPath !== path) {
-      await sb().storage.from(UPI_QR_BUCKET).remove([oldPath]).catch(() => {});
-    }
-    return mediaUrl(UPI_QR_BUCKET, path);
+    await uid();
+    return uploadMedia(UPI_QR_BUCKET, roomId, file, replaceUrl);
   },
 
   async upcomingCelebrations(roomId) {
@@ -738,20 +729,14 @@ export const supabaseApi: DataApi = {
   },
 
   async uploadWishPhoto(celebrationId, file) {
-    const me = await uid();
-    const ext = file.type === "image/png" ? "png" : "jpg";
-    const unique = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const path = `${me}/${celebrationId}-${unique}.${ext}`;
-    const { error } = await sb().storage.from("wish-media").upload(path, file, {
-      contentType: file.type,
-      cacheControl: "2592000",
-      upsert: false,
-    });
-    if (error) fail(error);
-    return mediaUrl("wish-media", path);
+    await uid();
+    return uploadMedia("wish-media", celebrationId, file);
   },
 
   async addWish(celebrationId, input) {
+    if (input.imageUrl && !isAllowedMediaUrl(input.imageUrl, "wish-media")) {
+      throw new DataError("invalid_input", "Invalid image URL.");
+    }
     const { error } = await sb().rpc("add_wish", {
       p_celebration: celebrationId,
       p_message: input.message,

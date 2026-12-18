@@ -24,6 +24,19 @@ export function isAllowedMediaPath(bucket: string, path: string): bucket is Medi
   return SAFE_MEDIA_PATH_RE.test(path);
 }
 
+/** Validate a stored/submitted `/media/<bucket>/<uuid>/<filename>.<ext>` URL. */
+export function isAllowedMediaUrl(url: string | null | undefined, expectedBucket?: MediaBucket): url is string {
+  if (!url || typeof url !== "string" || url.length > 300 || url.includes("..")) return false;
+  if (!url.startsWith("/media/")) return false;
+  const rest = url.slice("/media/".length);
+  const slash = rest.indexOf("/");
+  if (slash <= 0) return false;
+  const bucket = rest.slice(0, slash);
+  const path = rest.slice(slash + 1);
+  if (expectedBucket && bucket !== expectedBucket) return false;
+  return isAllowedMediaPath(bucket, path);
+}
+
 /** Rewrite legacy Supabase public bucket URLs to `/media/<bucket>/<path>`. */
 export function toProxyMediaUrl(url: string | null | undefined): string | null {
   if (!url) return null;

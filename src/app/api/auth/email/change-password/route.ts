@@ -68,9 +68,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Sign in again to change your password." }, { status: 401 });
   }
 
-  const body = await readAuthJson<{ oldPassword?: unknown; newPassword?: unknown }>(request);
+  const body = await readAuthJson<{ oldPassword?: unknown; newPassword?: unknown; token?: unknown }>(request);
   const oldPassword = typeof body?.oldPassword === "string" ? body.oldPassword : "";
   const newPassword = typeof body?.newPassword === "string" ? body.newPassword : "";
+  const token = typeof body?.token === "string" ? body.token.trim() : "";
 
   const problem = passwordError(newPassword);
   if (problem) {
@@ -121,15 +122,25 @@ export async function POST(request: NextRequest) {
     if (oldPassword === newPassword) {
       return NextResponse.json({ error: "Choose a new password that's different from your current one." }, { status: 400 });
     }
-    const { data: verified, error: signInErr } = await supabase.auth.signInWithPassword({ email, password: oldPassword });
+    if (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY && (!token || token.length > 2048)) {
+      return NextResponse.json({ error: "Please finish the quick check below, then try again." }, { status: 403 });
+    }
+    const { data: verified, error: signInErr } = await supabase.auth.signInWithPassword({
+      email,
+      password: oldPassword,
+      options: token ? { captchaToken: token } : undefined,
+    });
     if (signInErr || !verified.user || verified.user.id !== user.id) {
+      if (signInErr?.message && /captcha/i.test(signInErr.message)) {
+        return NextResponse.json({ error: "The quick check didn't pass. Please try again." }, { status: 403 });
+      }
       return NextResponse.json({ error: "Current password is incorrect." }, { status: 401 });
     }
   }
 
   const { error: updateErr } = await supabase.auth.updateUser({ password: newPassword });
   if (updateErr) {
-    return NextResponse.json({ error: updateErr.message || "Couldn't update password. Try again." }, { status: 400 });
+    return NextResponse.json({ error: "Couldn't update password. Try again." }, { status: 400 });
   }
 
   return NextResponse.json({ ok: true });

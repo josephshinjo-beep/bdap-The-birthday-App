@@ -6,6 +6,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { SITE_HOST } from "@/lib/site";
+import { withAuthCookieOptions } from "@/lib/supabase/cookies";
 
 const PROTECTED = ["/rooms", "/create", "/me", "/onboarding", "/set-password"];
 
@@ -24,6 +25,11 @@ async function session(request: NextRequest): Promise<NextResponse> {
   // Mock mode: pages handle the demo session themselves.
   if (!url || !key || process.env.NEXT_PUBLIC_DATA_MODE === "mock") return NextResponse.next();
 
+  const isHttps =
+    request.nextUrl.protocol === "https:" ||
+    request.headers.get("x-forwarded-proto") === "https" ||
+    process.env.NODE_ENV === "production";
+
   let response = NextResponse.next({ request });
   const supabase = createServerClient(url, key, {
     cookies: {
@@ -31,7 +37,9 @@ async function session(request: NextRequest): Promise<NextResponse> {
       setAll: (list) => {
         for (const { name, value } of list) request.cookies.set(name, value);
         response = NextResponse.next({ request });
-        for (const { name, value, options } of list) response.cookies.set(name, value, options);
+        for (const { name, value, options } of list) {
+          response.cookies.set(name, value, withAuthCookieOptions(options, isHttps));
+        }
       },
     },
   });
@@ -50,5 +58,5 @@ async function session(request: NextRequest): Promise<NextResponse> {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|api/cron|media/|icons/|sw.js|manifest.webmanifest|sitemap.xml|robots.txt|favicon.ico|.*\\.(?:png|svg|jpg|jpeg|webp|ico|mp3|woff2|css|js)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|api/cron|media/|icons/|\\.well-known/|sw.js|manifest.webmanifest|sitemap.xml|robots.txt|favicon.ico|.*\\.(?:png|svg|jpg|jpeg|webp|ico|mp3|woff2|css|js)$).*)"],
 };

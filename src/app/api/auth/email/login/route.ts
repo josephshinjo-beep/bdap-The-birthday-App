@@ -19,18 +19,29 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Bad origin." }, { status: 403 });
   }
 
-  const body = await readAuthJson<{ email?: unknown; password?: unknown; next?: unknown }>(request);
+  const body = await readAuthJson<{ email?: unknown; password?: unknown; next?: unknown; token?: unknown }>(request);
   const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = typeof body?.password === "string" ? body.password : "";
   const next = safeNext(typeof body?.next === "string" ? body.next : null);
+  const token = typeof body?.token === "string" ? body.token.trim() : "";
 
   if (!isValidEmail(email) || !password) {
     return NextResponse.json({ error: "Enter your email and password." }, { status: 400 });
   }
+  if (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY && (!token || token.length > 2048)) {
+    return NextResponse.json({ error: "The quick check didn't pass. Please try again." }, { status: 403 });
+  }
 
   const supabase = await getServerSupabase();
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email,
+    password,
+    options: token ? { captchaToken: token } : undefined,
+  });
   if (error || !data.user) {
+    if (error?.message && /captcha/i.test(error.message)) {
+      return NextResponse.json({ error: "The quick check didn't pass. Please try again." }, { status: 403 });
+    }
     return NextResponse.json({ error: "Wrong password. Try again or reset it below." }, { status: 401 });
   }
 

@@ -2,6 +2,7 @@
 // Uses the service role only after the session is verified, so a device that
 // switches accounts moves its subscription to the new user.
 import { NextResponse, type NextRequest } from "next/server";
+import { isSameSiteOrigin } from "@/lib/auth-guard";
 import { isAllowedPushEndpoint } from "@/lib/push";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { hasSupabase } from "@/lib/supabase/env";
@@ -30,6 +31,7 @@ async function currentUser() {
 }
 
 export async function POST(request: NextRequest) {
+  if (!isSameSiteOrigin(request)) return NextResponse.json({ error: "Bad origin." }, { status: 403 });
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
 
@@ -60,6 +62,7 @@ export async function POST(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  if (!isSameSiteOrigin(request)) return NextResponse.json({ error: "Bad origin." }, { status: 403 });
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: "not signed in" }, { status: 401 });
   const body = await readJson(request);

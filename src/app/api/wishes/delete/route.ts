@@ -5,6 +5,7 @@
 // Here the service role removes the file, after the same check delete_wish uses:
 // the note's author, or a moderator of the room (never its birthday person).
 import { NextResponse, type NextRequest } from "next/server";
+import { isSameSiteOrigin } from "@/lib/auth-guard";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { hasSupabase } from "@/lib/supabase/env";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -34,6 +35,7 @@ async function readJson(request: NextRequest): Promise<Record<string, unknown> |
 }
 
 export async function DELETE(request: NextRequest) {
+  if (!isSameSiteOrigin(request)) return NextResponse.json({ error: "Bad origin." }, { status: 403 });
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: "Sign in again to delete this note." }, { status: 401 });
 

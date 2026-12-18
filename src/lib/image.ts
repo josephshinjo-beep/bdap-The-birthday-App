@@ -1,6 +1,7 @@
 "use client";
 // Downscale a photo or sticker in the browser before it goes to Supabase Storage.
 // Keeps wall uploads small (and fast on a phone) without a server round trip.
+import { detectImageType } from "./image-bytes";
 
 const PHOTO_MAX_SIDE = 1280;
 const PHOTO_QUALITY = 0.82;
@@ -77,6 +78,11 @@ export async function compressImage(file: File, opts: CompressOptions = {}): Pro
   if (file.size > 12 * 1024 * 1024) {
     throw new Error("That image is too big. Pick one under 12 MB.");
   }
+  const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+  const detected = detectImageType(head);
+  if (!detected) {
+    throw new Error("Use a valid PNG, JPG or WebP image.");
+  }
 
   const maxSide = opts.maxSide ?? PHOTO_MAX_SIDE;
   const quality = opts.quality ?? PHOTO_QUALITY;
@@ -93,7 +99,7 @@ export async function compressImage(file: File, opts: CompressOptions = {}): Pro
 
     // Only PNGs can carry transparency; photos (and opaque PNGs) become JPEGs.
     let transparent = false;
-    if (file.type === "image/png") {
+    if (detected.mime === "image/png") {
       const probe = paint(img, width, height, true);
       transparent = hasTransparency(probe.getContext("2d")!, width, height);
     }
