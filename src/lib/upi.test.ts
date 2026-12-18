@@ -148,9 +148,15 @@ describe("upiAppLink", () => {
   it("keeps the plain link off Android", () => {
     expect(upiAppLink(UPI_APPS[0]!, link, false)).toBe(link);
   });
-  it("lists the major apps with unique ids/packages", () => {
-    expect(UPI_APPS.map((a) => a.id)).toEqual(["gpay", "phonepe", "paytm", "bhim", "navi", "amazonpay"]);
+  it("lists the major apps first, then more UPI apps, unique ids/packages/schemes", () => {
+    expect(UPI_APPS.map((a) => a.id)).toEqual([
+      "gpay", "phonepe", "paytm", "bhim", "navi", "amazonpay",
+      "cred", "supermoney", "whatsapp", "jupiter", "fampay", "slice",
+      "freecharge", "mobikwik", "airtel", "payzapp",
+    ]);
     expect(new Set(UPI_APPS.map((a) => a.package)).size).toBe(UPI_APPS.length);
+    expect(new Set(UPI_APPS.map((a) => a.scheme)).size).toBe(UPI_APPS.length);
+    expect(new Set(UPI_APPS.map((a) => a.icon)).size).toBe(UPI_APPS.length);
   });
 });
 

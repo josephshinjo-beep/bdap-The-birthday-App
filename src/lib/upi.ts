@@ -216,6 +216,18 @@ export const UPI_APPS: UpiApp[] = [
   { id: "bhim", name: "BHIM", package: "in.org.npci.upiapp", color: "#e86a17", initial: "B", prefillWorks: false, scheme: "bhim", openPath: "pay", icon: "/upi-icons/bhim.svg", paymentMethod: null },
   { id: "navi", name: "Navi", package: NAVI_PACKAGE, color: "#0f7b6c", initial: "N", prefillWorks: true, scheme: "upi", openPath: "pay", icon: "/upi-icons/navi.svg", paymentMethod: null },
   { id: "amazonpay", name: "Amazon Pay", package: "com.amazon.mShop.android.shopping", color: "#ff9900", initial: "a", prefillWorks: false, scheme: "amazonpay", openPath: "pay", icon: "/upi-icons/amazonpay.svg", paymentMethod: null },
+  // More UPI apps (packages: Razorpay/Juspay supported-apps lists; schemes:
+  // PayU/Adyen/PhonePe UPI intent scheme lists). Same copy-first open flow.
+  { id: "cred", name: "CRED", package: "com.dreamplug.androidapp", color: "#111111", initial: "C", prefillWorks: false, scheme: "credpay", openPath: "upi/pay", icon: "/upi-icons/cred.svg", paymentMethod: null },
+  { id: "supermoney", name: "super.money", package: "money.super.payments", color: "#5b2ee5", initial: "s", prefillWorks: false, scheme: "super", openPath: "pay", icon: "/upi-icons/supermoney.svg", paymentMethod: null },
+  { id: "whatsapp", name: "WhatsApp Pay", package: "com.whatsapp", color: "#25d366", initial: "W", prefillWorks: false, scheme: "whatsapp", openPath: "pay", icon: "/upi-icons/whatsapp.svg", paymentMethod: null },
+  { id: "jupiter", name: "Jupiter", package: "money.jupiter", color: "#00b386", initial: "J", prefillWorks: false, scheme: "jupiter", openPath: "upi/pay", icon: "/upi-icons/jupiter.svg", paymentMethod: null },
+  { id: "fampay", name: "FamPay", package: "com.fampay.in", color: "#f5c518", initial: "F", prefillWorks: false, scheme: "in.fampay.app", openPath: "pay", icon: "/upi-icons/fampay.svg", paymentMethod: null },
+  { id: "slice", name: "slice", package: "indwin.c3.shareapp", color: "#d6006d", initial: "s", prefillWorks: false, scheme: "slice-upi", openPath: "pay", icon: "/upi-icons/slice.svg", paymentMethod: null },
+  { id: "freecharge", name: "Freecharge", package: "com.freecharge.android", color: "#e31e24", initial: "F", prefillWorks: false, scheme: "freecharge", openPath: "pay", icon: "/upi-icons/freecharge.svg", paymentMethod: null },
+  { id: "mobikwik", name: "MobiKwik", package: "com.mobikwik_new", color: "#0055a4", initial: "M", prefillWorks: false, scheme: "mobikwik", openPath: "pay", icon: "/upi-icons/mobikwik.svg", paymentMethod: null },
+  { id: "airtel", name: "Airtel Thanks", package: "com.myairtelapp", color: "#e40000", initial: "A", prefillWorks: false, scheme: "myairtel", openPath: "upi_welcome_screen", icon: "/upi-icons/airtel.svg", paymentMethod: null },
+  { id: "payzapp", name: "PayZapp", package: "com.hdfcbank.payzapp", color: "#004c8f", initial: "Pz", prefillWorks: false, scheme: "payzapp", openPath: "pay", icon: "/upi-icons/payzapp.svg", paymentMethod: null },
 ];
 
 /**
