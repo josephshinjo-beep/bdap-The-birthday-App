@@ -118,6 +118,8 @@ export interface BoardNotePosition {
   id: string;
   x: number;
   y: number;
+  /** Optional estimated note height as a percentage of the canvas height. */
+  heightPct?: number;
 }
 
 export interface BoardLayoutOptions {
@@ -130,10 +132,28 @@ export interface BoardLayoutOptions {
   pinnedIds?: Set<string>;
 }
 
+/** Estimate a Board sticky note's rendered height in pixels (handles 500-char words & photos). */
+export function estimateBoardNoteHeightPx(message: string, hasImage: boolean, cols = 2): number {
+  const trimmed = message.trim();
+  const isLong = trimmed.length > 220;
+  const charsPerLine = isLong ? (cols >= 4 ? 27 : 22) : cols >= 4 ? 22 : 18;
+  let lines = 0;
+  if (trimmed.length > 0) {
+    for (const para of trimmed.split(/\r?\n/)) {
+      lines += Math.max(1, Math.ceil(para.length / charsPerLine));
+    }
+  }
+  const textHeight = lines * (isLong ? 16 : 19);
+  const photoHeight = hasImage ? 216 : 0;
+  // Base accounts for top padding/tape, bottom author line, and subtle rotation margin.
+  return Math.max(110, 66 + photoHeight + textHeight);
+}
+
 /**
  * Keeps Board notes readable by gently nudging heavily overlapping default
- * notes apart. Small playful corner overlaps are allowed, well-spaced notes
- * keep their saved coordinates, and manually dragged notes stay put.
+ * notes apart using each note's height. Small playful corner overlaps are
+ * allowed, well-spaced notes keep their saved coordinates, and manually
+ * dragged notes stay put.
  */
 export function layoutBoardNotes(
   notes: BoardNotePosition[],
@@ -141,49 +161,62 @@ export function layoutBoardNotes(
 ): Map<string, { x: number; y: number }> {
   const cols = Math.max(1, options.cols ?? 2);
   const noteW = options.noteWidthPct ?? (cols >= 4 ? 21 : 46);
-  const noteH = options.noteHeightPct ?? 24;
+  const defaultH = options.noteHeightPct ?? 24;
   const maxX = options.maxX ?? (cols >= 4 ? 78 : 52);
-  const maxY = options.maxY ?? 84;
+  const maxY = options.maxY ?? 94;
   const pinned = options.pinnedIds;
 
-  // Require enough separation horizontally OR vertically so notes may slightly
-  // overlap at corners without fully covering each other.
-  const minDx = noteW * 0.72;
-  const minDy = noteH * 0.72;
+  // Allow slight edge/corner kiss (~85% horizontal / ~90% vertical clearance)
+  // while guaranteeing tall 500-char notes never cover notes below them.
+  const minDx = noteW * 0.85;
 
-  const placed: { id: string; x: number; y: number }[] = [];
+  const placed: { id: string; x: number; y: number; h: number }[] = [];
   const result = new Map<string, { x: number; y: number }>();
 
-  const overlapsHeavily = (x: number, y: number) =>
-    placed.some((p) => Math.abs(p.x - x) < minDx && Math.abs(p.y - y) < minDy);
+  const overlapsHeavily = (x: number, y: number, h: number) =>
+    placed.some(
+      (p) =>
+        Math.abs(p.x - x) < minDx &&
+        y < p.y + p.h * 0.92 &&
+        p.y < y + h * 0.92,
+    );
+
+  // Track bottom edge per column for compact masonry placement on collision.
+  const colBottom = new Array<number>(cols).fill(2);
+  const colStep = cols === 1 ? 0 : maxX / (cols - 1);
 
   for (let i = 0; i < notes.length; i++) {
     const n = notes[i]!;
+    const h = Math.max(4, n.heightPct ?? defaultH);
+    const localMaxY = Math.max(2, Math.min(maxY, 100 - Math.min(h, 45)));
     let x = Math.max(0, Math.min(maxX, n.x));
-    let y = Math.max(0, Math.min(maxY, n.y));
+    let y = Math.max(2, Math.min(localMaxY, n.y));
 
-    if (!pinned?.has(n.id) && overlapsHeavily(x, y)) {
-      let found = false;
-      const numRows = Math.max(cols * 3, Math.ceil(notes.length / cols) + 4);
-      const colStep = cols === 1 ? 0 : maxX / (cols - 1);
-      const rowStep = Math.max(12, maxY / Math.max(1, Math.ceil(notes.length / cols)));
+    if (!pinned?.has(n.id) && overlapsHeavily(x, y, h)) {
+      // Pick the shortest column so tall notes never push everything far away.
+      let bestCol = 0;
+      for (let c = 1; c < cols; c++) {
+        if (colBottom[c]! < colBottom[bestCol]!) bestCol = c;
+      }
+      const jitterX = ((i * 5 + bestCol * 3) % 5) - 2; // -2%..+2%
+      const candX = Math.max(0, Math.min(maxX, Math.round(bestCol * colStep + jitterX)));
+      const candY = Math.max(2, Math.min(localMaxY, Math.round(colBottom[bestCol]!)));
+      x = candX;
+      y = candY;
 
-      for (let row = 0; row < numRows && !found; row++) {
-        for (let col = 0; col < cols && !found; col++) {
-          const jitterX = ((i * 5 + row * 3) % 5) - 2; // small organic offset (-2%..+2%)
-          const jitterY = ((i * 3 + col * 2) % 3) - 1; // (-1%..+1%)
-          const candX = Math.max(0, Math.min(maxX, Math.round(col * colStep + jitterX)));
-          const candY = Math.max(2, Math.min(maxY, Math.round(2 + row * rowStep + jitterY)));
-          if (!overlapsHeavily(candX, candY)) {
-            x = candX;
-            y = candY;
-            found = true;
-          }
-        }
+      // In case a manually placed note occupies that exact slot, walk down.
+      let guard = 0;
+      while (overlapsHeavily(x, y, h) && y < localMaxY && guard < 20) {
+        y = Math.min(localMaxY, y + Math.max(4, h * 0.45));
+        guard++;
       }
     }
 
-    placed.push({ id: n.id, x, y });
+    // Update the column whose horizontal band holds this note.
+    const colIdx = cols === 1 ? 0 : Math.max(0, Math.min(cols - 1, Math.round(x / colStep)));
+    colBottom[colIdx] = Math.max(colBottom[colIdx]!, y + h * 0.96 + 1.5);
+
+    placed.push({ id: n.id, x, y, h });
     result.set(n.id, { x, y });
   }
 

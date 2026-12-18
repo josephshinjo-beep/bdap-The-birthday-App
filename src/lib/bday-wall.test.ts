@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   aggregateWishReactions,
   clampStackIndex,
+  estimateBoardNoteHeightPx,
   formatWishRelativeTime,
   isEndCard,
   layoutBoardNotes,
@@ -144,5 +145,31 @@ describe("layoutBoardNotes", () => {
       pinnedIds: new Set(["b"]),
     });
     expect(pinned.get("b")).toEqual({ x: 12, y: 11 });
+  });
+
+  it("places notes cleanly below very tall 500-char notes", () => {
+    const longMsg = "a".repeat(500);
+    const tallPx = estimateBoardNoteHeightPx(longMsg, false, 2);
+    const shortPx = estimateBoardNoteHeightPx("HBD!", false, 2);
+    expect(tallPx).toBeGreaterThan(shortPx * 2);
+
+    const canvas = 1200;
+    const tallH = (tallPx / canvas) * 100;
+    const shortH = (shortPx / canvas) * 100;
+    const pos = layoutBoardNotes(
+      [
+        { id: "tall", x: 0, y: 2, heightPct: tallH },
+        { id: "side", x: 2, y: 4, heightPct: shortH },
+        { id: "below", x: 2, y: 6, heightPct: shortH },
+      ],
+      { cols: 2, noteWidthPct: 46, maxX: 52, maxY: 94 },
+    );
+    const tall = pos.get("tall")!;
+    const below = pos.get("below")!;
+    // Either placed in another column or far enough below the tall note.
+    const sameCol = Math.abs(tall.x - below.x) < 46 * 0.85;
+    if (sameCol) {
+      expect(below.y).toBeGreaterThanOrEqual(tall.y + tallH * 0.9);
+    }
   });
 });

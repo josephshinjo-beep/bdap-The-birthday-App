@@ -271,11 +271,10 @@ function initialsFromName(name: string): string {
   );
 }
 
-/** Draws a single 1080×1080 square Bday Wall keepsake card as a PNG blob. */
+/** Draws a single 1080×1080 full-bleed square Instant card as a PNG blob (no transparent corners). */
 export async function drawWishCard(input: WishCardInput): Promise<Blob> {
   if (typeof document !== "undefined" && "fonts" in document) await document.fonts.ready;
   const S = 1080;
-  const R = 74;
   const canvas = document.createElement("canvas");
   canvas.width = S;
   canvas.height = S;
@@ -285,9 +284,7 @@ export async function drawWishCard(input: WishCardInput): Promise<Blob> {
   const img = input.imageUrl ? await loadCanvasImage(input.imageUrl) : null;
 
   ctx.save();
-  roundRect(ctx, 0, 0, S, S, R);
-  ctx.clip();
-
+  // Full-bleed square (no rounded clip) so Instagram never fills transparent corners with black.
   if (img) {
     // Full-bleed object-cover crop
     const scale = Math.max(S / img.naturalWidth, S / img.naturalHeight);

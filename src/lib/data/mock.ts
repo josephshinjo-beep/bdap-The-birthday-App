@@ -1484,7 +1484,9 @@ export const mockApi: DataApi = {
     if (!roomId || bdayId === me || !isMember(store, roomId, me)) throw new DataError("not_found");
     const message = input.message.trim();
     if (!message && !input.imageUrl) throw new DataError("invalid_input", "Write something or add a photo.");
-    if (store.wishes.filter((w) => w.celebrationId === celebrationId && w.authorId === me).length >= 5) throw new DataError("invalid_input", "Up to 5 notes each.");
+    if (store.wishes.filter((w) => w.celebrationId === celebrationId && w.authorId === me).length >= 1) {
+      throw new DataError("invalid_input", "Only allowed one Instant per person.");
+    }
     store.wishes.push({
       id: uid("wish"), celebrationId, authorId: me, message: message.slice(0, 500), imageUrl: input.imageUrl ?? null, isPrivate: input.isPrivate, color: input.color,
       x: 4 + Math.random() * 70, y: 4 + Math.random() * 72, rotation: -6 + Math.random() * 12, createdAt: new Date().toISOString(),

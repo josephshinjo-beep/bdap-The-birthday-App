@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DownloadIcon, LockIcon, PlayIcon, PlusIcon, ShareIcon } from "@/components/icons";
+import { DownloadIcon, LockIcon, PlayIcon, PlusIcon, ShareIcon, TrashIcon } from "@/components/icons";
 import { initials } from "@/components/ui";
 import {
   WISH_REACTION_EMOJIS,
@@ -220,8 +220,11 @@ export function BdayWallViewer({
   onIndexChange,
   isMe,
   firstName,
+  roomId,
+  celebrationId,
   onClose,
   onOpenAddWish,
+  onDeleted,
   composerOpen,
 }: {
   wishes: Wish[];
@@ -229,8 +232,11 @@ export function BdayWallViewer({
   onIndexChange: (next: number) => void;
   isMe: boolean;
   firstName: string;
+  roomId: string;
+  celebrationId: string;
   onClose: () => void;
   onOpenAddWish: () => void;
+  onDeleted: () => void;
   composerOpen: boolean;
 }) {
   const [reactions, setReactions] = useState<WishReactionsMap>({});
@@ -239,6 +245,8 @@ export function BdayWallViewer({
   const [drag, setDrag] = useState<{ dx: number; dy: number; active: boolean }>({ dx: 0, dy: 0, active: false });
   const [savingOne, setSavingOne] = useState(false);
   const [sharingOne, setSharingOne] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingOne, setDeletingOne] = useState(false);
   const [savingAllProgress, setSavingAllProgress] = useState<string | null>(null);
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
 
@@ -430,28 +438,76 @@ export function BdayWallViewer({
     }
   }
 
-  async function shareCardToInstagram(w: Wish, positionIndex: number) {
+  async function shareCard(w: Wish, positionIndex: number) {
     if (w.isPrivate || sharingOne) return;
     setSharingOne(true);
     setSaveStatus(null);
     try {
-      const blob = await drawWishCard({
-        senderName: w.authorName,
-        relativeTime: formatWishRelativeTime(w.createdAt),
-        message: w.message,
-        imageUrl: w.imageUrl,
-        color: w.color,
-        isPrivate: false,
-      });
-      const filename = sanitizeCardFilename(w.authorName, positionIndex + 1);
-      const result = await shareStoryCard(blob, filename, `Happy birthday ${firstName}!`);
-      if (result === "shared") setSaveStatus("Shared!");
-      else if (result === "downloaded") setSaveStatus("Saved — open Instagram to share!");
-      if (result !== "cancelled") setTimeout(() => setSaveStatus(null), 2600);
+      if (isMe) {
+        // Only the birthday person shares the rendered full-bleed PNG image.
+        const blob = await drawWishCard({
+          senderName: w.authorName,
+          relativeTime: formatWishRelativeTime(w.createdAt),
+          message: w.message,
+          imageUrl: w.imageUrl,
+          color: w.color,
+          isPrivate: false,
+        });
+        const filename = sanitizeCardFilename(w.authorName, positionIndex + 1);
+        const result = await shareStoryCard(blob, filename, `Happy birthday ${firstName}!`);
+        if (result === "shared") setSaveStatus("Shared!");
+        else if (result === "downloaded") setSaveStatus("Card saved!");
+        if (result !== "cancelled") setTimeout(() => setSaveStatus(null), 2400);
+      } else {
+        // Everyone else shares a direct viewable link + message to this exact Instant.
+        const origin = typeof window !== "undefined" ? window.location.origin : "";
+        const url = `${origin}/rooms/${roomId}/wall/${celebrationId}?wish=${encodeURIComponent(w.id)}`;
+        const senderFirst = w.authorName.trim().split(/\s+/)[0] || "a friend";
+        const text = `Check out ${senderFirst}'s birthday wish for ${firstName} on bdap 🎂`;
+        if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+          try {
+            await navigator.share({
+              title: `${firstName}'s birthday Instant on bdap`,
+              text,
+              url,
+            });
+            setSaveStatus("Shared!");
+            setTimeout(() => setSaveStatus(null), 2200);
+            return;
+          } catch (e) {
+            if ((e as Error).name === "AbortError") return;
+          }
+        }
+        try {
+          await navigator.clipboard.writeText(`${text}\n${url}`);
+          setSaveStatus("Link copied!");
+          setTimeout(() => setSaveStatus(null), 2400);
+        } catch {
+          setSaveStatus("Couldn't copy link");
+        }
+      }
     } catch {
-      setSaveStatus("Couldn't share card");
+      setSaveStatus("Couldn't share");
     } finally {
       setSharingOne(false);
+    }
+  }
+
+  async function deleteMyInstant(w: Wish) {
+    // Only the sender themselves may delete from the Instant viewer (server also verifies).
+    if (!w.mine || deletingOne) return;
+    setDeletingOne(true);
+    setSaveStatus(null);
+    try {
+      await data.deleteWish(w.id);
+      setConfirmDeleteId(null);
+      setSaveStatus("Instant deleted");
+      onDeleted();
+      setTimeout(() => setSaveStatus(null), 2200);
+    } catch (err) {
+      setSaveStatus(err instanceof Error ? err.message : "Couldn't delete your Instant");
+    } finally {
+      setDeletingOne(false);
     }
   }
 
@@ -847,17 +903,56 @@ export function BdayWallViewer({
           </div>
         )}
 
+        {/* Delete confirmation pill (sender only) */}
+        {current && !end && current.mine && confirmDeleteId === current.id && (
+          <div
+            role="alertdialog"
+            aria-label="Confirm deleting your Instant"
+            className="flex flex-wrap items-center justify-center gap-2 rounded-full border border-danger-line bg-danger-bg px-3.5 py-1.5 text-xs font-bold text-danger shadow-pop"
+          >
+            <span>Delete your Instant?</span>
+            <button
+              type="button"
+              disabled={deletingOne}
+              onClick={() => void deleteMyInstant(current)}
+              className="rounded-full bg-danger px-2.5 py-1 text-[11px] font-extrabold text-white disabled:opacity-60"
+            >
+              {deletingOne ? "Deleting…" : "Delete"}
+            </button>
+            <button
+              type="button"
+              disabled={deletingOne}
+              onClick={() => setConfirmDeleteId(null)}
+              className="rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] font-bold text-plum"
+            >
+              Cancel
+            </button>
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-center gap-2.5">
           {current && !end && !current.isPrivate && (
             <button
               type="button"
               disabled={sharingOne}
-              onClick={() => void shareCardToInstagram(current, index)}
-              aria-label="Share this Instant to Instagram"
+              onClick={() => void shareCard(current, index)}
+              aria-label={isMe ? "Share this Instant card" : "Share link to this Instant"}
               className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/30 bg-surface px-4 text-[13px] font-bold text-plum shadow-pop transition-transform hover:scale-105 active:scale-95 disabled:opacity-60"
             >
               <ShareIcon className="text-[15px] text-accent" />
-              <span>{sharingOne ? "Preparing…" : "Share to Instagram"}</span>
+              <span>{sharingOne ? "Preparing…" : "Share"}</span>
+            </button>
+          )}
+          {current && !end && current.mine && (
+            <button
+              type="button"
+              disabled={deletingOne}
+              onClick={() => setConfirmDeleteId((cur) => (cur === current.id ? null : current.id))}
+              aria-label="Delete your Instant"
+              title="Delete your Instant"
+              className="grid h-11 w-11 place-items-center rounded-full border border-danger-line bg-danger-bg text-danger shadow-pop transition-transform hover:scale-105 active:scale-95 disabled:opacity-60"
+            >
+              <TrashIcon className="text-[18px]" />
             </button>
           )}
           {!isMe && (

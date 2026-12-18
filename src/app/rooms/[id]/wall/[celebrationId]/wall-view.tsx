@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AuthGate } from "@/components/auth-gate";
 import { BdayWallPreview, BdayWallViewer } from "@/components/bday-wall";
 import { BackLink, EmptyState, ErrorNote, Loading, OfflineDetails, Page, SyncBadge } from "@/components/ui";
-import { clampStackIndex, layoutBoardNotes } from "@/lib/bday-wall";
+import { clampStackIndex, estimateBoardNoteHeightPx, layoutBoardNotes } from "@/lib/bday-wall";
 import { data } from "@/lib/data";
 import { celebrate } from "@/lib/confetti";
 import { formatISODayMonth } from "@/lib/dates";
@@ -68,6 +68,8 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
   const [viewerIndex, setViewerIndex] = useState(0);
   const [composerModalOpen, setComposerModalOpen] = useState(false);
   const pendingJumpIdsRef = useRef<Set<string> | null>(null);
+  const deepLinkWishId = params.get("wish");
+  const handledDeepLinkRef = useRef<string | null>(null);
   const closePaid = useCallback(() => setPaidOpen(false), []);
   const closeViewer = useCallback(() => setViewerOpen(false), []);
   const openAddWishModal = useCallback(() => {
@@ -94,8 +96,19 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setViewerOpen(true);
       }
+    } else if (deepLinkWishId && handledDeepLinkRef.current !== deepLinkWishId) {
+      const targetIdx = initialWishes.findIndex((w) => w.id === deepLinkWishId);
+      if (targetIdx >= 0) {
+        handledDeepLinkRef.current = deepLinkWishId;
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setViewMode("wall");
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setViewerIndex(targetIdx);
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setViewerOpen(true);
+      }
     }
-  }, [initialWishes]);
+  }, [initialWishes, deepLinkWishId]);
 
   useEffect(() => {
     if (!composerModalOpen) return;
@@ -132,6 +145,8 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
   const canMove = (w: Wish) => !w.id.startsWith("offline-") && (w.mine || (isMe && info.revealed));
   // Same rule the server enforces: your own note, or any note as a moderator.
   const canDelete = (w: Wish) => w.mine || (info.canModerate && !isMe);
+  const myWishIndex = wishes.findIndex((w) => w.mine);
+  const myWish = myWishIndex >= 0 ? wishes[myWishIndex]! : null;
   const wallSyncing = useSyncScope(`wall:${info.celebrationId}`);
 
   return (
@@ -151,8 +166,11 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
           onIndexChange={setViewerIndex}
           isMe={isMe}
           firstName={first!}
+          roomId={info.roomId}
+          celebrationId={info.celebrationId}
           onClose={closeViewer}
           onOpenAddWish={openAddWishModal}
+          onDeleted={reload}
           composerOpen={composerModalOpen}
         />
       )}
@@ -176,12 +194,52 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
             >
               ✕
             </button>
-            <Composer
-              celebrationId={info.celebrationId}
-              firstName={first!}
-              onAdded={handleWishAddedFromModal}
-              plain
-            />
+            {myWish ? (
+              <div className="flex flex-col gap-3 py-2 pr-6">
+                <h2 className="font-display text-xl font-extrabold text-plum">Only allowed one Instant</h2>
+                <p role="alert" className="rounded-md border border-danger-line bg-danger-bg px-3 py-2 text-sm font-bold text-danger">
+                  You&apos;re only allowed one Instant per birthday. Delete yours first to post a new one.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => {
+                      setComposerModalOpen(false);
+                      setViewerIndex(myWishIndex);
+                      setViewerOpen(true);
+                    }}
+                  >
+                    View my Instant
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary btn-sm !border-danger !text-danger"
+                    onClick={() => {
+                      void data
+                        .deleteWish(myWish.id)
+                        .then(() => {
+                          setDeleteError(null);
+                          reload();
+                        })
+                        .catch((err) => {
+                          setDeleteError(err instanceof Error ? err.message : "Couldn't delete your Instant.");
+                          setComposerModalOpen(false);
+                        });
+                    }}
+                  >
+                    Delete my Instant
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <Composer
+                celebrationId={info.celebrationId}
+                firstName={first!}
+                onAdded={handleWishAddedFromModal}
+                plain
+              />
+            )}
           </div>
         </div>
       )}
@@ -264,7 +322,9 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
       )}
       <ErrorNote>{deleteError}</ErrorNote>
 
-      {!isMe && viewMode === "board" && <Composer celebrationId={info.celebrationId} firstName={first!} onAdded={reload} />}
+      {!isMe && viewMode === "board" && (
+        <Composer celebrationId={info.celebrationId} firstName={first!} onAdded={reload} limitReached={Boolean(myWish)} />
+      )}
     </Page>
   );
 }
@@ -500,22 +560,39 @@ function Board({
     return () => mq.removeEventListener("change", sync);
   }, []);
 
-  // Give the wall generous vertical height scaled by row count so notes stay readable.
-  const rows = Math.max(1, Math.ceil(wishes.length / cols));
-  const canvasHeight = Math.max(760, Math.min(2800, rows * 290 + 180));
-  const noteHeightPct = Math.min(34, Math.max(12, Math.round((240 / canvasHeight) * 100)));
+  // Size the vertical wall from actual estimated note heights (so 500-char notes & photos have full room).
+  const estimatedHeights = useMemo(
+    () => wishes.map((w) => estimateBoardNoteHeightPx(w.message, Boolean(w.imageUrl), cols)),
+    [wishes, cols],
+  );
+  const canvasHeight = useMemo(() => {
+    const colTotals = new Array<number>(cols).fill(0);
+    estimatedHeights.forEach((h, i) => {
+      const idx = i % cols;
+      colTotals[idx] = (colTotals[idx] ?? 0) + h + 28;
+    });
+    const tallest = colTotals.length ? Math.max(...colTotals) : 0;
+    return Math.max(760, tallest + 220);
+  }, [estimatedHeights, cols]);
 
   const positions = useMemo(
     () =>
-      layoutBoardNotes(wishes, {
-        cols,
-        noteWidthPct: cols >= 4 ? 21 : 46,
-        noteHeightPct,
-        maxX: cols >= 4 ? 78 : 52,
-        maxY: 84,
-        pinnedIds,
-      }),
-    [wishes, cols, noteHeightPct, pinnedIds],
+      layoutBoardNotes(
+        wishes.map((w, i) => ({
+          id: w.id,
+          x: w.x,
+          y: w.y,
+          heightPct: ((estimatedHeights[i] ?? 180) / canvasHeight) * 100,
+        })),
+        {
+          cols,
+          noteWidthPct: cols >= 4 ? 21 : 46,
+          maxX: cols >= 4 ? 78 : 52,
+          maxY: 94,
+          pinnedIds,
+        },
+      ),
+    [wishes, estimatedHeights, canvasHeight, cols, pinnedIds],
   );
 
   function scrollBoard(delta: number) {
@@ -573,25 +650,32 @@ function Board({
         </div>
       </div>
 
-      <div className="relative w-full">
+      <div
+        className="relative w-full overflow-hidden rounded-xl border-[10px] border-cork-edge shadow-board"
+        style={{
+          background:
+            "radial-gradient(circle at 20% 15%, var(--wall-gloss), transparent 40%), repeating-linear-gradient(0deg, var(--wall-rule) 0 2px, transparent 2px 26px), linear-gradient(160deg, var(--note-peach), var(--note-rose) 55%, var(--lilac))",
+        }}
+      >
+        {/* Big centered bdap watermark sitting behind the notes on the pink board */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center select-none"
+        >
+          <span className="-rotate-12 font-display text-[88px] font-extrabold leading-none tracking-[-0.04em] text-plum/[0.08] sm:text-[130px] md:text-[170px]">
+            bd<span className="text-accent/[0.16]">ap</span>
+          </span>
+        </div>
         <div
           ref={scrollRef}
-          className="board-scroll max-h-[72dvh] w-full overflow-x-hidden overflow-y-auto rounded-xl border-[10px] border-cork-edge shadow-board"
-          style={{
-            background:
-              "linear-gradient(160deg, var(--note-peach), var(--note-rose) 55%, var(--lilac))",
-          }}
+          className="board-scroll relative z-10 max-h-[72dvh] w-full overflow-x-hidden overflow-y-auto"
         >
         <div
           ref={boardRef}
           role="region"
           aria-label="Birthday wall"
           className="relative w-full select-none overflow-hidden"
-          style={{
-            height: `${canvasHeight}px`,
-            background:
-              "radial-gradient(circle at 20% 15%, var(--wall-gloss), transparent 40%), repeating-linear-gradient(0deg, var(--wall-rule) 0 2px, transparent 2px 26px), linear-gradient(160deg, var(--note-peach), var(--note-rose) 55%, var(--lilac))",
-          }}
+          style={{ height: `${canvasHeight}px` }}
         >
           <style>{`[aria-label="Birthday wall"]{--note-max-x:52%}@media(min-width:768px){[aria-label="Birthday wall"]{--note-max-x:78%}}`}</style>
           {wishes.length === 0 && (
@@ -666,7 +750,15 @@ function Board({
                     <LockIcon /> {isMe ? "Only you can read this" : "Private"}
                   </span>
                 )}
-                {w.message && <p className="whitespace-pre-wrap break-words">{w.message}</p>}
+                {w.message && (
+                  <p
+                    className={`w-full min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] [word-break:break-word] ${
+                      w.message.length > 220 ? "text-[11px] leading-[1.32]" : ""
+                    }`}
+                  >
+                    {w.message}
+                  </p>
+                )}
                 <p className="mt-2 text-right text-xs font-bold text-muted">{w.authorName.split(" ")[0]}</p>
                 {canDelete(w) && (
                   <button
@@ -683,21 +775,24 @@ function Board({
           })}
         </div>
         </div>
-        {/* Subtle bdap watermark pinned in the bottom-right corner of the Board */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute bottom-4 right-6 z-10 select-none"
-        >
-          <span className="font-display text-xl font-extrabold tracking-[-0.03em] text-plum/30 drop-shadow-[0_1px_0_rgba(255,255,255,0.5)]">
-            bd<span className="text-accent/40">ap</span>
-          </span>
-        </div>
       </div>
     </div>
   );
 }
 
-function Composer({ celebrationId, firstName, onAdded, plain = false }: { celebrationId: string; firstName: string; onAdded: () => void; plain?: boolean }) {
+function Composer({
+  celebrationId,
+  firstName,
+  onAdded,
+  plain = false,
+  limitReached = false,
+}: {
+  celebrationId: string;
+  firstName: string;
+  onAdded: () => void;
+  plain?: boolean;
+  limitReached?: boolean;
+}) {
   const [message, setMessage] = useState("");
   const [color, setColor] = useState<WishColor>("sun");
   const [isPrivate, setPrivate] = useState(false);
@@ -709,6 +804,7 @@ function Composer({ celebrationId, firstName, onAdded, plain = false }: { celebr
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (limitReached) return setError("Only allowed one Instant per person. Delete yours first to post a new one.");
     if (!message.trim() && !photo) return setError("Write something or add a photo.");
     setBusy(true);
     setError(null);
@@ -730,6 +826,11 @@ function Composer({ celebrationId, firstName, onAdded, plain = false }: { celebr
   return (
     <form onSubmit={submit} className={plain ? "flex flex-col gap-3" : "card flex flex-col gap-3 lg:max-w-2xl"} noValidate>
       <h2 className="label">{plain ? `Add your wish for ${firstName}` : `Write a note for ${firstName}`}</h2>
+      {limitReached && (
+        <p role="alert" className="rounded-md border border-danger-line bg-danger-bg px-3 py-2 text-sm font-bold text-danger">
+          Only allowed one Instant per person. Delete yours first to post a new one.
+        </p>
+      )}
       <label htmlFor={fieldId} className="sr-only">Your note</label>
       <textarea
         id={fieldId}
@@ -768,7 +869,7 @@ function Composer({ celebrationId, firstName, onAdded, plain = false }: { celebr
         </span>
       </label>
       <ErrorNote>{error}</ErrorNote>
-      <button type="submit" className="btn" disabled={busy || (!message.trim() && !photo)}>
+      <button type="submit" className="btn" disabled={limitReached || busy || (!message.trim() && !photo)}>
         {busy ? "Posting…" : isPrivate ? `Send privately to ${firstName}` : "Post to Instant"}
       </button>
     </form>
