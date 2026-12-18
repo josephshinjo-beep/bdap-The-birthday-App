@@ -204,7 +204,9 @@ function ExpenseCard({ expense: e, room, isRep, isAdmin, reload }: { expense: Ex
         </>
       )}
 
-      {e.status === "approved" &&
+      {e.status === "approved" && e.eligibleCount <= 1 ? (
+        <p className="hint">You&apos;re the only member in this room, so there&apos;s nothing to collect yet. Invite classmates, then start a fresh split.</p>
+      ) : e.status === "approved" &&
         (e.upi ? (
           <PayStatus
             variant="compact"
@@ -416,6 +418,12 @@ function ExpenseForm({ room, memberCount, meId, onDone, onCancel }: { room: Room
           <input id="exp-due" className="field" type="date" min={todayIST()} value={due} onChange={(e) => setDue(e.target.value)} />
         </div>
       </div>
+      {memberCount <= 1 && (
+        <p role="alert" className="rounded-sm bg-[var(--pill-pink-bg)] px-3 py-2 text-sm font-bold text-[var(--pill-pink-ink)]">
+          You&apos;re the only member in this room, so there&apos;s nobody to split with yet. Invite classmates first —
+          a split now would just bill yourself.
+        </p>
+      )}
       <p id="exp-split" className="rounded-sm bg-[var(--pill-mint-bg)] px-3 py-2 text-sm text-[var(--pill-mint-ink)]" aria-live="polite">
         {split ? (
           <>
@@ -451,7 +459,7 @@ function ExpenseForm({ room, memberCount, meId, onDone, onCancel }: { room: Room
       </div>
       <ErrorNote>{error}</ErrorNote>
       <div className="flex flex-wrap gap-2">
-        <button type="submit" className="btn" disabled={busy}>
+        <button type="submit" className="btn" disabled={busy || memberCount <= 1}>
           {busy ? "Sending…" : isAdminRole(room.myRole) ? "Start the split" : "Send for approval"}
         </button>
         <button type="button" className="btn-secondary" onClick={onCancel}>

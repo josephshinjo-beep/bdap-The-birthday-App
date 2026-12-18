@@ -44,6 +44,7 @@ export function ProfileForm({
   const [checked, setChecked] = useState<{ name: string; ok: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [confirmingDob, setConfirmingDob] = useState(false);
   const original = initial?.username;
 
   const name = username.trim().toLowerCase();
@@ -83,6 +84,16 @@ export function ProfileForm({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!canSubmit) return;
+    // First save locks the birthday forever: make the user confirm the exact
+    // date (a default-looking 01-01 got locked on a test account this way).
+    if (!lockDob && !confirmingDob) {
+      setConfirmingDob(true);
+      return;
+    }
+    await save();
+  }
+
+  async function save() {
     setSaving(true);
     setError(null);
     const input = { fullName: fullName.trim(), username: username.trim().toLowerCase(), dob };
@@ -180,16 +191,40 @@ export function ProfileForm({
           </>
         ) : (
           <>
-            <input id={ids.dob} type="date" className="field" value={dob} max={maxDob(today)} min="1900-01-01" aria-describedby={ids.dobHint} aria-invalid={dobError ? true : undefined} onChange={(e) => setDob(e.target.value)} />
+            <input id={ids.dob} type="date" className="field" value={dob} max={maxDob(today)} min="1900-01-01" aria-describedby={ids.dobHint} aria-invalid={dobError ? true : undefined} onChange={(e) => { setDob(e.target.value); setConfirmingDob(false); }} />
             <ErrorNote>{dobError}</ErrorNote>
-            <p id={ids.dobHint} className="hint mt-1">Classmates only see the day and month, never the year. <b className="text-plum">Check it carefully: you can&apos;t change it later.</b></p>
+            <p id={ids.dobHint} className="hint mt-1">Classmates only see the day and month, never the year. <b className="text-plum">Your birthday locks once saved and can&apos;t be changed later — double-check it.</b></p>
           </>
         )}
       </div>
+      {confirmingDob && !lockDob && (
+        <div role="alert" className="rounded-md border border-accent bg-[var(--pill-pink-bg)] px-3.5 py-3 text-sm leading-relaxed text-plum">
+          <b>
+            Lock your birthday as{" "}
+            {new Date(`${dob}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}?
+          </b>{" "}
+          Once saved it can&apos;t be changed here — only support can fix it.
+          {dob.slice(5) === "01-01" && (
+            <span className="mt-1 block font-bold text-danger">
+              1 January is the date most people pick by mistake. Only continue if it&apos;s really your birthday.
+            </span>
+          )}
+          <div className="mt-2.5 flex gap-2">
+            <button type="submit" className="btn btn-sm flex-1" disabled={!canSubmit}>
+              {saving ? "Saving…" : "Yes, that's my birthday"}
+            </button>
+            <button type="button" className="btn-secondary btn-sm flex-1" disabled={saving} onClick={() => setConfirmingDob(false)}>
+              Fix the date
+            </button>
+          </div>
+        </div>
+      )}
       <ErrorNote>{error}</ErrorNote>
-      <button type="submit" className="btn w-full" disabled={!canSubmit}>
-        {saving ? "Saving…" : submitLabel}
-      </button>
+      {!confirmingDob && (
+        <button type="submit" className="btn w-full" disabled={!canSubmit}>
+          {saving ? "Saving…" : submitLabel}
+        </button>
+      )}
     </form>
   );
 }
