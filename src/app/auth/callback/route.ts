@@ -4,6 +4,7 @@
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { AUTH_PASS_COOKIE, hasAuthPass } from "@/lib/auth-pass";
+import { googleAvatarFromMetadata } from "@/lib/google-avatar";
 import { safeNext } from "@/lib/safe-next";
 import { getServerSupabase } from "@/lib/supabase/server";
 
@@ -17,8 +18,18 @@ async function afterVerify(supabase: Awaited<ReturnType<typeof getServerSupabase
   }
   const { data } = await supabase.auth.getUser();
   const { data: profile } = data.user
-    ? await supabase.from("profiles").select("id").eq("id", data.user.id).maybeSingle()
+    ? await supabase.from("profiles").select("id, avatar_url, deleted_at").eq("id", data.user.id).maybeSingle()
     : { data: null };
+  if (data.user && profile && !profile.deleted_at && !profile.avatar_url) {
+    const googleUrl = googleAvatarFromMetadata(data.user.user_metadata ?? {});
+    if (googleUrl) {
+      await supabase
+        .from("profiles")
+        .update({ avatar_url: googleUrl })
+        .eq("id", data.user.id)
+        .is("avatar_url", null);
+    }
+  }
   const dest = profile ? next : `/onboarding?next=${encodeURIComponent(next)}`;
   const response = NextResponse.redirect(new URL(dest, origin));
   response.cookies.delete(AUTH_PASS_COOKIE);

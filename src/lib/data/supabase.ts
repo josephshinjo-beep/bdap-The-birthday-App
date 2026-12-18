@@ -66,7 +66,7 @@ async function uploadMedia(bucket: MediaBucket, scope: string, file: File, repla
 
 const sb = () => getBrowserSupabase();
 
-const googleAvatarFlag = (userId: string) => `bdap-google-avatar-seeded:${userId}`;
+const googleAvatarFlag = (userId: string) => `bdap-google-avatar-removed:${userId}`;
 
 function googleAvatarAttempted(userId: string): boolean {
   try {
@@ -95,7 +95,7 @@ async function seedGoogleAvatar(userId: string): Promise<string | null> {
     const res = await fetch("/api/avatar/google", { method: "POST" });
     if (!res.ok) return null;
     const body = (await res.json().catch(() => null)) as { url?: string | null; reason?: string } | null;
-    if (body?.reason !== "update_failed") {
+    if (body?.reason === "no_google_photo") {
       markGoogleAvatarAttempted(userId);
     }
     return body?.url && isAllowedAvatarUrl(body.url) ? body.url : null;
@@ -234,10 +234,8 @@ export const supabaseApi: DataApi = {
     }
     const meta = user.user_metadata ?? {};
     let avatarUrl: string | null = p && isAllowedAvatarUrl(p.avatar_url) ? p.avatar_url : null;
-    if (p && !p.deleted_at) {
-      if (avatarUrl) {
-        markGoogleAvatarAttempted(user.id);
-      } else if (googleAvatarFromMetadata(meta) && !googleAvatarAttempted(user.id)) {
+    if (p && !p.deleted_at && !avatarUrl) {
+      if (googleAvatarFromMetadata(meta) && !googleAvatarAttempted(user.id)) {
         avatarUrl = await seedGoogleAvatar(user.id);
       }
     }
@@ -286,12 +284,15 @@ export const supabaseApi: DataApi = {
   },
 
   async saveProfile(input) {
-    const id = await uid();
+    const { data: userData } = await sb().auth.getUser();
+    if (!userData.user) throw new DataError("not_signed_in");
+    const id = userData.user.id;
+    const googleAvatar = googleAvatarFromMetadata(userData.user.user_metadata ?? {});
     const fields = {
       full_name: input.fullName.trim(),
       username: input.username.toLowerCase(),
       dob: input.dob,
-      avatar_url: null,
+      avatar_url: googleAvatar,
     };
     // Insert the first time, then update only the editable columns.
     // (No upsert: that would also try to update `id`, which users may not change.)
@@ -338,6 +339,7 @@ export const supabaseApi: DataApi = {
     const { data: prev } = await sb().from("profiles").select("avatar_url").eq("id", id).maybeSingle();
     const { error } = await sb().from("profiles").update({ avatar_url: null }).eq("id", id);
     if (error) fail(error);
+    markGoogleAvatarAttempted(id);
     const oldPath = avatarStoragePath((prev as Row | null)?.avatar_url);
     if (oldPath) {
       await sb().storage.from(AVATARS_BUCKET).remove([oldPath]).catch(() => {});
