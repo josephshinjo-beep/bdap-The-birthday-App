@@ -1,5 +1,7 @@
-import { BackLink, Page } from "@/components/ui";
-import { CONTACT_EMAILS, SUPPORT_EMAIL, publicPageMetadata } from "@/lib/site";
+import Link from "next/link";
+import { Page } from "@/components/ui";
+import { PublicBackLink } from "@/components/public-back-link";
+import { SUPPORT_EMAIL, publicPageMetadata } from "@/lib/site";
 
 export const metadata = publicPageMetadata({
   title: "Terms of Service",
@@ -10,11 +12,11 @@ export const metadata = publicPageMetadata({
 export default function TermsPage() {
   return (
     <Page>
-      <BackLink href="/rooms">My rooms</BackLink>
+      <PublicBackLink />
       <h1 className="a-h">Terms of Service</h1>
       <p className="a-sub -mt-2">Last updated: December 2026</p>
 
-      <section className="card flex flex-col gap-3 text-sm leading-relaxed text-ink">
+      <section className="card flex flex-col gap-3 text-[15px] leading-relaxed text-ink">
         <div>
           <h2 className="label">Using bdap</h2>
           <p className="mt-1 text-muted">
@@ -49,11 +51,13 @@ export default function TermsPage() {
           <h2 className="label">Contact</h2>
           <p className="mt-1 text-muted">
             Questions about these terms? Email{" "}
-            <a href={`mailto:${SUPPORT_EMAIL}`} className="font-bold text-plum underline">{SUPPORT_EMAIL}</a>{" "}
-            ({CONTACT_EMAILS.join(", ")}).
+            <a href={`mailto:${SUPPORT_EMAIL}`} className="font-bold text-plum underline">{SUPPORT_EMAIL}</a>.
           </p>
         </div>
       </section>
+      <p className="text-xs text-muted">
+        See also our <Link href="/privacy" className="font-bold text-plum underline underline-offset-2">Privacy Policy</Link>.
+      </p>
     </Page>
   );
 }
