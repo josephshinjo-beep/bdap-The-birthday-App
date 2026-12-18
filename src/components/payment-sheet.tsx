@@ -3,8 +3,9 @@
 // dropdown. Payees are personal UPI IDs: GPay/PhonePe/Paytm block prefilled
 // link payments to them (UPI Risk Policy), so tapping an app only copies the
 // UPI ID and opens the app — paste the ID, enter the amount, PIN. Navi's
-// normal prefilled link works, so Navi keeps it. The web cannot reliably
-// detect installed Android apps, so all major apps are listed.
+// normal prefilled link works, so Navi keeps it. Installed-app detection
+// on the web is best-effort only (see detectInstalledApps): detected apps
+// are listed first, but nothing is ever hidden on a negative result.
 // bdap never handles money; "I've paid" asks a moderator to confirm it.
 import QRCode from "qrcode";
 import { useEffect, useRef, useState } from "react";
@@ -24,49 +25,57 @@ export interface Payee {
 }
 
 
-/** Brand-mark approximations as inline SVG (no external logos: CSP/offline). */
+/** Official brand mark, self-hosted in public/upi-icons (CSP img-src 'self'). */
 function UpiAppIcon({ app }: { app: UpiApp }) {
-  const common = "pay-app__icon";
-  if (app.id === "gpay")
+  const [failed, setFailed] = useState(false);
+  if (failed)
     return (
-      <span className={common} style={{ background: "#fff" }} aria-hidden="true">
-        <svg viewBox="0 0 48 48" width="30" height="30">
-          <path fill="#EA4335" d="M24 10c3.2 0 5.8 1.1 7.8 3l5.6-5.6C34 4.2 29.3 2.5 24 2.5 15.9 2.5 8.9 7.1 5.6 13.9l6.5 5C13.7 13.5 18.4 10 24 10z" transform="scale(.92) translate(2 2)"/>
-          <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.6H24v8.7h12.6c-.5 2.9-2.2 5.4-4.7 7l7.3 5.7c4.3-4 7.3-9.8 7.3-16.8z" transform="scale(.92) translate(2 2)"/>
-          <path fill="#FBBC05" d="M12.1 29.1a13.6 13.6 0 0 1 0-10.2l-6.5-5a22.4 22.4 0 0 0 0 20.2l6.5-5z" transform="scale(.92) translate(2 2)"/>
-          <path fill="#34A853" d="M24 45.5c6 0 11.1-2 14.8-5.4l-7.3-5.7c-2 1.4-4.6 2.2-7.5 2.2-5.6 0-10.3-3.5-11.9-8.9l-6.5 5c3.3 6.8 10.3 11.4 18.4 11.4z" transform="scale(.92) translate(2 2)"/>
-        </svg>
-      </span>
-    );
-  if (app.id === "phonepe")
-    return (
-      <span className={common} style={{ background: "#5f259f" }} aria-hidden="true">
-        <svg viewBox="0 0 48 48" width="32" height="32"><text x="24" y="31" textAnchor="middle" fontSize="19" fontWeight="800" fill="#fff" fontFamily="inherit">Pe</text><path d="M10 36c8 4 20 4 28-2" stroke="#c9a7eb" strokeWidth="3" fill="none" strokeLinecap="round"/></svg>
-      </span>
-    );
-  if (app.id === "paytm")
-    return (
-      <span className={common} style={{ background: "#fff" }} aria-hidden="true">
-        <svg viewBox="0 0 48 48" width="38" height="38"><text x="24" y="29" textAnchor="middle" fontSize="13" fontWeight="800" fontFamily="inherit"><tspan fill="#002e6e">pay</tspan><tspan fill="#00b9f1">tm</tspan></text></svg>
-      </span>
-    );
-  if (app.id === "bhim")
-    return (
-      <span className={common} style={{ background: "#fff" }} aria-hidden="true">
-        <svg viewBox="0 0 48 48" width="36" height="36"><path d="M8 14h32l-4 6H12z" fill="#f26522"/><text x="24" y="33" textAnchor="middle" fontSize="12" fontWeight="800" fill="#1b3a6b" fontFamily="inherit">BHIM</text><path d="M12 38h24l-3 4H15z" fill="#1a9e54"/></svg>
-      </span>
-    );
-  if (app.id === "navi")
-    return (
-      <span className={common} style={{ background: "#0f7b6c" }} aria-hidden="true">
-        <svg viewBox="0 0 48 48" width="30" height="30"><path d="M14 36V12l20 24V12" stroke="#fff" strokeWidth="6" fill="none" strokeLinecap="round" strokeLinejoin="round"/></svg>
+      <span className="pay-app__icon" style={{ background: app.color, color: "#fff" }} aria-hidden="true">
+        {app.initial}
       </span>
     );
   return (
-    <span className={common} style={{ background: "#232f3e" }} aria-hidden="true">
-      <svg viewBox="0 0 48 48" width="32" height="32"><text x="24" y="28" textAnchor="middle" fontSize="24" fontWeight="800" fill="#fff" fontFamily="inherit">a</text><path d="M12 34c7 5 17 5 24-1" stroke="#ff9900" strokeWidth="3.5" fill="none" strokeLinecap="round"/><path d="M33 30l4 2-3 4z" fill="#ff9900"/></svg>
+    <span className="pay-app__icon" style={{ background: "#fff" }} aria-hidden="true">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={app.icon} alt="" width={34} height={34} loading="lazy" onError={() => setFailed(true)} style={{ width: 34, height: 34, objectFit: "contain" }} />
     </span>
   );
+}
+
+/**
+ * Best-effort installed UPI app detection (Android Chrome).
+ *
+ * The web has no PackageManager: a page cannot enumerate installed apps
+ * the way a native app can. The only signal is PaymentRequest
+ * canMakePayment() for apps that register a payment-method identifier
+ * (Google Pay / PhonePe / Paytm). It has false negatives (other browsers,
+ * apps without an identifier, identifier changes), so callers must treat
+ * "not detected" as "unknown" and never hide apps because of it.
+ * Returns detected app ids, or null when detection is unavailable.
+ */
+async function detectInstalledApps(): Promise<string[] | null> {
+  if (typeof window === "undefined" || !("PaymentRequest" in window)) return null;
+  const candidates = UPI_APPS.filter((a) => a.paymentMethod);
+  const check = async (app: UpiApp): Promise<boolean> => {
+    try {
+      const req = new PaymentRequest(
+        [{ supportedMethods: app.paymentMethod! }],
+        { total: { label: "bdap", amount: { currency: "INR", value: "1.00" } } },
+      );
+      return await Promise.race([
+        req.canMakePayment(),
+        new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 1500)),
+      ]);
+    } catch {
+      return false;
+    }
+  };
+  try {
+    const results = await Promise.all(candidates.map(async (a) => ((await check(a)) ? a.id : null)));
+    return results.filter((id): id is string => id !== null);
+  } catch {
+    return null;
+  }
 }
 
 export function PaymentSheet({
@@ -107,6 +116,8 @@ export function PaymentSheet({
   const [returned, setReturned] = useState(false);
   const [lastAppId, setLastAppId] = useState<string | null>(null);
   const [appsOpen, setAppsOpen] = useState(false);
+  const [detectedIds, setDetectedIds] = useState<string[] | null>(null);
+  const detectRan = useRef(false);
   const firstButton = useRef<HTMLButtonElement>(null);
 
   const tooLow = minAmount != null && amount != null ? checkContribution(amount, minAmount) : null;
@@ -119,6 +130,10 @@ export function PaymentSheet({
   // (no amount) is only a fallback if generation fails.
   const qrSrc = qr ?? payee.qrImageUrl;
   const apps = [...UPI_APPS].sort((a, b) => Number(b.id === lastAppId) - Number(a.id === lastAppId));
+  // Detected-installed apps first (only when detection found at least one);
+  // the rest stay visible under "More apps" — never hidden (false negatives).
+  const detectedApps = detectedIds && detectedIds.length > 0 ? apps.filter((a) => detectedIds.includes(a.id)) : [];
+  const moreApps = detectedApps.length > 0 ? apps.filter((a) => !detectedIds!.includes(a.id)) : apps;
 
   useEffect(() => {
     if (!open) return;
@@ -140,6 +155,8 @@ export function PaymentSheet({
     setOpenedApp(null);
     setReturned(false);
     setAppsOpen(false);
+    setDetectedIds(null);
+    detectRan.current = false;
     try {
       setLastAppId(localStorage.getItem("bdap-upi-app"));
     } catch {
@@ -376,7 +393,13 @@ export function PaymentSheet({
                   className="pay-accordion__head"
                   aria-expanded={appsOpen}
                   aria-controls="pay-apps-panel"
-                  onClick={() => setAppsOpen((v) => !v)}
+                  onClick={() => {
+                    setAppsOpen((v) => !v);
+                    if (!appsOpen && isAndroid && !detectRan.current) {
+                      detectRan.current = true;
+                      void detectInstalledApps().then(setDetectedIds);
+                    }
+                  }}
                 >
                   <span className="pay-accordion__badge" aria-hidden="true">UPI</span>
                   <span className="pay-accordion__title">
@@ -387,22 +410,45 @@ export function PaymentSheet({
                 </button>
                 <div id="pay-apps-panel" className={`pay-accordion__panel ${appsOpen ? "pay-accordion__panel--open" : ""}`}>
                   <div className="pay-accordion__inner">
+                    {detectedApps.length > 0 && <p className="pay-apps__group">Installed on this phone</p>}
                     <div className="pay-apps">
-                      {apps.map((app) => (
+                      {(detectedApps.length > 0 ? detectedApps : moreApps).map((app) => (
                         <button
                           key={app.id}
                           type="button"
                           className={`pay-app ${app.id === lastAppId ? "pay-app--last" : ""}`}
-                          onClick={() => void openApp(app)}
+                          onClick={() => openApp(app)}
                           aria-label={`Open ${app.name}. Copies the UPI ID first.`}
                         >
                           <UpiAppIcon app={app} />
                           <span className="pay-app__name">{app.name}</span>
+                          {detectedApps.includes(app) && <span className="pay-app__tag pay-app__tag--ok">Installed</span>}
                           {app.id === lastAppId && <span className="pay-app__tag">Last used</span>}
                           {app.prefillWorks && <span className="pay-app__tag pay-app__tag--ok">Prefills amount</span>}
                         </button>
                       ))}
                     </div>
+                    {detectedApps.length > 0 && moreApps.length > 0 && (
+                      <>
+                        <p className="pay-apps__group">More apps</p>
+                        <div className="pay-apps">
+                          {moreApps.map((app) => (
+                            <button
+                              key={app.id}
+                              type="button"
+                              className={`pay-app ${app.id === lastAppId ? "pay-app--last" : ""}`}
+                              onClick={() => openApp(app)}
+                              aria-label={`Open ${app.name}. Copies the UPI ID first.`}
+                            >
+                              <UpiAppIcon app={app} />
+                              <span className="pay-app__name">{app.name}</span>
+                              {app.id === lastAppId && <span className="pay-app__tag">Last used</span>}
+                              {app.prefillWorks && <span className="pay-app__tag pay-app__tag--ok">Prefills amount</span>}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    )}
                     <p className="pay-apps__hint" role="status" aria-live="polite">
                       {openedApp
                         ? returned
