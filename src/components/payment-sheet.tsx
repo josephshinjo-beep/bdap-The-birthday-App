@@ -254,9 +254,12 @@ export function PaymentSheet({
   // Copy the UPI ID only, then just open the app (no prefill — personal IDs
   // get blocked). Navi keeps its working prefilled link. Payer pastes the
   // ID inside the app and enters the amount.
-  async function openApp(app: UpiApp) {
+  function openApp(app: UpiApp) {
     if (tooLow) return setError(tooLow);
-    await copyText(payee.upiId);
+    // Copy first but navigate synchronously in the tap handler: Chrome only
+    // launches intent URLs from a user gesture, and an await/setTimeout
+    // loses the gesture and falls back to the Play Store.
+    void copyText(payee.upiId);
     setOpenedApp(app);
     setReturned(false);
     try {
@@ -264,9 +267,7 @@ export function PaymentSheet({
     } catch {
       /* private mode */
     }
-    setTimeout(() => {
-      window.location.href = openUpiAppLink(app, link, isAndroid);
-    }, 450);
+    window.location.assign(openUpiAppLink(app, link, isAndroid));
   }
 
   return (
