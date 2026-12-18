@@ -92,7 +92,6 @@ function SurpriseFlow({ room, celebration, onChanged }: { room: Room; celebratio
   const first = celebration.birthdayName.split(" ")[0]!;
   const router = useRouter();
   const [taps, setTaps] = useState(0);
-  const [shaking, setShaking] = useState(false);
   const [surprise, setSurprise] = useState<Surprise | null>(null);
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -128,10 +127,15 @@ function SurpriseFlow({ room, celebration, onChanged }: { room: Room; celebratio
     if (opening || surprise) return;
     const next = taps + 1;
     setTaps(next);
-    setShaking(true);
-    setTimeout(() => setShaking(false), 400);
+    try {
+      navigator.vibrate?.(next === 1 ? 15 : next === 2 ? [25, 40, 25] : [40, 60, 90]);
+    } catch {
+      // Haptics are a bonus; never block the unwrap.
+    }
+    if (next === 2) burstFrom(giftRef.current, 35);
     if (next < 3) return;
-    burstFrom(giftRef.current, 150);
+    // Sync the big burst with the lid popping off.
+    setTimeout(() => burstFrom(giftRef.current, 170), 120);
     setOpening(true);
     try {
       const s = await data.openSurprise(celebration.id);
@@ -213,17 +217,29 @@ function SurpriseFlow({ room, celebration, onChanged }: { room: Room; celebratio
                       onClick={tapGift}
                       disabled={opening}
                       aria-label={`Tap the gift to unwrap it, ${Math.max(0, 3 - taps)} taps left`}
-                      className={`rounded-lg ${taps === 0 ? "float" : ""} ${shaking ? "shake" : ""}`}
+                      className="rounded-lg"
                     >
-                      <GiftArt size={170} open={taps >= 3} />
+                      <GiftArt size={170} stage={taps} />
                     </button>
-                    <p className="text-center text-[13px] text-muted" aria-live="polite">
-                      {taps === 0 ? "Tap the gift 3 times to unwrap" : taps === 1 ? "Keep going…" : taps === 2 ? "One more!" : "Unwrapping…"}
+                    <div className="flex items-center gap-2" aria-hidden="true">
+                      {[1, 2, 3].map((n) => (
+                        <span key={n} className={`gift-dot ${taps >= n ? "gift-dot--on" : ""}`} />
+                      ))}
+                    </div>
+                    <p className="text-center text-[13px] font-semibold text-muted" aria-live="polite">
+                      {taps === 0
+                        ? "Tap the gift 3 times to unwrap 🎁"
+                        : taps === 1
+                          ? "It rattled! Two more taps…"
+                          : taps === 2
+                            ? "Something's glowing — one more!"
+                            : "Ta-da! Unwrapping… ✨"}
                     </p>
                     <ErrorNote>{error}</ErrorNote>
                   </div>
                 )
               ) : (
+                <div className={justUnwrapped ? "gift-reveal" : undefined}>
                 <PayArea
                   surprise={surprise}
                   firstName={first}
@@ -251,6 +267,7 @@ function SurpriseFlow({ room, celebration, onChanged }: { room: Room; celebratio
                     setPoolTick((t) => t + 1);
                   }}
                 />
+                </div>
               )}
             </div>
             <PollCard celebrationId={celebration.id} canManage={isAdmin && celebration.date >= todayIST()} onChanged={onChanged} />
