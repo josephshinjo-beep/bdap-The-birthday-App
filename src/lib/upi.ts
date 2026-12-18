@@ -211,3 +211,24 @@ export function upiAppLink(app: UpiApp, upiLink: string, android: boolean): stri
   if (!android || !upiLink.startsWith("upi://")) return upiLink;
   return `intent://${upiLink.slice("upi://".length)}#Intent;scheme=upi;package=${app.package};end`;
 }
+
+/**
+ * Link that just opens a UPI app (owner spec: no prefill, UPI ID is copied
+ * first and pasted inside the app). Navi is the exception — its normal
+ * prefilled upi:// link works for personal IDs, so it keeps upiAppLink.
+ *
+ * Android: a LAUNCHER intent pinned to the package opens the app's home
+ * screen with no payment params at all (a bare intent://pay with no pa/am
+ * can land on an error screen in some apps). If the app isn't installed,
+ * S.browser_fallback_url sends the payer to its Play Store listing.
+ * Note: the web cannot reliably detect which Android apps are installed,
+ * so the sheet shows all apps and relies on this fallback.
+ * iOS/desktop: no package intents exist; return the plain upi:// link,
+ * which iOS routes to an installed UPI app (copy-first still applies).
+ */
+export function openUpiAppLink(app: UpiApp, upiLink: string, android: boolean): string {
+  if (app.prefillWorks) return upiAppLink(app, upiLink, android);
+  if (!android) return upiLink;
+  const fallback = encodeURIComponent(`https://play.google.com/store/apps/details?id=${app.package}`);
+  return `intent://#Intent;package=${app.package};action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;S.browser_fallback_url=${fallback};end`;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoPayersPerUpi, buildUpiLink, isValidUpiId, naviLink, parseUpiQrPayload, UPI_APPS, upiAppLink, pickUpiAccount, type RotationAccount } from "./upi";
+import { autoPayersPerUpi, buildUpiLink, isValidUpiId, naviLink, parseUpiQrPayload, UPI_APPS, upiAppLink, openUpiAppLink, pickUpiAccount, type RotationAccount } from "./upi";
 
 const acc = (id: string, sortOrder: number, assignedCount = 0, ownerUserId: string | null = null, active = true): RotationAccount => ({
   id,
@@ -151,5 +151,26 @@ describe("upiAppLink", () => {
   it("lists the major apps with unique ids/packages", () => {
     expect(UPI_APPS.map((a) => a.id)).toEqual(["gpay", "phonepe", "paytm", "bhim", "navi", "amazonpay"]);
     expect(new Set(UPI_APPS.map((a) => a.package)).size).toBe(UPI_APPS.length);
+  });
+});
+
+describe("openUpiAppLink", () => {
+  const link = "upi://pay?pa=a@okaxis&pn=A&am=50.00&cu=INR";
+  it("just opens the app on Android, no payment params, Play Store fallback", () => {
+    for (const app of UPI_APPS.filter((a) => !a.prefillWorks)) {
+      const out = openUpiAppLink(app, link, true);
+      expect(out).toContain(`package=${app.package}`);
+      expect(out).toContain("android.intent.action.MAIN");
+      expect(out).toContain("S.browser_fallback_url=" + encodeURIComponent(`https://play.google.com/store/apps/details?id=${app.package}`));
+      expect(out).not.toContain("pa=");
+      expect(out).not.toContain("am=");
+    }
+  });
+  it("keeps Navi's prefilled link", () => {
+    const navi = UPI_APPS.find((a) => a.id === "navi")!;
+    expect(openUpiAppLink(navi, link, true)).toBe(upiAppLink(navi, link, true));
+  });
+  it("keeps the plain link off Android", () => {
+    expect(openUpiAppLink(UPI_APPS[0]!, link, false)).toBe(link);
   });
 });
