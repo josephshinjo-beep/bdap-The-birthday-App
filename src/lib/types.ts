@@ -108,6 +108,8 @@ export interface RoomSummary {
   name: string;
   myRole: Role;
   myStatus: MemberStatus;
+  /** Pending join requests waiting on me (admins only; 0 for members). */
+  pendingCount?: number;
 }
 
 /** Another person in a room. Birth year is never exposed. */
