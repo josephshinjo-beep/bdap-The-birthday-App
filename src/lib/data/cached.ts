@@ -49,9 +49,9 @@ import type { DataApi } from "./api";
 const MIN = 60_000;
 
 const TTL = {
-  rooms: 5 * MIN,
+  rooms: 1 * MIN, // join-request badges must not sit stale
   room: 5 * MIN,
-  members: 10 * MIN,
+  members: 30_000, // pending join requests appear within seconds, not 10 min
   celebrations: 10 * MIN,
   celebration: 10 * MIN,
   walls: 10 * MIN,

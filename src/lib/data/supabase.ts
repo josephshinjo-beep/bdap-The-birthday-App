@@ -359,12 +359,32 @@ export const supabaseApi: DataApi = {
   async myRooms(): Promise<RoomSummary[]> {
     const me = await uid();
     const summary = await sb().rpc("my_rooms_summary");
+    let rooms: RoomSummary[];
     if (!summary.error && Array.isArray(summary.data)) {
-      return (summary.data as Row[]).map((r) => ({ id: r.id, name: r.name, myRole: r.my_role, myStatus: r.my_status }));
+      rooms = (summary.data as Row[]).map((r) => ({
+        id: r.id, name: r.name, myRole: r.my_role, myStatus: r.my_status,
+        pendingCount: typeof r.pending_count === "number" ? r.pending_count : undefined,
+      }));
+    } else {
+      const { data, error } = await sb().from("memberships").select("role, status, rooms(id, name)").eq("user_id", me).neq("status", "declined");
+      if (error) fail(error);
+      rooms = (data as Row[]).filter((m) => m.rooms).map((m) => ({ id: m.rooms.id, name: m.rooms.name, myRole: m.role, myStatus: m.status }));
     }
-    const { data, error } = await sb().from("memberships").select("role, status, rooms(id, name)").eq("user_id", me).neq("status", "declined");
-    if (error) fail(error);
-    return (data as Row[]).filter((m) => m.rooms).map((m) => ({ id: m.rooms.id, name: m.rooms.name, myRole: m.role, myStatus: m.status }));
+    // Older my_rooms_summary has no pending_count: count directly.
+    // memberships_select lets room admins read pending rows of their rooms.
+    const needCount = rooms.filter((r) => r.pendingCount === undefined && r.myStatus === "approved" && isAdminRole(r.myRole));
+    if (needCount.length) {
+      const { data: pending } = await sb()
+        .from("memberships")
+        .select("room_id")
+        .eq("status", "pending")
+        .in("room_id", needCount.map((r) => r.id));
+      const counts = new Map<string, number>();
+      for (const row of (pending ?? []) as Row[]) counts.set(row.room_id, (counts.get(row.room_id) ?? 0) + 1);
+      for (const r of needCount) r.pendingCount = counts.get(r.id) ?? 0;
+    }
+    for (const r of rooms) r.pendingCount ??= 0;
+    return rooms;
   },
 
   async getRoom(roomId): Promise<Room | null> {

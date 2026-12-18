@@ -749,7 +749,11 @@ export const mockApi: DataApi = {
         .filter((m) => m.userId === me && m.status !== "declined")
         .map((m) => {
           const r = store.rooms.find((x) => x.id === m.roomId)!;
-          return { id: r.id, name: r.name, myRole: m.role, myStatus: m.status };
+          const pendingCount =
+            m.status === "approved" && isAdminRole(m.role)
+              ? store.memberships.filter((x) => x.roomId === r.id && x.status === "pending").length
+              : 0;
+          return { id: r.id, name: r.name, myRole: m.role, myStatus: m.status, pendingCount };
         }),
       60,
     );
