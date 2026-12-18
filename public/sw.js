@@ -8,7 +8,7 @@
      automatically when internet returns, even if the browser is closed.
    - Handles Web Push notifications and notification taps. */
 
-const PAGE_CACHE = "bdap-pages-v3";
+const PAGE_CACHE = "bdap-pages-v4";
 const STATIC_CACHE = "bdap-static-v2";
 const IMAGE_CACHE = "bdap-images-v1";
 const KEEP_CACHES = new Set([PAGE_CACHE, STATIC_CACHE, IMAGE_CACHE]);
@@ -17,7 +17,7 @@ const MAX_PAGES = 24;
 const MAX_STATIC = 250;
 /** Enough for a class's avatars, QR codes and a birthday wall; oldest go first. */
 const MAX_IMAGES = 120;
-const PRECACHE_SHELLS = ["/", "/rooms", "/join", "/create", "/me"];
+const PRECACHE_SHELLS = ["/rooms", "/join", "/create", "/me"];
 
 const OUTBOX_DB = "bdap-offline";
 const OUTBOX_STORE = "outbox";

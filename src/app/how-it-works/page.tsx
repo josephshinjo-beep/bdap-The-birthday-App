@@ -41,7 +41,7 @@ const FEATURES = [
 export default function HowItWorksPage() {
   return (
     <Page>
-      <BackLink href="/">Home</BackLink>
+      <BackLink href="/rooms">My rooms</BackLink>
       <h1 className="a-h">How bdap works</h1>
       <p className="a-sub -mt-2">
         <b className="text-plum">bdap (bdap.surf)</b> is a free class birthday reminder, surprise greeting wall, and UPI gift split app built for college classes, hostels, and friend groups in India.

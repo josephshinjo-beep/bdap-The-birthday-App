@@ -10,7 +10,7 @@ export const metadata = publicPageMetadata({
 export default function PrivacyPage() {
   return (
     <Page>
-      <BackLink href="/">Home</BackLink>
+      <BackLink href="/rooms">My rooms</BackLink>
       <h1 className="a-h">Privacy Policy</h1>
       <p className="a-sub -mt-2">Last updated: December 2026</p>
 

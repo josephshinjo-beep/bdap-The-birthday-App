@@ -7,9 +7,15 @@ import { Avatar } from "./ui";
 
 export function Logo() {
   return (
-    <Link href="/" className="inline-flex min-h-11 items-center font-display text-[22px] font-extrabold tracking-[-0.03em] text-plum md:text-[26px]" aria-label="bdap home">
+    <a
+      href="https://bdap.surf"
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex min-h-11 items-center font-display text-[22px] font-extrabold tracking-[-0.03em] text-plum md:text-[26px]"
+      aria-label="bdap.surf"
+    >
       bd<span className="text-accent">ap</span>
-    </Link>
+    </a>
   );
 }
 

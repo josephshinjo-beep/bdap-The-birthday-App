@@ -106,7 +106,7 @@ function Join({ session }: { session: Session }) {
 
   return (
     <Page>
-      <BackLink href="/">Back</BackLink>
+      <BackLink href="/rooms">Back</BackLink>
       <h1 className="a-h enter">Got a <span className="hl">room code?</span></h1>
       <p className="a-sub enter-2">
         Ask your class moderator. It looks like <code className="font-mono text-[13px] text-plum">K7P2QX</code>.

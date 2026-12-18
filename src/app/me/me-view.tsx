@@ -78,7 +78,7 @@ function Me({ session }: { session: Session }) {
           await releaseDevice();
           await data.signOut();
           await refresh();
-          router.replace("/");
+          router.replace("/login");
         }}
       >
         Log out
@@ -130,7 +130,7 @@ function DeleteAccount() {
       await releaseDevice();
       await data.signOut();
       await refresh();
-      router.replace("/");
+      router.replace("/login");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't delete your account.");
       setBusy(false);

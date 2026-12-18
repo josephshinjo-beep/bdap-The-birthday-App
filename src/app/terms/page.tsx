@@ -10,7 +10,7 @@ export const metadata = publicPageMetadata({
 export default function TermsPage() {
   return (
     <Page>
-      <BackLink href="/">Home</BackLink>
+      <BackLink href="/rooms">My rooms</BackLink>
       <h1 className="a-h">Terms of Service</h1>
       <p className="a-sub -mt-2">Last updated: December 2026</p>
 
