@@ -17,7 +17,7 @@
 
   /* text */
   --ink: #221b3a;
-  --muted: #6b6385;
+  --muted: #554c72; /* darkened for hint-text contrast on cream */
   --plum: #2a1f4f; /* headings, main buttons, ticket */
   --on-plum: #fffaf3;
   --plum-soft: #cfc6f2; /* muted text on plum */
