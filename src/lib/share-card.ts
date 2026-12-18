@@ -13,7 +13,7 @@ export interface WishCardInput {
   imageUrl: string | null;
   color: WishColor;
   isPrivate: boolean;
-  positionLabel: string;
+  positionLabel?: string;
 }
 
 const WISH_CARD_GRADIENTS: Record<WishColor, [string, string]> = {
@@ -49,18 +49,45 @@ function fontFamily(variable: string, fallback: string) {
   return v || fallback;
 }
 
-function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
-  const words = text.split(/\s+/);
-  const lines: string[] = [];
-  let line = "";
-  for (const w of words) {
-    const test = line ? `${line} ${w}` : w;
-    if (ctx.measureText(test).width > maxWidth && line) {
-      lines.push(line);
-      line = w;
-    } else line = test;
+function breakLongWord(ctx: CanvasRenderingContext2D, word: string, maxWidth: number): string[] {
+  const parts: string[] = [];
+  let chunk = "";
+  for (const ch of word) {
+    const test = chunk + ch;
+    if (ctx.measureText(test).width > maxWidth && chunk) {
+      parts.push(chunk);
+      chunk = ch;
+    } else {
+      chunk = test;
+    }
   }
-  if (line) lines.push(line);
+  if (chunk) parts.push(chunk);
+  return parts;
+}
+
+function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+  const lines: string[] = [];
+  for (const paragraph of text.split(/\r?\n/)) {
+    const words = paragraph.split(/\s+/).filter(Boolean);
+    if (words.length === 0) {
+      lines.push("");
+      continue;
+    }
+    let line = "";
+    for (const raw of words) {
+      const pieces = ctx.measureText(raw).width > maxWidth ? breakLongWord(ctx, raw, maxWidth) : [raw];
+      for (const w of pieces) {
+        const test = line ? `${line} ${w}` : w;
+        if (ctx.measureText(test).width > maxWidth && line) {
+          lines.push(line);
+          line = w;
+        } else {
+          line = test;
+        }
+      }
+    }
+    if (line) lines.push(line);
+  }
   return lines;
 }
 
@@ -307,8 +334,14 @@ export async function drawWishCard(input: WishCardInput): Promise<Blob> {
   ctx.fillText(input.senderName, pad + 112, pad + 40);
   ctx.fillStyle = img ? "rgba(255,255,255,0.86)" : "#554c72";
   ctx.font = `600 28px ${body}`;
-  const meta = input.relativeTime ? `${input.relativeTime} · ${input.positionLabel}` : input.positionLabel;
-  ctx.fillText(meta, pad + 112, pad + 78);
+  const meta = input.positionLabel
+    ? input.relativeTime
+      ? `${input.relativeTime} · ${input.positionLabel}`
+      : input.positionLabel
+    : input.relativeTime;
+  if (meta) {
+    ctx.fillText(meta, pad + 112, pad + 78);
+  }
 
   // HBD pill
   const pillW = 186;
@@ -322,44 +355,63 @@ export async function drawWishCard(input: WishCardInput): Promise<Blob> {
   ctx.font = `800 28px ${body}`;
   ctx.fillText("🎂 HBD", S - pad - pillW / 2, pad + 44);
 
-  // Middle content
+  // Middle content (no swipe/skip UI chrome — clean keepsake card)
   ctx.textBaseline = "alphabetic";
+  const trimmed = input.message.trim();
   if (img) {
-    if (input.message.trim()) {
-      ctx.font = `700 38px ${body}`;
-      const lines = wrap(ctx, input.message.trim(), S - pad * 2 - 72).slice(0, 4);
-      const lh = 52;
+    if (trimmed) {
+      const fontSize = trimmed.length > 280 ? 28 : trimmed.length > 160 ? 32 : 38;
+      const lh = Math.round(fontSize * 1.32);
+      const maxLines = trimmed.length > 280 ? 9 : trimmed.length > 160 ? 7 : 5;
+      ctx.font = `700 ${fontSize}px ${body}`;
+      const lines = wrap(ctx, trimmed, S - pad * 2 - 72).slice(0, maxLines);
       const boxH = lines.length * lh + 56;
-      const boxY = S - 130 - boxH;
+      const boxY = Math.max(220, S - 126 - boxH);
       ctx.fillStyle = "rgba(255,253,248,0.94)";
       roundRect(ctx, pad, boxY, S - pad * 2, boxH, 36);
       ctx.fill();
       ctx.fillStyle = "#221b3a";
       ctx.textAlign = "center";
-      lines.forEach((l, i) => ctx.fillText(l, S / 2, boxY + 56 + i * lh));
+      lines.forEach((l, i) => ctx.fillText(l, S / 2, boxY + 28 + fontSize + i * lh));
     }
   } else {
     ctx.textAlign = "center";
-    ctx.font = `148px ${body}`;
-    ctx.fillText("🎂", S / 2, input.message.trim() ? 420 : 570);
+    const longText = trimmed.length > 280;
+    const medText = trimmed.length > 160;
+    ctx.font = `${longText ? 96 : medText ? 118 : 148}px ${body}`;
+    ctx.fillText("🎂", S / 2, trimmed ? (longText ? 300 : medText ? 345 : 405) : 570);
 
-    if (input.message.trim()) {
+    if (trimmed) {
       ctx.fillStyle = "#2a1f4f";
-      ctx.font = `700 44px ${body}`;
-      const lines = wrap(ctx, input.message.trim(), S - pad * 2 - 56).slice(0, 7);
-      const lh = 62;
-      const startY = Math.max(515, 650 - ((lines.length - 1) * lh) / 2);
+      const fontSize = longText ? 30 : medText ? 36 : 44;
+      const lh = Math.round(fontSize * 1.34);
+      const maxLines = longText ? 14 : medText ? 10 : 8;
+      ctx.font = `700 ${fontSize}px ${body}`;
+      const lines = wrap(ctx, trimmed, S - pad * 2 - 56).slice(0, maxLines);
+      const areaTop = longText ? 360 : medText ? 415 : 485;
+      const areaBot = S - 120;
+      const totalH = lines.length * lh;
+      const startY = Math.max(areaTop + fontSize, areaTop + (areaBot - areaTop - totalH) / 2 + fontSize * 0.85);
       lines.forEach((l, i) => ctx.fillText(l, S / 2, startY + i * lh));
     }
   }
 
-  // Footer
+  // Footer: Instant label left + bdap wordmark logo right ("bd" + pink "ap")
   ctx.font = `700 26px ${body}`;
   ctx.fillStyle = img ? "rgba(255,255,255,0.85)" : "rgba(85,76,114,0.8)";
   ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
   ctx.fillText(input.isPrivate ? "Private note" : "Instant", pad, S - 52);
-  ctx.textAlign = "right";
-  ctx.fillText("bdap", S - pad, S - 52);
+
+  ctx.font = `800 40px ${display}`;
+  const apW = ctx.measureText("ap").width;
+  const bdW = ctx.measureText("bd").width;
+  const logoX = S - pad - (bdW + apW);
+  ctx.textAlign = "left";
+  ctx.fillStyle = img ? "#ffffff" : "#2a1f4f";
+  ctx.fillText("bd", logoX, S - 48);
+  ctx.fillStyle = "#ff4f7b";
+  ctx.fillText("ap", logoX + bdW, S - 48);
 
   ctx.restore();
 

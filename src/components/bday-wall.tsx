@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DownloadIcon, LockIcon, PlayIcon, PlusIcon } from "@/components/icons";
+import { DownloadIcon, LockIcon, PlayIcon, PlusIcon, ShareIcon } from "@/components/icons";
 import { initials } from "@/components/ui";
 import {
   WISH_REACTION_EMOJIS,
@@ -12,7 +12,7 @@ import {
   toggleReactionState,
 } from "@/lib/bday-wall";
 import { data } from "@/lib/data";
-import { downloadBlob, drawWishCard } from "@/lib/share-card";
+import { downloadBlob, drawWishCard, shareStoryCard } from "@/lib/share-card";
 import type { Wish, WishColor, WishReactionEmoji, WishReactionsMap } from "@/lib/types";
 
 const CARD_GRADIENTS: Record<WishColor, string> = {
@@ -24,6 +24,24 @@ const CARD_GRADIENTS: Record<WishColor, string> = {
 };
 
 const cardGradient = (c: WishColor) => CARD_GRADIENTS[c] ?? CARD_GRADIENTS.sun;
+
+function wishMessageSizeClass(len: number, hasImage: boolean): string {
+  if (hasImage) {
+    if (len > 280) return "text-[10.5px] leading-[1.28]";
+    if (len > 160) return "text-[11.5px] leading-snug";
+    return "text-[13.5px] leading-snug";
+  }
+  if (len > 340) return "text-[10.5px] leading-[1.28]";
+  if (len > 220) return "text-[12px] leading-[1.32]";
+  if (len > 120) return "text-[13.5px] leading-snug";
+  return "text-[16px] leading-snug";
+}
+
+function wishCakeSizeClass(len: number): string {
+  if (len > 280) return "mb-1 text-2xl leading-none";
+  if (len > 160) return "mb-1.5 text-4xl leading-none";
+  return "mb-3 text-6xl leading-none";
+}
 
 /** Compute which dot indices to render so very large walls never overflow 360px. */
 function visibleDotIndices(active: number, total: number, maxDots = 12): number[] {
@@ -135,10 +153,10 @@ export function BdayWallPreview({
                 </span>
               </div>
 
-              <div className="relative z-10 mt-auto flex flex-1 flex-col items-center justify-center py-3">
+              <div className="relative z-10 mt-auto flex min-w-0 flex-1 flex-col items-center justify-center overflow-hidden py-3">
                 {top.imageUrl ? (
                   top.message ? (
-                    <p className="mt-auto line-clamp-3 w-full rounded-2xl bg-surface/92 px-3 py-2 text-center text-xs font-bold text-ink shadow-sm">
+                    <p className="mt-auto line-clamp-3 w-full min-w-0 whitespace-pre-wrap rounded-2xl bg-surface/92 px-3 py-2 text-center text-xs font-bold leading-snug text-ink shadow-sm [overflow-wrap:anywhere]">
                       {top.message}
                     </p>
                   ) : null
@@ -147,7 +165,7 @@ export function BdayWallPreview({
                     <span aria-hidden="true" className="mb-2 text-5xl leading-none">
                       🎂
                     </span>
-                    <p className="line-clamp-4 text-center text-sm font-bold leading-snug text-plum">
+                    <p className="line-clamp-4 w-full min-w-0 whitespace-pre-wrap text-center text-sm font-bold leading-snug text-plum [overflow-wrap:anywhere]">
                       {top.message}
                     </p>
                   </>
@@ -220,6 +238,7 @@ export function BdayWallViewer({
   const [exitDir, setExitDir] = useState<"left" | "right" | null>(null);
   const [drag, setDrag] = useState<{ dx: number; dy: number; active: boolean }>({ dx: 0, dy: 0, active: false });
   const [savingOne, setSavingOne] = useState(false);
+  const [sharingOne, setSharingOne] = useState(false);
   const [savingAllProgress, setSavingAllProgress] = useState<string | null>(null);
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
 
@@ -400,7 +419,6 @@ export function BdayWallViewer({
         imageUrl: w.imageUrl,
         color: w.color,
         isPrivate: w.isPrivate,
-        positionLabel: `${positionIndex + 1} / ${total}`,
       });
       downloadBlob(blob, sanitizeCardFilename(w.authorName, positionIndex + 1));
       setSaveStatus("Card saved");
@@ -409,6 +427,31 @@ export function BdayWallViewer({
       setSaveStatus("Couldn't save card");
     } finally {
       setSavingOne(false);
+    }
+  }
+
+  async function shareCardToInstagram(w: Wish, positionIndex: number) {
+    if (w.isPrivate || sharingOne) return;
+    setSharingOne(true);
+    setSaveStatus(null);
+    try {
+      const blob = await drawWishCard({
+        senderName: w.authorName,
+        relativeTime: formatWishRelativeTime(w.createdAt),
+        message: w.message,
+        imageUrl: w.imageUrl,
+        color: w.color,
+        isPrivate: false,
+      });
+      const filename = sanitizeCardFilename(w.authorName, positionIndex + 1);
+      const result = await shareStoryCard(blob, filename, `Happy birthday ${firstName}!`);
+      if (result === "shared") setSaveStatus("Shared!");
+      else if (result === "downloaded") setSaveStatus("Saved — open Instagram to share!");
+      if (result !== "cancelled") setTimeout(() => setSaveStatus(null), 2600);
+    } catch {
+      setSaveStatus("Couldn't share card");
+    } finally {
+      setSharingOne(false);
     }
   }
 
@@ -426,7 +469,6 @@ export function BdayWallViewer({
           imageUrl: w.imageUrl,
           color: w.color,
           isPrivate: w.isPrivate,
-          positionLabel: `${i + 1} / ${wishes.length}`,
         });
         downloadBlob(blob, sanitizeCardFilename(w.authorName, i + 1));
         if (i < wishes.length - 1) {
@@ -659,22 +701,32 @@ export function BdayWallViewer({
               </div>
             </div>
 
-            {/* Middle content */}
-            <div className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center px-5 py-3">
+            {/* Middle content (no scrollbars — auto-sized multi-line wrapping) */}
+            <div className="relative z-10 flex min-h-0 min-w-0 flex-1 flex-col items-center overflow-hidden px-4 py-2">
               {current.imageUrl ? (
                 current.message ? (
-                  <div className="mt-auto max-h-[42%] w-full overflow-y-auto rounded-2xl bg-surface/94 px-3.5 py-2.5 text-center shadow-sm">
-                    <p className="whitespace-pre-wrap break-words text-[13.5px] font-bold leading-snug text-ink">
+                  <div className="mt-auto max-h-[54%] w-full min-w-0 overflow-hidden rounded-2xl bg-surface/94 px-3 py-2 text-center shadow-sm">
+                    <p
+                      className={`block w-full min-w-0 whitespace-pre-wrap font-bold text-ink [overflow-wrap:anywhere] [word-break:break-word] ${wishMessageSizeClass(
+                        current.message.length,
+                        true,
+                      )}`}
+                    >
                       {current.message}
                     </p>
                   </div>
                 ) : null
               ) : (
-                <div className="flex max-h-full w-full flex-col items-center justify-center overflow-y-auto py-1 text-center">
-                  <span aria-hidden="true" className="mb-3 text-6xl leading-none">
+                <div className="flex h-full w-full min-w-0 flex-col items-center justify-center overflow-hidden text-center">
+                  <span aria-hidden="true" className={wishCakeSizeClass(current.message.length)}>
                     🎂
                   </span>
-                  <p className="whitespace-pre-wrap break-words text-[16px] font-bold leading-snug text-plum">
+                  <p
+                    className={`block w-full min-w-0 whitespace-pre-wrap font-bold text-plum [overflow-wrap:anywhere] [word-break:break-word] ${wishMessageSizeClass(
+                      current.message.length,
+                      false,
+                    )}`}
+                  >
                     {current.message}
                   </p>
                 </div>
@@ -795,17 +847,31 @@ export function BdayWallViewer({
           </div>
         )}
 
-        {!isMe && (
-          <button
-            type="button"
-            onClick={onOpenAddWish}
-            aria-label="Add your wish"
-            title="Add your wish"
-            className="grid h-12 w-12 place-items-center rounded-full border-2 border-white/25 bg-accent text-white shadow-pop transition-transform hover:scale-105 active:scale-95"
-          >
-            <PlusIcon className="text-2xl" />
-          </button>
-        )}
+        <div className="flex flex-wrap items-center justify-center gap-2.5">
+          {current && !end && !current.isPrivate && (
+            <button
+              type="button"
+              disabled={sharingOne}
+              onClick={() => void shareCardToInstagram(current, index)}
+              aria-label="Share this Instant to Instagram"
+              className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/30 bg-surface px-4 text-[13px] font-bold text-plum shadow-pop transition-transform hover:scale-105 active:scale-95 disabled:opacity-60"
+            >
+              <ShareIcon className="text-[15px] text-accent" />
+              <span>{sharingOne ? "Preparing…" : "Share to Instagram"}</span>
+            </button>
+          )}
+          {!isMe && (
+            <button
+              type="button"
+              onClick={onOpenAddWish}
+              aria-label="Add your wish"
+              title="Add your wish"
+              className="grid h-12 w-12 place-items-center rounded-full border-2 border-white/25 bg-accent text-white shadow-pop transition-transform hover:scale-105 active:scale-95"
+            >
+              <PlusIcon className="text-2xl" />
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

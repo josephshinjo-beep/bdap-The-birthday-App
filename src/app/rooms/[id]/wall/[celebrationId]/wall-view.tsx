@@ -573,14 +573,15 @@ function Board({
         </div>
       </div>
 
-      <div
-        ref={scrollRef}
-        className="board-scroll max-h-[72dvh] w-full overflow-x-hidden overflow-y-auto rounded-xl border-[10px] border-cork-edge shadow-board"
-        style={{
-          background:
-            "linear-gradient(160deg, var(--note-peach), var(--note-rose) 55%, var(--lilac))",
-        }}
-      >
+      <div className="relative w-full">
+        <div
+          ref={scrollRef}
+          className="board-scroll max-h-[72dvh] w-full overflow-x-hidden overflow-y-auto rounded-xl border-[10px] border-cork-edge shadow-board"
+          style={{
+            background:
+              "linear-gradient(160deg, var(--note-peach), var(--note-rose) 55%, var(--lilac))",
+          }}
+        >
         <div
           ref={boardRef}
           role="region"
@@ -681,6 +682,16 @@ function Board({
             );
           })}
         </div>
+        </div>
+        {/* Subtle bdap watermark pinned in the bottom-right corner of the Board */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-4 right-6 z-10 select-none"
+        >
+          <span className="font-display text-xl font-extrabold tracking-[-0.03em] text-plum/30 drop-shadow-[0_1px_0_rgba(255,255,255,0.5)]">
+            bd<span className="text-accent/40">ap</span>
+          </span>
+        </div>
       </div>
     </div>
   );
@@ -722,7 +733,7 @@ function Composer({ celebrationId, firstName, onAdded, plain = false }: { celebr
       <label htmlFor={fieldId} className="sr-only">Your note</label>
       <textarea
         id={fieldId}
-        className="field min-h-24"
+        className="field min-h-24 [overflow-wrap:anywhere]"
         maxLength={500}
         placeholder={`Happy birthday ${firstName}! …`}
         value={message}
