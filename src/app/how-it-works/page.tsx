@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { BackLink, Page } from "@/components/ui";
+import { Page } from "@/components/ui";
+import { PublicBackLink } from "@/components/public-back-link";
 import { SITE_KEYWORDS, publicPageMetadata } from "@/lib/site";
 
 export const metadata = publicPageMetadata({
   title: "How bdap works — secret class birthday reminders & UPI gift splits",
   description:
-    "How bdap (bdap.surf) works as a birthday tracker for college classes, hostels, and friend groups: secret reminders, surprise birthday walls, gift polls, and equal-share UPI chip-ins.",
+    "How bdap works as a birthday tracker for college classes, hostels, and friend groups: secret reminders, surprise birthday walls, gift polls, and equal-share UPI chip-ins.",
   path: "/how-it-works",
   keywords: [
     ...SITE_KEYWORDS,
@@ -17,7 +18,7 @@ export const metadata = publicPageMetadata({
 
 const FEATURES = [
   {
-    title: "1. Private class rooms with a 6-letter code",
+    title: "1. Private rooms with a 6-letter code",
     body: "A moderator creates a room for your class or group and shares a 6-letter invite code. Every join request is approved by a moderator so only real classmates get in.",
   },
   {
@@ -41,13 +42,13 @@ const FEATURES = [
 export default function HowItWorksPage() {
   return (
     <Page>
-      <BackLink href="/rooms">My rooms</BackLink>
+      <PublicBackLink />
       <h1 className="a-h">How bdap works</h1>
       <p className="a-sub -mt-2">
-        <b className="text-plum">bdap (bdap.surf)</b> is a free class birthday reminder, surprise greeting wall, and UPI gift split app built for college classes, hostels, and friend groups in India.
+        <b className="text-plum">bdap</b> is a free class birthday reminder, surprise greeting wall, and UPI gift split app built for college classes, hostels, and friend groups in India.
       </p>
 
-      <section className="card flex flex-col gap-4 text-sm leading-relaxed text-ink">
+      <section className="card flex flex-col gap-4 text-[15px] leading-relaxed text-ink">
         {FEATURES.map((item) => (
           <div key={item.title}>
             <h2 className="label">{item.title}</h2>
@@ -57,7 +58,7 @@ export default function HowItWorksPage() {
       </section>
 
       <div className="flex flex-col gap-3 sm:flex-row">
-        <Link href="/join" className="btn sm:flex-1">Join your class room</Link>
+        <Link href="/join" className="btn sm:flex-1">Join your room</Link>
         <Link href="/create" className="btn-secondary sm:flex-1">Create a room</Link>
       </div>
 
