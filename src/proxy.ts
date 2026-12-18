@@ -48,7 +48,15 @@ async function session(request: NextRequest): Promise<NextResponse> {
   // instead of calling Supabase Auth over the network on every navigation.
   const { data } = await supabase.auth.getClaims();
   const path = request.nextUrl.pathname;
-  if (!data?.claims?.sub && PROTECTED.some((p) => path === p || path.startsWith(p + "/"))) {
+  // A present auth cookie means the browser may still hold a valid refresh
+  // token even when this check fails (expired access token + a refresh race
+  // with another tab/client on reopen). Redirecting then looks like a logout
+  // on every reopen; instead let the page load and the client session check
+  // (AuthGate) refresh or redirect to /login if truly signed out.
+  const hasAuthCookie = request.cookies
+    .getAll()
+    .some((c) => c.name.startsWith("sb-") && c.name.includes("-auth-token") && c.value);
+  if (!data?.claims?.sub && !hasAuthCookie && PROTECTED.some((p) => path === p || path.startsWith(p + "/"))) {
     const login = request.nextUrl.clone();
     login.pathname = "/login";
     login.search = `?next=${encodeURIComponent(path + request.nextUrl.search)}`;

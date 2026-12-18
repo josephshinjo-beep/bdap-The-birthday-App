@@ -8,6 +8,10 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Secret class birthday reminders, surprise greeting walls, gift polls, and UPI chip-ins.",
     start_url: "/rooms",
     scope: "/",
+    // Open in-scope links (e.g. Try now on bdap.surf) in the installed
+    // PWA instead of a browser tab, where the platform supports it.
+    ...({ handle_links: "preferred" } as Record<string, string>),
+    ...({ launch_handler: { client_mode: "navigate-existing" } } as Record<string, unknown>),
     display: "standalone",
     orientation: "portrait",
     categories: ["social", "lifestyle", "education"],

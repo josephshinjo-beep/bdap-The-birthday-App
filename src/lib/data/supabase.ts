@@ -187,8 +187,18 @@ export const supabaseApi: DataApi = {
     if (typeof navigator !== "undefined" && !navigator.onLine) {
       throw new DataError("unknown", "offline");
     }
-    const { data, error } = await sb().auth.getUser();
+    let { data, error } = await sb().auth.getUser();
     if (error && isAuthNetworkError(error)) throw error;
+    // Reopening after the access token expired can race the refresh (proxy,
+    // another tab, or this client's auto-refresh rotating the refresh token),
+    // making a signed-in user look signed out. If an auth cookie is present,
+    // give the refresh a moment and check once more before giving up.
+    if (!data.user && typeof document !== "undefined" && /(?:^|;\s*)sb-[^=]*-auth-token(?:\.\d+)?=/.test(document.cookie)) {
+      await new Promise((r) => setTimeout(r, 600));
+      await sb().auth.getSession().catch(() => null);
+      ({ data, error } = await sb().auth.getUser());
+      if (error && isAuthNetworkError(error)) throw error;
+    }
     const user = data.user;
     if (!user) return null;
     // `deleted_at` arrives with the delete-account migration. Fall back to the
