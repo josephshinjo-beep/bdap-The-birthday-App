@@ -11,7 +11,7 @@ export const CONTACT_EMAILS = ["abhi@bdap.surf", "joseph@bdap.surf"] as const;
 
 export const SITE_TITLE = "bdap — class birthday reminders, greeting walls & UPI chip-ins";
 export const SHARE_DESCRIPTION =
-  "bdap (bdap.surf) is a free birthday app for college classes and friend groups — secret evening-before reminders, surprise birthday walls, gift polls, and UPI chip-ins.";
+  "bdap is a free birthday app at app.bdap.surf for college classes and friend groups — secret evening-before reminders, surprise birthday walls, gift polls, and UPI chip-ins.";
 
 /** Search phrases users look for across brand, class reminders, greeting walls, and UPI gift splits. */
 export const SITE_KEYWORDS = [
@@ -66,7 +66,7 @@ export function publicPageMetadata({
     keywords: keywords ? [...keywords] : [...SITE_KEYWORDS],
     alternates: { canonical: path },
     robots: { index: true, follow: true },
-    openGraph: { ...OPEN_GRAPH, title: fullTitle, description, url: path },
-    twitter: { card: "summary_large_image", title: fullTitle, description },
+    openGraph: { ...OPEN_GRAPH, title: fullTitle, description, url: path, images: [{ url: "/opengraph-image.png", width: 1200, height: 630 }] },
+    twitter: { card: "summary_large_image", title: fullTitle, description, images: ["/opengraph-image.png"] },
   };
 }
