@@ -175,3 +175,39 @@ export function naviLink(upiLink: string, android: boolean): string {
   if (!android || !upiLink.startsWith("upi://")) return upiLink;
   return `intent://${upiLink.slice("upi://".length)}#Intent;scheme=upi;package=${NAVI_PACKAGE};end`;
 }
+
+export interface UpiApp {
+  id: string;
+  name: string;
+  /** Android package, for intent links pinned to this app. */
+  package: string;
+  /** Brand colour for the initial avatar (no logo assets). */
+  color: string;
+  initial: string;
+  /**
+   * True when the app usually completes a link payment to a personal UPI ID.
+   * GPay/PhonePe/Paytm block those (UPI Risk Policy, Apr 2024) — the sheet
+   * copies the UPI ID first so the payer can paste it inside the app instead.
+   */
+  prefillWorks: boolean;
+}
+
+/** UPI apps shown in the payment sheet's "choose your UPI app" grid. */
+export const UPI_APPS: UpiApp[] = [
+  { id: "gpay", name: "Google Pay", package: "com.google.android.apps.nbu.paisa.user", color: "#1a73e8", initial: "G", prefillWorks: false },
+  { id: "phonepe", name: "PhonePe", package: "com.phonepe.app", color: "#5f259f", initial: "Pe", prefillWorks: false },
+  { id: "paytm", name: "Paytm", package: "net.one97.paytm", color: "#00b9f1", initial: "P", prefillWorks: false },
+  { id: "bhim", name: "BHIM", package: "in.org.npci.upiapp", color: "#e86a17", initial: "B", prefillWorks: false },
+  { id: "navi", name: "Navi", package: NAVI_PACKAGE, color: "#0f7b6c", initial: "N", prefillWorks: true },
+  { id: "amazonpay", name: "Amazon Pay", package: "com.amazon.mShop.android.shopping", color: "#ff9900", initial: "a", prefillWorks: false },
+];
+
+/**
+ * Open a upi:// link in a specific app. Android: intent link pinned to the
+ * app's package (Play Store opens if not installed). Elsewhere (iOS/desktop):
+ * the plain link, which the OS routes to an installed UPI app if any.
+ */
+export function upiAppLink(app: UpiApp, upiLink: string, android: boolean): string {
+  if (!android || !upiLink.startsWith("upi://")) return upiLink;
+  return `intent://${upiLink.slice("upi://".length)}#Intent;scheme=upi;package=${app.package};end`;
+}

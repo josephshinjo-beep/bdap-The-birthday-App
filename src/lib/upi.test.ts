@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoPayersPerUpi, buildUpiLink, isValidUpiId, naviLink, parseUpiQrPayload, pickUpiAccount, type RotationAccount } from "./upi";
+import { autoPayersPerUpi, buildUpiLink, isValidUpiId, naviLink, parseUpiQrPayload, UPI_APPS, upiAppLink, pickUpiAccount, type RotationAccount } from "./upi";
 
 const acc = (id: string, sortOrder: number, assignedCount = 0, ownerUserId: string | null = null, active = true): RotationAccount => ({
   id,
@@ -133,5 +133,23 @@ describe("parseUpiQrPayload", () => {
     expect(parseUpiQrPayload("https://example.com/menu")).toBeNull();
     expect(parseUpiQrPayload("WIFI:S:Campus;T:WPA;P:1234;;")).toBeNull();
     expect(parseUpiQrPayload("")).toBeNull();
+  });
+});
+
+describe("upiAppLink", () => {
+  const link = "upi://pay?pa=a@okaxis&pn=A&am=50.00&cu=INR";
+  it("pins to each app package on Android", () => {
+    for (const app of UPI_APPS) {
+      expect(upiAppLink(app, link, true)).toBe(
+        `intent://pay?pa=a@okaxis&pn=A&am=50.00&cu=INR#Intent;scheme=upi;package=${app.package};end`,
+      );
+    }
+  });
+  it("keeps the plain link off Android", () => {
+    expect(upiAppLink(UPI_APPS[0]!, link, false)).toBe(link);
+  });
+  it("lists the major apps with unique ids/packages", () => {
+    expect(UPI_APPS.map((a) => a.id)).toEqual(["gpay", "phonepe", "paytm", "bhim", "navi", "amazonpay"]);
+    expect(new Set(UPI_APPS.map((a) => a.package)).size).toBe(UPI_APPS.length);
   });
 });
