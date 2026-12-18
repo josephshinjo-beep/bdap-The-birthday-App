@@ -61,7 +61,9 @@ function RoomHome({ room, session }: { room: Room; session: Session }) {
   const members = useAsync(() => data.listMembers(room.id), [room.id]);
   const celebrations = useAsync(() => data.upcomingCelebrations(room.id), [room.id]);
   const approved = useMemo(() => (members.data ?? []).filter((m) => m.status === "approved"), [members.data]);
-  const pendingCount = (members.data ?? []).filter((m) => m.status === "pending").length;
+  const pending = useMemo(() => (members.data ?? []).filter((m) => m.status === "pending"), [members.data]);
+  const pendingCount = pending.length;
+  const isAdmin = isAdminRole(room.myRole);
 
   const loaded = !members.loading && !celebrations.loading;
   // Never feature a surprise for someone who left/was removed, or my own.
@@ -102,6 +104,24 @@ function RoomHome({ room, session }: { room: Room; session: Session }) {
         </div>
       </div>
 
+      {isAdmin && pendingCount > 0 && tab !== "members" && (
+        <button
+          type="button"
+          onClick={() => setTab("members")}
+          className="pop-in flex w-full items-center justify-between gap-3 rounded-[20px] bg-accent p-4 text-left text-white"
+        >
+          <span>
+            <b className="block font-display text-lg">
+              {pendingCount} join {pendingCount === 1 ? "request" : "requests"} waiting
+            </b>
+            <span className="text-sm text-white/85">
+              {pending.slice(0, 2).map((m) => m.fullName.split(" ")[0]).join(", ")}
+              {pendingCount > 2 ? ` and ${pendingCount - 2} more` : ""} — tap to approve
+            </span>
+          </span>
+          <ChevronIcon className="text-2xl" />
+        </button>
+      )}
       {myWall && (
         <Link href={`/rooms/${room.id}/wall/${myWall.celebrationId}`} className="pop-in flex items-center justify-between gap-3 rounded-[20px] bg-plum p-4 text-white">
           <span>
@@ -123,7 +143,7 @@ function RoomHome({ room, session }: { room: Room; session: Session }) {
               tabs={[
                 { id: "upcoming", label: "Upcoming" },
                 { id: "expenses", label: "Expenses" },
-                { id: "members", label: "Members" },
+                { id: "members", label: isAdmin && pendingCount ? `Members (${pendingCount})` : "Members" },
                 { id: "me", label: "Me" },
               ]}
             />
@@ -156,7 +176,12 @@ function RoomHome({ room, session }: { room: Room; session: Session }) {
                 ) : members.error && !members.data ? (
                   <OfflineDetails onRetry={members.reload} />
                 ) : (
-                  <MemberList members={approved} me={session.userId} room={room} />
+                  <>
+                    {isAdmin && pendingCount > 0 && (
+                      <JoinRequests room={room} pending={pending} onDecided={members.reload} />
+                    )}
+                    <MemberList members={approved} me={session.userId} room={room} />
+                  </>
                 )}
               </TabPanel>
             )}
@@ -282,6 +307,55 @@ function NextCard({ members, celebrations, me }: { room?: Room; members: Member[
       <span className="label">Next birthday</span>
       <b className="font-display text-xl text-plum">{other.m.fullName}</b>
       <p className="a-sub">{relativeDays(daysBetween(today, other.date))}. The surprise opens a week before.</p>
+    </section>
+  );
+}
+
+function JoinRequests({ room, pending, onDecided }: { room: Room; pending: Member[]; onDecided: () => void }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function decide(m: Member, approve: boolean) {
+    setBusy(m.userId);
+    setError(null);
+    try {
+      await data.decideRequest(room.id, m.userId, approve);
+      onDecided();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "That didn't work. Try again.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <section aria-labelledby="room-requests" className="card">
+      <div className="flex items-center justify-between">
+        <h2 id="room-requests" className="label">Join requests</h2>
+        <span className="pill pill-pink">{pending.length} new</span>
+      </div>
+      <ErrorNote>{error}</ErrorNote>
+      <ul className="dashed-list">
+        {pending.map((m) => (
+          <li key={m.userId} className="pop-in grid grid-cols-[36px_1fr_auto] items-center gap-2.5 py-2.5">
+            <Avatar name={m.fullName} url={m.avatarUrl} />
+            <div className="min-w-0 text-sm font-bold text-ink">
+              <span className="block truncate">{m.fullName}</span>
+              <small className="block text-xs font-normal text-muted">
+                @{m.username} · {m.birthDay} {["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m.birthMonth - 1]}
+              </small>
+            </div>
+            <div className="flex gap-1">
+              <button type="button" className="btn-ok btn-sm" disabled={busy !== null} onClick={() => void decide(m, true)}>
+                Let in
+              </button>
+              <button type="button" className="btn-secondary btn-sm" aria-label={`Decline ${m.fullName}`} disabled={busy !== null} onClick={() => void decide(m, false)}>
+                ✕
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
