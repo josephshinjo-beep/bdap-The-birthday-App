@@ -316,6 +316,38 @@
     color: var(--on-plum);
   }
 
+  /* Premium member banner row: same footprint as a normal row, richer surface. */
+  .member-banner-premium {
+    box-shadow: 0 6px 18px -8px rgba(36, 24, 74, 0.55), inset 0 0 0 1px rgba(255, 176, 32, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  }
+  .member-banner-shimmer {
+    background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.20) 50%, transparent 65%);
+    background-size: 220% 100%;
+    animation: member-banner-shimmer 3.6s ease-in-out infinite;
+  }
+  .member-banner-ring {
+    background: conic-gradient(from 210deg, #ffb020, #ff4d6d, #7c5cff, #12b886, #ffb020);
+    padding: 2px;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35), 0 4px 12px -4px rgba(255, 77, 109, 0.65);
+  }
+  .pill-royal {
+    background: linear-gradient(120deg, #ffb020, #ff7a59);
+    color: #3a1c00;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 3px 10px -4px rgba(255,176,32,.8);
+  }
+  .pill-star {
+    background: linear-gradient(120deg, #12b886, #7c5cff);
+    color: #ffffff;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 3px 10px -4px rgba(124,92,255,.8);
+  }
+}
+@keyframes member-banner-shimmer {
+  0% { background-position: 120% 0; }
+  55%, 100% { background-position: -120% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .member-banner-shimmer { animation: none !important; }
+
   /* Segmented choice (amount mode, amount chips). */
   .seg {
     display: flex;

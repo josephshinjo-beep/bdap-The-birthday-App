@@ -11,11 +11,16 @@ export interface MemberBannerTemplate {
  * and bell on the right; the middle is left clear for the person's name).
  * A banner only exists for accounts the owner enables in the database by
  * setting `profiles.banner_theme` — everyone else simply has none.
+ *
+ * The `?v=` version is the cache-buster: banner artwork lives at a fixed
+ * filename, and browsers + the service worker cache images cache-first by
+ * URL, so replacing/renaming the file alone keeps serving the old image.
+ * Bump `?v=` every time the artwork files are replaced.
  */
 export const MEMBER_BANNER_TEMPLATES: MemberBannerTemplate[] = [
-  { id: "maple", label: "Maple Flame", image: "/member-banners/banner-maple.png" },
-  { id: "sakura", label: "Sakura Flame", image: "/member-banners/banner-sakura.png" },
-  { id: "ginkgo", label: "Ginkgo Flame", image: "/member-banners/banner-ginkgo.png" },
+  { id: "maple", label: "Maple Flame", image: "/member-banners/banner-maple.png?v=2" },
+  { id: "sakura", label: "Sakura Flame", image: "/member-banners/banner-sakura.png?v=2" },
+  { id: "ginkgo", label: "Ginkgo Flame", image: "/member-banners/banner-ginkgo.png?v=2" },
 ];
 
 export function isBannerThemeId(value: unknown): value is BannerThemeId {

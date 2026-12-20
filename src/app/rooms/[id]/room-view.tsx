@@ -529,8 +529,14 @@ function MemberList({ members, me, room }: { members: Member[]; me: string; room
     <ul className="card dashed-list py-0">
       {members.map((m) => {
         const sub = `@${m.username} · ${m.birthDay} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m.birthMonth - 1]}`;
-        const badge = m.role !== "member" ? <span className={`pill ${m.role === "moderator" ? "" : "pill-mint"}`}>{roleLabel(m.role)}</span> : undefined;
-        if (getBannerTemplate(m.bannerTheme)) {
+        const hasBanner = Boolean(getBannerTemplate(m.bannerTheme));
+        const badge = m.role !== "member" ? (
+          <span className={`pill ${hasBanner ? (m.role === "moderator" ? "pill-royal" : "pill-star") : m.role === "moderator" ? "" : "pill-mint"}`}>
+            {hasBanner && <span aria-hidden="true">{m.role === "moderator" ? "👑" : "★"}</span>}
+            {roleLabel(m.role)}
+          </span>
+        ) : undefined;
+        if (hasBanner) {
           return (
             <li key={m.userId} className="py-2.5">
               <MemberBannerStrip

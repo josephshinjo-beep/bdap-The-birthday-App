@@ -31,7 +31,7 @@ describe("member banner templates", () => {
   it("has the three templates with artwork files present", () => {
     expect(MEMBER_BANNER_TEMPLATES.map((t) => t.id)).toEqual(["maple", "sakura", "ginkgo"]);
     for (const t of MEMBER_BANNER_TEMPLATES) {
-      expect(existsSync(join(process.cwd(), "public", t.image))).toBe(true);
+      expect(existsSync(join(process.cwd(), "public", t.image.split("?")[0]!))).toBe(true);
     }
   });
 

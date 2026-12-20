@@ -227,7 +227,7 @@ export function MemberBannerStrip({
     return (
       <section aria-label={`Profile banner for ${name}`} className="relative h-9 w-full">
         {/* Banner row matches a normal member row exactly: 36px tall content (py-2.5 on the li), 36px avatar. Artwork is background only. */}
-        <div className="absolute inset-0 overflow-hidden rounded-full bg-[#211924]">
+        <div className="member-banner-premium absolute inset-0 overflow-hidden rounded-full bg-[#211924]">
           {/* Stretched middle fill + un-stretched right cap so branch/moon art stays crisp at any width; PNG pill fills 66% height so 150% height crops transparent top/bottom padding.
               The fill's own flame disc (left ~14% of the artwork) is masked out entirely — the separate
               36px flame-ring avatar on top is the only ring shown, at any row width. */}
@@ -255,9 +255,14 @@ export function MemberBannerStrip({
           />
           {/* Cover the stretched left ring of the middle fill with the smooth dark gradient from the left side of the banner. */}
           <div className="absolute inset-y-0 left-0 w-[22%] bg-gradient-to-r from-[#211924] via-[#211924]/90 to-transparent" />
+          {/* Premium finish within the same 36px row: violet-coral glow, gold edge light, slow shimmer sweep, tiny sparkles. */}
+          <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-[#7c5cff]/25 via-transparent to-[#ff4d6d]/25" />
+          <div aria-hidden="true" className="member-banner-shimmer absolute inset-0" />
+          <span aria-hidden="true" className="absolute right-[26%] top-[3px] text-[9px] leading-none text-[#ffb020]/90">✦</span>
+          <span aria-hidden="true" className="absolute bottom-[3px] right-[38%] text-[7px] leading-none text-white/70">✦</span>
         </div>
         {/* Flame-ring avatar at the same 36px size as a normal row avatar; ring scaled inside that box. */}
-        <span className="absolute left-0 top-1/2 z-10 block h-9 w-9 -translate-y-1/2 overflow-hidden rounded-full bg-[#211924]">
+        <span className="member-banner-ring absolute left-0 top-1/2 z-10 block h-9 w-9 -translate-y-1/2 overflow-hidden rounded-full bg-[#211924]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={tpl.image}
