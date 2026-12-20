@@ -3,7 +3,7 @@
 // a 1080×1920 poster PNG via /api/wall/[celebrationId]/poster, then lets the
 // user share it (Web Share API → Instagram Story / WhatsApp Status) or download
 // it as a PNG.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { DownloadIcon, ShareIcon } from "@/components/icons";
 import { EmptyState, ErrorNote, Loading } from "@/components/ui";
 import { dataMode } from "@/lib/data";
@@ -19,6 +19,49 @@ export interface SharePosterProps {
   onClose: () => void;
 }
 
+const POSTER_CACHE_NAME = "bdap-posters-v1";
+const POSTER_MEM_CACHE = new Map<string, { blob: Blob; url: string }>();
+const POSTER_INFLIGHT = new Map<string, Promise<{ blob: Blob; url: string }>>();
+
+function posterCacheKey(signature: string, theme: PosterThemeId): string {
+  return `${signature}::${theme}`;
+}
+
+function posterCacheUrl(signature: string, theme: PosterThemeId): string {
+  return `https://bdap-poster.local/${encodeURIComponent(signature)}/${theme}`;
+}
+
+async function readPersistentPoster(signature: string, theme: PosterThemeId): Promise<{ blob: Blob; url: string } | null> {
+  const key = posterCacheKey(signature, theme);
+  const mem = POSTER_MEM_CACHE.get(key);
+  if (mem) return mem;
+  if (typeof window === "undefined" || !("caches" in window)) return null;
+  try {
+    const cache = await window.caches.open(POSTER_CACHE_NAME);
+    const res = await cache.match(posterCacheUrl(signature, theme));
+    if (!res) return null;
+    const blob = await res.blob();
+    const entry = { blob, url: URL.createObjectURL(blob) };
+    POSTER_MEM_CACHE.set(key, entry);
+    return entry;
+  } catch {
+    return null;
+  }
+}
+
+async function writePersistentPoster(signature: string, theme: PosterThemeId, blob: Blob): Promise<void> {
+  if (typeof window === "undefined" || !("caches" in window)) return;
+  try {
+    const cache = await window.caches.open(POSTER_CACHE_NAME);
+    await cache.put(
+      posterCacheUrl(signature, theme),
+      new Response(blob, { headers: { "Content-Type": "image/png" } }),
+    );
+  } catch {
+    // quota/private mode: memory cache still works
+  }
+}
+
 export function SharePoster({ celebrationId, wall, wishes, open, onClose }: SharePosterProps) {
   const [theme, setTheme] = useState<PosterThemeId>("pastel");
   const [posterBlob, setPosterBlob] = useState<Blob | null>(null);
@@ -26,9 +69,6 @@ export function SharePoster({ celebrationId, wall, wishes, open, onClose }: Shar
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [retryTick, setRetryTick] = useState(0);
-  const cacheRef = useRef<Map<PosterThemeId, { blob: Blob; url: string }>>(new Map());
-  const inflightRef = useRef<Map<PosterThemeId, Promise<{ blob: Blob; url: string }>>>(new Map());
-  const cacheSigRef = useRef<string>("");
 
   const firstName = wall.birthdayName.split(" ")[0];
   const wishCount = wall.wishCount;
@@ -41,34 +81,19 @@ export function SharePoster({ celebrationId, wall, wishes, open, onClose }: Shar
     [celebrationId, wishCount, wishes],
   );
 
-  const clearCache = useCallback(() => {
-    for (const entry of cacheRef.current.values()) {
-      URL.revokeObjectURL(entry.url);
-    }
-    cacheRef.current.clear();
-    inflightRef.current.clear();
-  }, []);
-
-  useEffect(() => {
-    return () => clearCache();
-  }, [clearCache]);
-
-  useEffect(() => {
-    if (cacheSigRef.current && cacheSigRef.current !== cacheSignature) {
-      clearCache();
-    }
-    cacheSigRef.current = cacheSignature;
-  }, [cacheSignature, clearCache]);
-
   const fetchTheme = useCallback(
     (t: PosterThemeId): Promise<{ blob: Blob; url: string }> => {
-      const hit = cacheRef.current.get(t);
+      const key = posterCacheKey(cacheSignature, t);
+      const hit = POSTER_MEM_CACHE.get(key);
       if (hit) return Promise.resolve(hit);
 
-      const pending = inflightRef.current.get(t);
+      const pending = POSTER_INFLIGHT.get(key);
       if (pending) return pending;
 
       const req = (async () => {
+        const stored = await readPersistentPoster(cacheSignature, t);
+        if (stored) return stored;
+
         const payload =
           dataMode === "mock"
             ? {
@@ -96,16 +121,17 @@ export function SharePoster({ celebrationId, wall, wishes, open, onClose }: Shar
         }
         const blob = await res.blob();
         const entry = { blob, url: URL.createObjectURL(blob) };
-        cacheRef.current.set(t, entry);
+        POSTER_MEM_CACHE.set(key, entry);
+        void writePersistentPoster(cacheSignature, t, blob);
         return entry;
       })().finally(() => {
-        inflightRef.current.delete(t);
+        POSTER_INFLIGHT.delete(key);
       });
 
-      inflightRef.current.set(t, req);
+      POSTER_INFLIGHT.set(key, req);
       return req;
     },
-    [celebrationId, firstName, wall.revealed, wall.roomId, wall.roomName, wall.wishCount, wishes],
+    [cacheSignature, celebrationId, firstName, wall.revealed, wall.roomId, wall.roomName, wall.wishCount, wishes],
   );
 
   useEffect(() => {
@@ -116,7 +142,9 @@ export function SharePoster({ celebrationId, wall, wishes, open, onClose }: Shar
       await Promise.resolve();
       if (!live) return;
 
-      const cached = cacheRef.current.get(theme);
+      const cached = await readPersistentPoster(cacheSignature, theme);
+      if (!live) return;
+
       if (cached) {
         setError(null);
         setLoading(false);
@@ -136,8 +164,10 @@ export function SharePoster({ celebrationId, wall, wishes, open, onClose }: Shar
         setPreviewUrl(entry.url);
         setLoading(false);
 
-        // Pre-generate and cache the remaining themes in the background so switching is instant.
-        const remainingThemes = themeOptions.map((o) => o.id).filter((id) => id !== theme && !cacheRef.current.has(id));
+        // Pre-generate and persist any themes not yet cached so future switches/opens are instant.
+        const remainingThemes = themeOptions
+          .map((o) => o.id)
+          .filter((id) => id !== theme && !POSTER_MEM_CACHE.has(posterCacheKey(cacheSignature, id)));
         for (let i = 0; i < remainingThemes.length; i += 2) {
           if (!live) break;
           await Promise.allSettled(remainingThemes.slice(i, i + 2).map((id) => fetchTheme(id)));
@@ -152,7 +182,7 @@ export function SharePoster({ celebrationId, wall, wishes, open, onClose }: Shar
     return () => {
       live = false;
     };
-  }, [open, theme, retryTick, fetchTheme, themeOptions, wishCount]);
+  }, [open, theme, retryTick, cacheSignature, fetchTheme, themeOptions, wishCount]);
 
   if (!open) return null;
 

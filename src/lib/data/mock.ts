@@ -888,8 +888,11 @@ export const mockApi: DataApi = {
     if (!isModerator(store, roomId, me)) throw new DataError("not_allowed");
     const m = membership(store, roomId, userId);
     if (!m || m.status === "approved") throw new DataError("not_found");
+    const now = new Date().toISOString();
+    m.status = "declined";
+    m.decidedAt = now;
     m.requestBlocked = true;
-    m.blockedAt = new Date().toISOString();
+    m.blockedAt = now;
     persist(store);
   },
 

@@ -192,7 +192,9 @@ export function withCache(api: DataApi): DataApi {
 
     async blockUser(roomId, userId) {
       await api.blockUser(roomId, userId);
+      patchCache<Member[]>(mine("members", roomId), (list) => list.filter((m) => m.userId !== userId));
       forgetRoom(roomId);
+      forget("rooms");
     },
 
     async createRoom(input) {
@@ -273,6 +275,7 @@ export function withCache(api: DataApi): DataApi {
         async () => {
           await api.decideRequest(roomId, userId, approve);
           forgetRoom(roomId);
+          forget("rooms");
         },
         () => {
           patchCache<Member[]>(mine("members", roomId), (list) =>

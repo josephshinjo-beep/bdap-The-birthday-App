@@ -315,15 +315,18 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <SyncBadge active={wallSyncing} label="Syncing notes when online" />
-          {isMe && info.revealed && <WhatsAppShare info={info} first={first!} />}
           {info.revealed && wishes.length > 0 && (
             <button
               type="button"
               onClick={() => setPosterOpen(true)}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-[13px] font-bold text-plum transition-colors hover:bg-surface-2"
+              className={
+                isMe
+                  ? "btn inline-flex items-center gap-1.5"
+                  : "inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-[13px] font-bold text-plum transition-colors hover:bg-surface-2"
+              }
             >
               <ShareIcon className="text-[14px]" />
-              <span>Share poster</span>
+              <span>{isMe ? "Share on Instagram" : "Share poster"}</span>
             </button>
           )}
         </div>
@@ -914,19 +917,5 @@ function Composer({
         {busy ? "Posting…" : isPrivate ? `Send privately to ${firstName}` : "Post to Instant"}
       </button>
     </form>
-  );
-}
-
-/** Opens WhatsApp with the wall link. Only the birthday person sees this, on their day. */
-function WhatsAppShare({ info, first }: { info: WallInfo; first: string }) {
-  function open() {
-    const url = `${window.location.origin}/rooms/${info.roomId}/wall/${info.celebrationId}`;
-    const text = `Thank you for the birthday wishes, ${info.roomName}! Here's my wall on bdap: ${url}`;
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
-  }
-  return (
-    <button type="button" className="btn" onClick={open} aria-label={`Share ${first}'s wall on WhatsApp`}>
-      Share on WhatsApp
-    </button>
   );
 }

@@ -429,7 +429,11 @@ returns void language plpgsql security definer set search_path = public as $$
 begin
   if not public.is_room_moderator(p_room) then raise exception 'not_allowed'; end if;
   update memberships
-     set request_blocked = true, blocked_at = now()
+     set status = 'declined'::public.member_status,
+         decided_at = now(),
+         decided_by = auth.uid(),
+         request_blocked = true,
+         blocked_at = now()
    where room_id = p_room and user_id = p_user and status <> 'approved';
   if not found then raise exception 'not_found'; end if;
 end;

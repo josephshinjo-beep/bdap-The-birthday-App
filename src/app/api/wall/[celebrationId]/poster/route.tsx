@@ -139,6 +139,18 @@ async function loadBackgroundDataUrl(themeId: PosterThemeId): Promise<string | n
   return null;
 }
 
+let logoDataCache: string | null | undefined;
+async function loadLogoDataUrl(): Promise<string | null> {
+  if (logoDataCache !== undefined) return logoDataCache;
+  try {
+    const buf = await fs.readFile(path.join(process.cwd(), "public", "icons", "icon-192.png"));
+    logoDataCache = `data:image/png;base64,${buf.toString("base64")}`;
+  } catch {
+    logoDataCache = null;
+  }
+  return logoDataCache;
+}
+
 // ---------------------------------------------------------------------------
 // Poster HTML builder (Satori JSX)
 // ---------------------------------------------------------------------------
@@ -150,6 +162,7 @@ interface PosterProps {
   theme: (typeof POSTER_THEMES)[PosterThemeId];
   imageDataUrls: Map<string, string>; // wishId → data URL for photos
   bgDataUrl: string | null;
+  logoDataUrl: string | null;
   displayFamily: string;
   handwritingFamily: string;
 }
@@ -305,13 +318,10 @@ function NoteDoodle({ index, color }: { index: number; color: string }) {
       </svg>
     );
   }
-  // Mini cake
+  // Double-star sparkle
   return (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8" />
-      <path d="M2 21h20" />
-      <path d="M12 7v4" />
-      <path d="M12 4h.01" />
+      <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z" />
     </svg>
   );
 }
@@ -323,6 +333,7 @@ function Poster({
   theme,
   imageDataUrls,
   bgDataUrl,
+  logoDataUrl,
   displayFamily,
   handwritingFamily,
 }: PosterProps) {
@@ -344,38 +355,28 @@ function Poster({
     position: "relative" as const,
   };
 
-  // Decorative top cake emblem (only shown when no background artwork is loaded)
-  const cakeIcon = !isCountTier && !hasBgImage ? (
+  // Decorative top bdap logo emblem (only shown when no background artwork is loaded)
+  const cakeIcon = !isCountTier && !hasBgImage && logoDataUrl ? (
     <div
       key="cake"
       style={{
         position: "absolute",
-        top: 84,
-        left: W / 2 - 72,
-        width: 144,
-        height: 110,
+        top: 96,
+        left: W / 2 - 44,
+        width: 88,
+        height: 88,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
       }}
     >
-      <svg width="136" height="106" viewBox="0 0 136 106" fill="none">
-        {/* Glow halo */}
-        <circle cx="68" cy="58" r="46" stroke={t.accent} strokeWidth="1.5" opacity="0.35" />
-        {/* Candles */}
-        <rect x="48" y="24" width="6" height="18" rx="2" fill={t.accent} />
-        <rect x="65" y="18" width="6" height="24" rx="2" fill={t.accent} />
-        <rect x="82" y="24" width="6" height="18" rx="2" fill={t.accent} />
-        <circle cx="51" cy="18" r="4" fill="#ffe47a" />
-        <circle cx="68" cy="12" r="4.5" fill="#ffe47a" />
-        <circle cx="85" cy="18" r="4" fill="#ffe47a" />
-        {/* Cake tiers */}
-        <rect x="34" y="42" width="68" height="20" rx="6" fill={isDark ? "#13224a" : "#ffe3ec"} stroke={t.accent} strokeWidth="2.5" />
-        <rect x="24" y="62" width="88" height="26" rx="8" fill={isDark ? "#192d62" : "#fff1b8"} stroke={t.accent} strokeWidth="2.5" />
-        <path d="M26 70 Q38 78 50 70 Q62 78 74 70 Q86 78 98 70 Q106 76 110 70" stroke={t.accent} strokeWidth="2.5" fill="none" />
-        {/* Plate */}
-        <rect x="16" y="88" width="104" height="6" rx="3" fill={t.accent} opacity="0.85" />
-      </svg>
+      <img
+        src={logoDataUrl}
+        width={88}
+        height={88}
+        alt=""
+        style={{ width: 88, height: 88, borderRadius: 20, boxShadow: "0 8px 20px rgba(0,0,0,0.22)" }}
+      />
     </div>
   ) : null;
 
@@ -893,24 +894,15 @@ function Poster({
           gap: 12,
         }}
       >
-        <div
-          style={{
-            width: 40,
-            height: 40,
-            borderRadius: 10,
-            backgroundColor: t.accent,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={isDark ? "#07112b" : "#ffffff"} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8" />
-            <path d="M2 21h20" />
-            <path d="M12 7v4" />
-            <path d="M12 4h.01" />
-          </svg>
-        </div>
+        {logoDataUrl ? (
+          <img
+            src={logoDataUrl}
+            width={42}
+            height={42}
+            alt=""
+            style={{ width: 42, height: 42, borderRadius: 10 }}
+          />
+        ) : null}
         <div
           style={{
             display: "flex",
@@ -1056,7 +1048,11 @@ async function buildPosterResponse(opts: PosterOptions): Promise<Response | null
   }
   await Promise.all(photoPromises);
 
-  const [loadedFonts, bgDataUrl] = await Promise.all([loadFonts(), loadBackgroundDataUrl(theme.id)]);
+  const [loadedFonts, bgDataUrl, logoDataUrl] = await Promise.all([
+    loadFonts(),
+    loadBackgroundDataUrl(theme.id),
+    loadLogoDataUrl(),
+  ]);
   const notesAreaTop = !bgDataUrl
     ? tier.label === "count"
       ? 660
@@ -1124,6 +1120,7 @@ async function buildPosterResponse(opts: PosterOptions): Promise<Response | null
       theme={theme}
       imageDataUrls={imageDataUrls}
       bgDataUrl={bgDataUrl}
+      logoDataUrl={logoDataUrl}
       displayFamily={displayFamily}
       handwritingFamily={handwritingFamily}
     />,

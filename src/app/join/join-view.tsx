@@ -75,8 +75,8 @@ function Join({ session }: { session: Session }) {
         setSending(false);
         return;
       }
-      // unavailable: blocked or link requests off — neutral, never reveals why.
-      setError("Joining this room isn't available right now. Try entering a code instead.");
+      // unavailable: blocked — neutral, never reveals why.
+      setError("Joining this room isn't available right now.");
       setSending(false);
     } catch (e) {
       if (e instanceof DataError && e.code === "rate_limited") {
