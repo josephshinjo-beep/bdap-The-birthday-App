@@ -5,8 +5,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AuthGate } from "@/components/auth-gate";
 import { ExpensesPanel } from "@/components/expenses-panel";
 import { NonMemberRoom } from "@/components/non-member-room";
-import { Avatar, BackLink, Columns, DateBlock, EmptyState, ErrorNote, Loading, OfflineDetails, Page, SyncBadge, TabPanel, Tabs, roleLabel } from "@/components/ui";
+import { Avatar, BackLink, Columns, DateBlock, EmptyState, ErrorNote, Loading, MemberBannerStrip, OfflineDetails, Page, SyncBadge, TabPanel, Tabs, roleLabel } from "@/components/ui";
 import { data } from "@/lib/data";
+import { getBannerTemplate } from "@/lib/member-banners";
 import { daysBetween, nextBirthday, parseISODate, relativeDays, todayIST } from "@/lib/dates";
 import { isOfflineLikeError, useSyncScope } from "@/lib/offline-outbox";
 import { buildRoomInviteUrl } from "@/lib/room-invite";
@@ -526,16 +527,34 @@ function MemberList({ members, me, room }: { members: Member[]; me: string; room
       </EmptyState>
     )}
     <ul className="card dashed-list py-0">
-      {members.map((m) => (
-        <li key={m.userId} className="grid grid-cols-[36px_1fr_auto] items-center gap-2.5 py-2.5">
-          <Avatar name={m.fullName} url={m.avatarUrl} bannerTheme={m.bannerTheme} />
-          <div className="min-w-0 text-sm font-bold text-ink">
-            <span className="block truncate">{m.fullName}{m.userId === me && " (you)"}</span>
-            <small className="block text-xs font-normal text-muted">@{m.username} · {m.birthDay} {["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m.birthMonth - 1]}</small>
-          </div>
-          {m.role !== "member" ? <span className={`pill ${m.role === "moderator" ? "" : "pill-mint"}`}>{roleLabel(m.role)}</span> : <span />}
-        </li>
-      ))}
+      {members.map((m) => {
+        const sub = `@${m.username} · ${m.birthDay} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m.birthMonth - 1]}`;
+        const badge = m.role !== "member" ? <span className={`pill ${m.role === "moderator" ? "" : "pill-mint"}`}>{roleLabel(m.role)}</span> : undefined;
+        if (getBannerTemplate(m.bannerTheme)) {
+          return (
+            <li key={m.userId} className="py-2">
+              <MemberBannerStrip
+                name={`${m.fullName}${m.userId === me ? " (you)" : ""}`}
+                url={m.avatarUrl}
+                sub={sub}
+                bannerTheme={m.bannerTheme}
+                badge={badge}
+                compact
+              />
+            </li>
+          );
+        }
+        return (
+          <li key={m.userId} className="grid grid-cols-[36px_1fr_auto] items-center gap-2.5 py-2.5">
+            <Avatar name={m.fullName} url={m.avatarUrl} bannerTheme={m.bannerTheme} />
+            <div className="min-w-0 text-sm font-bold text-ink">
+              <span className="block truncate">{m.fullName}{m.userId === me && " (you)"}</span>
+              <small className="block text-xs font-normal text-muted">{sub}</small>
+            </div>
+            {badge ?? <span />}
+          </li>
+        );
+      })}
     </ul>
     </>
   );

@@ -204,6 +204,8 @@ export function MemberBannerStrip({
   bannerTheme,
   heading = false,
   avatar,
+  badge,
+  compact = false,
 }: {
   name: string;
   url?: string | null;
@@ -212,13 +214,70 @@ export function MemberBannerStrip({
   heading?: boolean;
   /** Replaces the disc photo — used on your own profile so the photo editor (with pencil) sits on the disc. */
   avatar?: ReactNode;
+  /** Optional role/status pill shown beside the name in member lists. */
+  badge?: ReactNode;
+  /** Match standard member-row text sizing instead of hero profile sizing. */
+  compact?: boolean;
 }) {
   const tpl = getBannerTemplate(bannerTheme);
   const [imgFailed, setImgFailed] = useState(false);
   if (!tpl) return null;
   const NameTag = heading ? "h1" : "p";
+  if (compact) {
+    return (
+      <section aria-label={`Profile banner for ${name}`} className="relative my-0.5 h-14 w-full">
+        {/* Banner pill (48px tall) offset slightly right so the 62px flame-ring avatar pops outside on top, bottom, and left. */}
+        <div className="absolute inset-y-1 left-2.5 right-0 overflow-hidden rounded-full bg-[#211924]">
+          {/* Stretched middle fill + un-stretched right cap so branch/moon art stays crisp at any width; PNG pill fills 66% height so 150% height crops transparent top/bottom padding. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={tpl.image} alt="" decoding="async" className="absolute -top-1/4 left-0 h-[150%] w-full object-fill" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={tpl.image}
+            alt=""
+            decoding="async"
+            className="absolute -top-1/4 right-0 h-[150%] w-auto max-w-none"
+            style={{
+              maskImage: "linear-gradient(to left, black 0%, black 46%, transparent 64%)",
+              WebkitMaskImage: "linear-gradient(to left, black 0%, black 46%, transparent 64%)",
+            }}
+          />
+          {/* Cover the stretched left ring of the middle fill with the smooth dark gradient from the left side of the banner. */}
+          <div className="absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-[#211924] via-[#211924]/90 to-transparent" />
+        </div>
+        {/* Cropped flame-ring circle (62px) protruding outside the 48px banner pill, perfectly circling the 48px profile disc. */}
+        <span className="absolute -left-0.5 top-1/2 z-10 block h-[62px] w-[62px] -translate-y-1/2 overflow-hidden rounded-full bg-[#211924]">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={tpl.image}
+            alt=""
+            decoding="async"
+            className="pointer-events-none absolute max-w-none"
+            style={{ height: "147%", width: "auto", top: "-23.5%", left: "-6px" }}
+          />
+          <span className="absolute inset-[7px] overflow-hidden rounded-full">
+            {avatar ?? (url && !imgFailed ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={url} alt="" referrerPolicy="no-referrer" decoding="async" onError={() => setImgFailed(true)} className="h-full w-full rounded-full object-cover" />
+            ) : (
+              <span aria-hidden="true" className="grid h-full w-full place-items-center rounded-full text-center font-display text-xs font-extrabold leading-none text-white" style={{ background: "#34323e" }}>
+                {initials(name)}
+              </span>
+            ))}
+          </span>
+        </span>
+        <span className="absolute top-1/2 z-10 flex -translate-y-1/2 items-center justify-between gap-2" style={{ left: "68px", right: "14px" }}>
+          <span className="min-w-0 flex-1">
+            <NameTag className="block truncate text-sm font-bold leading-snug text-white">{name}</NameTag>
+            {sub && <span className="block truncate text-xs font-normal text-white/85">{sub}</span>}
+          </span>
+          {badge && <span className="shrink-0">{badge}</span>}
+        </span>
+      </section>
+    );
+  }
   return (
-    <section aria-label={`Profile banner for ${name}`} className="relative w-full overflow-hidden" style={{ aspectRatio: "1536 / 250" }}>
+    <section aria-label={`Profile banner for ${name}`} className="relative w-full overflow-hidden rounded-[14px]" style={{ aspectRatio: "1536 / 250" }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={tpl.image} alt="" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
       {/* No transform here on purpose: a transformed ancestor would trap any
@@ -234,7 +293,10 @@ export function MemberBannerStrip({
         ))}
       </span>
       <span className="absolute top-1/2 min-w-0 -translate-y-1/2" style={{ left: "19%", right: "17%" }}>
-        <NameTag className="truncate font-display text-[clamp(15px,4.5vw,24px)] font-extrabold leading-tight text-white">{name}</NameTag>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <NameTag className="min-w-0 truncate font-display text-[clamp(15px,4.5vw,24px)] font-extrabold leading-tight text-white">{name}</NameTag>
+          {badge && <span className="shrink-0">{badge}</span>}
+        </span>
         {sub && <span className="block truncate text-[clamp(11px,3vw,14px)] font-semibold text-white/85">{sub}</span>}
       </span>
     </section>
