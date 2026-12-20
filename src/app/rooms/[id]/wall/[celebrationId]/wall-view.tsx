@@ -37,7 +37,7 @@ function WallLoader({ session }: { session: Session }) {
     // Also what the birthday person sees before the day: nothing to give the surprise away.
     return (
       <Page>
-        <EmptyState title="Nothing here" action={<Link href={`/rooms/${id}`} className="btn w-full">Back to the room</Link>}>
+        <EmptyState title="Nothing here" action={<Link href="/rooms" className="btn w-full">Go to my rooms</Link>}>
           This page doesn&apos;t exist or has moved.
         </EmptyState>
       </Page>

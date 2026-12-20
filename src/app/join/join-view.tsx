@@ -63,10 +63,24 @@ function Join({ session }: { session: Session }) {
     setError(null);
     try {
       const r = await data.requestJoin(code);
-      router.push(r.status === "approved" ? `/rooms/${r.roomId}` : `/rooms/${r.roomId}/waiting`);
+      if (r.status === "member") return router.push(`/rooms/${r.roomId}`);
+      if (r.status === "pending") return router.push(`/rooms/${r.roomId}/waiting`);
+      if (r.status === "cooldown") {
+        setError("Your last request was declined. Please wait a few days before asking again.");
+        setSending(false);
+        return;
+      }
+      if (r.status === "rate_limited") {
+        setError("Too many join attempts today. Wait a while before trying again.");
+        setSending(false);
+        return;
+      }
+      // unavailable: blocked or link requests off — neutral, never reveals why.
+      setError("Joining this room isn't available right now. Try entering a code instead.");
+      setSending(false);
     } catch (e) {
       if (e instanceof DataError && e.code === "rate_limited") {
-        setError("Too many code attempts. Wait a few minutes before trying again.");
+        setError("Too many join attempts today. Wait a while before trying again.");
       } else {
         setError(e instanceof DataError && e.code === "room_not_found" ? "That room no longer exists. Ask for a new code." : "Couldn't send your request. Try again.");
       }

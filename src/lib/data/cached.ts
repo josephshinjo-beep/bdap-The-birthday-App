@@ -184,6 +184,17 @@ export function withCache(api: DataApi): DataApi {
       return result;
     },
 
+    async requestJoinFromLink(roomId, message, path) {
+      const result = await api.requestJoinFromLink(roomId, message, path);
+      forgetRoom(result.roomId);
+      return result;
+    },
+
+    async blockUser(roomId, userId) {
+      await api.blockUser(roomId, userId);
+      forgetRoom(roomId);
+    },
+
     async createRoom(input) {
       const result = await api.createRoom(input);
       forget("rooms");

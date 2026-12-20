@@ -15,9 +15,11 @@ import { getBrowserSupabase } from "@/lib/supabase/client";
 import {
   DataError,
   isAdminRole,
+  type AccessState,
   type AppNotification,
   type Celebration,
   type Expense,
+  type JoinRequestOutcome,
   type Member,
   type MemberStatus,
   type Payer,
@@ -111,6 +113,7 @@ function toMember(r: Row): Member {
   return {
     userId: r.user_id, fullName: r.full_name, username: r.username, avatarUrl: (() => { const u = toProxyMediaUrl(r.avatar_url); return isAllowedAvatarUrl(u) ? u : null; })(),
     birthMonth: r.birth_month, birthDay: r.birth_day, birthdayEdited: Boolean(r.birthday_edited), role: r.role, status: r.status, requestedAt: r.requested_at,
+    requestSource: r.request_source ?? null, requestMessage: r.request_message ?? null, requestBlocked: Boolean(r.request_blocked),
   };
 }
 
@@ -186,6 +189,7 @@ function roomSettingsRow(input: RoomSettingsInput): Row {
     remind_day_before: input.remindDayBefore, remind_on_day: input.remindOnDay,
     remind_week_before_at: input.remindWeekBeforeAt, remind_day_before_at: input.remindDayBeforeAt,
     remind_on_day_at: input.remindOnDayAt, send_birthday_wish: input.sendBirthdayWish, auto_celebrate: input.autoCelebrate,
+    allow_link_join_requests: input.allowLinkJoinRequests ?? true,
   };
 }
 
@@ -377,11 +381,40 @@ export const supabaseApi: DataApi = {
     return { roomId: r.room_id, name: r.name, memberCount: r.member_count, moderatorFirstName: r.moderator_name, myStatus: r.my_status };
   },
 
-  async requestJoin(code) {
+  async requestJoin(code): Promise<JoinRequestOutcome> {
     const { data, error } = await sb().rpc("request_join", { p_code: code });
     if (error) fail(error);
     const r = (data as Row[])[0];
-    return { roomId: r.room_id as string, status: r.status as MemberStatus };
+    return { roomId: r.room_id as string, status: r.status as JoinRequestOutcome["status"] };
+  },
+
+  async requestJoinFromLink(roomId, message, path): Promise<JoinRequestOutcome> {
+    const { data, error } = await sb().rpc("request_join_from_link", {
+      p_room: roomId, p_message: message, p_path: path,
+    });
+    if (error) fail(error);
+    const r = (data as Row[])[0];
+    if (!r) throw new DataError("not_found");
+    return { roomId: r.room_id as string, status: r.status as JoinRequestOutcome["status"] };
+  },
+
+  async joinRequestState(roomId) {
+    const { data, error } = await sb().rpc("join_request_state", { p_room: roomId });
+    if (error) fail(error);
+    const r = (data as Row[] | null)?.[0];
+    return (r?.state as "none" | "pending" | "cooldown" | "rate_limited" | "unavailable" | "member") ?? "none";
+  },
+
+  async roomAccessState(roomId): Promise<AccessState> {
+    const { data, error } = await sb().rpc("room_access_state", { p_room: roomId });
+    if (error) fail(error);
+    const r = (data as Row[] | null)?.[0];
+    return (r?.state as AccessState) ?? "not_found";
+  },
+
+  async blockUser(roomId, userId) {
+    const { error } = await sb().rpc("block_user", { p_room: roomId, p_user: userId });
+    if (error) fail(error);
   },
 
   async myRooms(): Promise<RoomSummary[]> {
@@ -417,34 +450,44 @@ export const supabaseApi: DataApi = {
 
   async getRoom(roomId): Promise<Room | null> {
     const me = await uid();
-    const { data: m, error: mErr } = await sb().from("memberships").select("role, status").eq("room_id", roomId).eq("user_id", me).maybeSingle();
-    if (mErr) fail(mErr);
-    if (!m) return null;
-    if (m.status !== "approved") {
-      const pending = await sb().rpc("pending_room_info", { p_room: roomId });
-      if (!pending.error && Array.isArray(pending.data)) {
-        const p = (pending.data as Row[])[0];
-        if (!p) return null;
-        return {
-          id: p.id, name: p.name, college: null, code: null, amountMode: "suggested", amount: null,
-          payersPerUpi: 20, remindWeekBefore: false, remindDayBefore: true, remindOnDay: true,
-          remindWeekBeforeAt: "18:00", remindDayBeforeAt: "18:00", remindOnDayAt: "07:30",
-          sendBirthdayWish: true, autoCelebrate: false,
-          createdBy: "", myRole: p.my_role, myStatus: p.my_status,
-        };
-      }
+    // Fresh access check (never the stale cache) before returning any room data.
+    const { data: accessRows, error: accessErr } = await sb().rpc("room_access_state", { p_room: roomId });
+    if (accessErr) fail(accessErr);
+    const state = (accessRows as Row[] | null)?.[0]?.state as AccessState | undefined;
+    if (state === "not_found" || state === null) return null;
+
+    // Membership row for the caller. With the tightened memberships_select only
+    // an approved own row or an admin's rows are directly readable.
+    const { data: m } = await sb().from("memberships").select("role, status").eq("room_id", roomId).eq("user_id", me).maybeSingle();
+
+    if (state === "member") {
+      const { data: r, error: rErr } = await sb().from("rooms").select("*").eq("id", roomId).maybeSingle();
+      if (rErr) fail(rErr);
+      if (!r) return null;
+      const approved = m?.status === "approved";
+      return {
+        id: r.id, name: r.name, college: r.college ?? null, code: approved ? r.code : null, amountMode: r.amount_mode, amount: r.amount,
+        payersPerUpi: r.payers_per_upi, remindWeekBefore: r.remind_week_before, remindDayBefore: r.remind_day_before,
+        remindOnDay: r.remind_on_day, remindWeekBeforeAt: hhmm(r.remind_week_before_at, "18:00"),
+        remindDayBeforeAt: hhmm(r.remind_day_before_at, "18:00"), remindOnDayAt: hhmm(r.remind_on_day_at, "07:30"),
+        sendBirthdayWish: r.send_birthday_wish ?? true, autoCelebrate: r.auto_celebrate ?? false,
+        allowLinkJoinRequests: r.allow_link_join_requests ?? true,
+        createdBy: r.created_by, myRole: m?.role ?? "member", myStatus: m?.status ?? "approved",
+      };
     }
-    const { data: r, error: rErr } = await sb().from("rooms").select("*").eq("id", roomId).maybeSingle();
-    if (rErr) fail(rErr);
-    if (!r) return null;
-    const approved = m.status === "approved";
+
+    // state === "not_member": only a pending caller reaches here (e.g. the
+    // waiting screen). pending_room_info is SECURITY DEFINER and returns the
+    // caller's own pending membership row without exposing other rooms.
+    const { data: pending } = await sb().rpc("pending_room_info", { p_room: roomId });
+    const p = (pending as Row[] | null | undefined)?.[0];
+    if (!p || p.my_status !== "pending") return null;
     return {
-      id: r.id, name: r.name, college: r.college ?? null, code: approved ? r.code : null, amountMode: r.amount_mode, amount: r.amount,
-      payersPerUpi: r.payers_per_upi, remindWeekBefore: r.remind_week_before, remindDayBefore: r.remind_day_before,
-      remindOnDay: r.remind_on_day, remindWeekBeforeAt: hhmm(r.remind_week_before_at, "18:00"),
-      remindDayBeforeAt: hhmm(r.remind_day_before_at, "18:00"), remindOnDayAt: hhmm(r.remind_on_day_at, "07:30"),
-      sendBirthdayWish: r.send_birthday_wish ?? true, autoCelebrate: r.auto_celebrate ?? false,
-      createdBy: r.created_by, myRole: m.role, myStatus: m.status,
+      id: p.id, name: p.name, college: null, code: null, amountMode: "suggested", amount: null,
+      payersPerUpi: 20, remindWeekBefore: false, remindDayBefore: true, remindOnDay: true,
+      remindWeekBeforeAt: "18:00", remindDayBeforeAt: "18:00", remindOnDayAt: "07:30",
+      sendBirthdayWish: true, autoCelebrate: false, allowLinkJoinRequests: true,
+      createdBy: "", myRole: p.my_role, myStatus: p.my_status,
     };
   },
 
@@ -545,10 +588,10 @@ export const supabaseApi: DataApi = {
     // Realtime can miss events on flaky mobile networks: poll as a backstop while visible.
     const poll = async () => {
       if (typeof document !== "undefined" && document.hidden) return;
-      const me = await uid().catch(() => null);
-      if (!me) return;
-      const { data } = await sb().from("memberships").select("status").eq("room_id", roomId).eq("user_id", me).maybeSingle();
-      if (data?.status) cb(data.status as MemberStatus);
+      const { data } = await sb().rpc("my_membership_in_room", { p_room: roomId });
+      if (data?.error) return;
+      const row = (data.data as Row[] | null)?.[0];
+      if (row?.status) cb(row.status as MemberStatus);
     };
     const timer = setInterval(() => void poll(), 30_000);
     const onVis = () => {

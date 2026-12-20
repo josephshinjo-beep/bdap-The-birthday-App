@@ -182,7 +182,7 @@ function RoomHome({ room, session }: { room: Room; session: Session }) {
                 ) : (
                   <>
                     {isAdmin && pendingCount > 0 && (
-                      <JoinRequests room={room} pending={pending} onDecided={members.reload} />
+                      <JoinRequests room={room} pending={pending} onDecided={members.reload} isModerator={room.myRole === "moderator"} />
                     )}
                     <MemberList members={approved} me={session.userId} room={room} />
                   </>
@@ -410,7 +410,7 @@ function NextCard({ members, celebrations, me }: { room?: Room; members: Member[
   );
 }
 
-function JoinRequests({ room, pending, onDecided }: { room: Room; pending: Member[]; onDecided: () => void }) {
+function JoinRequests({ room, pending, onDecided, isModerator }: { room: Room; pending: Member[]; onDecided: () => void; isModerator: boolean }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -427,6 +427,19 @@ function JoinRequests({ room, pending, onDecided }: { room: Room; pending: Membe
     }
   }
 
+  async function block(m: Member) {
+    setBusy(m.userId);
+    setError(null);
+    try {
+      await data.blockUser(room.id, m.userId);
+      onDecided();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "That didn't work. Try again.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   return (
     <section aria-labelledby="room-requests" className="card">
       <div className="flex items-center justify-between">
@@ -435,25 +448,34 @@ function JoinRequests({ room, pending, onDecided }: { room: Room; pending: Membe
       </div>
       <ErrorNote>{error}</ErrorNote>
       <ul className="dashed-list">
-        {pending.map((m) => (
-          <li key={m.userId} className="pop-in grid grid-cols-[36px_1fr_auto] items-center gap-2.5 py-2.5">
-            <Avatar name={m.fullName} url={m.avatarUrl} />
-            <div className="min-w-0 text-sm font-bold text-ink">
-              <span className="block truncate">{m.fullName}</span>
-              <small className="block text-xs font-normal text-muted">
-                @{m.username} · {m.birthDay} {["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m.birthMonth - 1]}
-              </small>
-            </div>
-            <div className="flex gap-1">
-              <button type="button" className="btn-ok btn-sm" disabled={busy !== null} onClick={() => void decide(m, true)}>
-                Let in
-              </button>
-              <button type="button" className="btn-secondary btn-sm" aria-label={`Decline ${m.fullName}`} disabled={busy !== null} onClick={() => void decide(m, false)}>
-                ✕
-              </button>
-            </div>
-          </li>
-        ))}
+        {pending.map((m) => {
+          const source = m.requestSource === "link" ? "from a link" : m.requestSource === "code" ? "via code" : null;
+          return (
+            <li key={m.userId} className={`pop-in grid grid-cols-[36px_1fr_auto_auto] items-center gap-2.5 py-2.5`}>
+              <Avatar name={m.fullName} url={m.avatarUrl} />
+              <div className="min-w-0 text-sm font-bold text-ink">
+                <span className="block truncate">{m.fullName}</span>
+                <small className="block text-xs font-normal text-muted">
+                  @{m.username} · {m.birthDay} {["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m.birthMonth - 1]}{source && <span> · {source}</span>}
+                </small>
+                {m.requestMessage && <span className="block text-xs text-muted truncate">“{m.requestMessage}”</span>}
+              </div>
+              <div className="flex gap-1">
+                <button type="button" className="btn-ok btn-sm" disabled={busy !== null} onClick={() => void decide(m, true)}>
+                  Let in
+                </button>
+                <button type="button" className="btn-secondary btn-sm" aria-label={`Decline ${m.fullName}`} disabled={busy !== null} onClick={() => void decide(m, false)}>
+                  ✕
+                </button>
+                {isModerator && (
+                  <button type="button" className="btn-secondary btn-sm !border-danger !text-danger" aria-label={`Block ${m.fullName}`} disabled={busy !== null} onClick={() => void block(m)}>
+                    Block
+                  </button>
+                )}
+              </div>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

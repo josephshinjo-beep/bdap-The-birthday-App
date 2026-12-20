@@ -7,14 +7,17 @@ import type {
   CelebrationDetailsInput,
   Expense,
   ExpenseInput,
+  JoinRequestOutcome,
   PastWall,
   Poll,
   PollOptionInput,
+  PushSubscriptionInput,
   WallInfo,
   Wish,
   WishInput,
   WishReactionEmoji,
   WishReactionsMap,
+  AccessState,
   CreateRoomInput,
   Member,
   MemberStatus,
@@ -22,7 +25,6 @@ import type {
   Pool,
   ProfileInput,
   ProfileUpdateStatus,
-  PushSubscriptionInput,
   Room,
   RoomPreview,
   RoomSettingsInput,
@@ -58,7 +60,11 @@ export interface DataApi {
 
   // rooms and enrolment
   previewRoom(code: string): Promise<RoomPreview | null>;
-  requestJoin(code: string): Promise<{ roomId: string; status: MemberStatus }>;
+  roomAccessState(roomId: string): Promise<AccessState>;
+  requestJoin(code: string): Promise<JoinRequestOutcome>;
+  requestJoinFromLink(roomId: string, message: string | null, path: string | null): Promise<JoinRequestOutcome>;
+  joinRequestState(roomId: string): Promise<"none" | "pending" | "cooldown" | "rate_limited" | "unavailable" | "member">;
+  blockUser(roomId: string, userId: string): Promise<void>;
   myRooms(): Promise<RoomSummary[]>;
   getRoom(roomId: string): Promise<Room | null>;
   createRoom(input: CreateRoomInput): Promise<{ roomId: string; code: string }>;

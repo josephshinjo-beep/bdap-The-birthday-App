@@ -22,6 +22,7 @@ export const DEFAULT_SETTINGS: RoomSettingsInput = {
   remindOnDayAt: "07:30",
   sendBirthdayWish: true,
   autoCelebrate: false,
+  allowLinkJoinRequests: true,
 };
 
 const MODES: { id: AmountMode; label: string; hint: string }[] = [
@@ -161,6 +162,12 @@ export function RoomSettingsFields({
           hint="On the day, the birthday person gets a “Happy birthday” from the room."
           checked={value.sendBirthdayWish}
           onChange={(v) => set("sendBirthdayWish", v)}
+        />
+        <Toggle
+          label="Allow join requests from links"
+          hint={value.allowLinkJoinRequests ? "Anyone with the room link can ask to join." : "Only a room code lets someone ask to join."}
+          checked={value.allowLinkJoinRequests}
+          onChange={(v) => set("allowLinkJoinRequests", v)}
         />
       </fieldset>
     </div>

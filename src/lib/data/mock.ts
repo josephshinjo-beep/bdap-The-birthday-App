@@ -12,11 +12,13 @@ import { pickUpiAccount, autoPayersPerUpi } from "@/lib/upi";
 import {
   DataError,
   isAdminRole,
+  type AccessState,
   type AppNotification,
   type Celebration,
   type CelebrationDecision,
   type Expense,
   type ExpenseStatus,
+  type JoinRequestOutcome,
   type Poll,
   type WishColor,
   type WishReactionEmoji,
@@ -75,6 +77,8 @@ interface StoredRoom {
   remindOnDayAt: string;
   sendBirthdayWish: boolean;
   autoCelebrate: boolean;
+  /** Non-members may ask to join from a shared link when this is on. */
+  allowLinkJoinRequests: boolean;
   createdBy: string;
 }
 interface StoredMembership {
@@ -83,6 +87,17 @@ interface StoredMembership {
   role: Role;
   status: MemberStatus;
   requestedAt: string;
+  /** How the pending request was made: 'code' or 'link'. */
+  requestSource: string | null;
+  /** Optional message the requester sent. */
+  requestMessage: string | null;
+  /** Original path the request came from (sanitized). */
+  requestPath: string | null;
+  /** Moderator block: user can never request again. */
+  requestBlocked: boolean;
+  blockedAt: string | null;
+  /** When a pending request was last decided (approve/decline). */
+  decidedAt?: string | null;
   /** Set by an admin for this room only; overrides the profile's month and day. */
   roomBirthday?: { month: number; day: number };
 }
@@ -205,26 +220,28 @@ function seed(): Store {
       id: "r-cseb", name: "CSE B · 3rd year", college: "College of Engineering", code: "CSEB26", amountMode: "suggested", amount: 50,
       payersPerUpi: 20, remindWeekBefore: false, remindDayBefore: true, remindOnDay: true,
       remindWeekBeforeAt: "18:00", remindDayBeforeAt: "18:00", remindOnDayAt: "07:30", sendBirthdayWish: true, autoCelebrate: false,
+      allowLinkJoinRequests: true,
       createdBy: "u-aarav",
     },
     {
       id: "r-hostel", name: "Hostel Block C", college: "College of Engineering", code: "HSTLC7", amountMode: "fixed", amount: 30,
       payersPerUpi: 20, remindWeekBefore: true, remindDayBefore: true, remindOnDay: true,
       remindWeekBeforeAt: "19:00", remindDayBeforeAt: "21:00", remindOnDayAt: "08:00", sendBirthdayWish: true, autoCelebrate: true,
+      allowLinkJoinRequests: true,
       createdBy: "u-meera",
     },
   ];
 
   const memberships: StoredMembership[] = [
-    { roomId: "r-cseb", userId: "u-aarav", role: "moderator", status: "approved", requestedAt: now },
-    { roomId: "r-cseb", userId: "u-meera", role: "co_moderator", status: "approved", requestedAt: now },
-    { roomId: "r-cseb", userId: "u-kabir", role: "member", status: "approved", requestedAt: now },
-    { roomId: "r-cseb", userId: "u-riya", role: "member", status: "approved", requestedAt: now },
-    { roomId: "r-cseb", userId: "u-isha", role: "member", status: "pending", requestedAt: now },
-    ...FILLER.map((_, i) => ({ roomId: "r-cseb", userId: `u-f${i}`, role: "member" as Role, status: "approved" as MemberStatus, requestedAt: now })),
-    { roomId: "r-hostel", userId: "u-meera", role: "moderator", status: "approved", requestedAt: now },
-    { roomId: "r-hostel", userId: "u-riya", role: "member", status: "approved", requestedAt: now },
-    { roomId: "r-hostel", userId: "u-f2", role: "member", status: "approved", requestedAt: now },
+    { roomId: "r-cseb", userId: "u-aarav", role: "moderator", status: "approved", requestedAt: now, requestSource: null, requestMessage: null, requestPath: null, requestBlocked: false, blockedAt: null },
+    { roomId: "r-cseb", userId: "u-meera", role: "co_moderator", status: "approved", requestedAt: now, requestSource: null, requestMessage: null, requestPath: null, requestBlocked: false, blockedAt: null },
+    { roomId: "r-cseb", userId: "u-kabir", role: "member", status: "approved", requestedAt: now, requestSource: null, requestMessage: null, requestPath: null, requestBlocked: false, blockedAt: null },
+    { roomId: "r-cseb", userId: "u-riya", role: "member", status: "approved", requestedAt: now, requestSource: null, requestMessage: null, requestPath: null, requestBlocked: false, blockedAt: null },
+    { roomId: "r-cseb", userId: "u-isha", role: "member", status: "pending", requestedAt: now, requestSource: null, requestMessage: null, requestPath: null, requestBlocked: false, blockedAt: null },
+    ...FILLER.map((_, i) => ({ roomId: "r-cseb", userId: `u-f${i}`, role: "member" as Role, status: "approved" as MemberStatus, requestedAt: now, requestSource: null, requestMessage: null, requestPath: null, requestBlocked: false, blockedAt: null })),
+    { roomId: "r-hostel", userId: "u-meera", role: "moderator", status: "approved", requestedAt: now, requestSource: null, requestMessage: null, requestPath: null, requestBlocked: false, blockedAt: null },
+    { roomId: "r-hostel", userId: "u-riya", role: "member", status: "approved", requestedAt: now, requestSource: null, requestMessage: null, requestPath: null, requestBlocked: false, blockedAt: null },
+    { roomId: "r-hostel", userId: "u-f2", role: "member", status: "approved", requestedAt: now, requestSource: null, requestMessage: null, requestPath: null, requestBlocked: false, blockedAt: null },
   ];
 
   const upi: StoredUpi[] = [
@@ -599,6 +616,7 @@ function toRoom(r: StoredRoom, m: StoredMembership): Room {
     payersPerUpi: r.payersPerUpi, remindWeekBefore: r.remindWeekBefore, remindDayBefore: r.remindDayBefore,
     remindOnDay: r.remindOnDay, remindWeekBeforeAt: r.remindWeekBeforeAt, remindDayBeforeAt: r.remindDayBeforeAt,
     remindOnDayAt: r.remindOnDayAt, sendBirthdayWish: r.sendBirthdayWish, autoCelebrate: r.autoCelebrate,
+    allowLinkJoinRequests: r.allowLinkJoinRequests,
     createdBy: r.createdBy, myRole: m.role, myStatus: m.status,
   };
 }
@@ -740,22 +758,139 @@ export const mockApi: DataApi = {
     }, 250);
   },
 
-  async requestJoin(code) {
+  async roomAccessState(roomId): Promise<AccessState> {
+    const store = load();
+    const me = currentUserId();
+    const r = store.rooms.find((x) => x.id === roomId);
+    if (!r) return delay("not_found" as AccessState, 40);
+    if (!me) return delay("not_member" as AccessState, 40);
+    const m = membership(store, roomId, me);
+    if (!m || m.status !== "approved") return delay("not_member" as AccessState, 40);
+    return delay("member" as AccessState, 40);
+  },
+
+  async requestJoin(code): Promise<JoinRequestOutcome> {
     const store = load();
     const me = requireProfile(store);
     const r = store.rooms.find((x) => x.code === code.trim().toUpperCase());
     if (!r) throw new DataError("room_not_found");
+    const now = new Date().toISOString();
+    const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
+    const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
     const existing = membership(store, r.id, me.id);
-    if (existing && existing.status !== "declined") return { roomId: r.id, status: existing.status };
-    if (existing) Object.assign(existing, { status: "pending", requestedAt: new Date().toISOString() });
-    else store.memberships.push({ roomId: r.id, userId: me.id, role: "member", status: "pending", requestedAt: new Date().toISOString() });
+    if (existing) {
+      if (existing.requestBlocked) return { roomId: r.id, status: "unavailable" };
+      if (existing.status === "approved") return { roomId: r.id, status: "member" };
+      if (existing.status === "pending") {
+        // Idempotent while pending; expired requests (14 days) fall through to be re-created.
+        if (new Date(existing.requestedAt).getTime() > Date.now() - 14 * 24 * 60 * 60 * 1000) {
+          return { roomId: r.id, status: "pending" };
+        }
+      }
+      if (existing.status === "declined" && existing.decidedAt && new Date(existing.decidedAt).getTime() > sevenDaysAgo) {
+        return { roomId: r.id, status: "cooldown" };
+      }
+    }
+    // Max 10 join requests per user per 24h across rooms.
+    const attempts = store.memberships.filter((m) => m.userId === me.id && new Date(m.requestedAt).getTime() > dayAgo).length;
+    if (attempts >= 10) return { roomId: r.id, status: "rate_limited" };
+
+    const fields = {
+      status: "pending" as MemberStatus,
+      requestedAt: now,
+      decidedAt: null as string | null,
+      role: "member" as Role,
+      requestSource: "code" as const,
+      requestMessage: null as string | null,
+      requestPath: null as string | null,
+      requestBlocked: false,
+      blockedAt: null as string | null,
+    };
+    if (existing) Object.assign(existing, fields);
+    else store.memberships.push({ roomId: r.id, userId: me.id, ...fields });
     for (const m of store.memberships) {
       if (m.roomId === r.id && m.status === "approved" && isAdminRole(m.role)) {
         notify(store, m.userId, { roomId: r.id, celebrationId: null, kind: "join_request", title: "New join request", body: `${me.fullName} wants to join ${r.name}`, url: `/rooms/${r.id}/manage` });
       }
     }
     persist(store);
-    return { roomId: r.id, status: "pending" as MemberStatus };
+    return { roomId: r.id, status: "pending" };
+  },
+
+  async requestJoinFromLink(roomId, message, path): Promise<JoinRequestOutcome> {
+    const store = load();
+    const me = requireProfile(store);
+    const r = store.rooms.find((x) => x.id === roomId);
+    if (!r) return { roomId, status: "not_found" as JoinRequestOutcome["status"] };
+    if (!r.allowLinkJoinRequests) return { roomId, status: "unavailable" };
+    const now = new Date().toISOString();
+    const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
+    const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const existing = membership(store, roomId, me.id);
+    if (existing) {
+      if (existing.requestBlocked) return { roomId, status: "unavailable" };
+      if (existing.status === "approved") return { roomId, status: "member" };
+      if (existing.status === "pending") {
+        if (new Date(existing.requestedAt).getTime() > Date.now() - 14 * 24 * 60 * 60 * 1000) {
+          return { roomId, status: "pending" };
+        }
+      }
+      if (existing.status === "declined" && existing.decidedAt && new Date(existing.decidedAt).getTime() > sevenDaysAgo) {
+        return { roomId, status: "cooldown" };
+      }
+    }
+    const attempts = store.memberships.filter((m) => m.userId === me.id && new Date(m.requestedAt).getTime() > dayAgo).length;
+    if (attempts >= 10) return { roomId, status: "rate_limited" };
+
+    const safeMessage = (message ?? "").trim();
+    const safePath = (path ?? "").match(/^[A-Za-z0-9/_?=&%-]*$/) && !(path ?? "").match(/^\/\//) ? path : null;
+    const fields = {
+      status: "pending" as MemberStatus,
+      requestedAt: now,
+      decidedAt: null as string | null,
+      role: "member" as Role,
+      requestSource: "link" as const,
+      requestMessage: safeMessage || null,
+      requestPath: safePath,
+      requestBlocked: false,
+      blockedAt: null as string | null,
+    };
+    if (existing) Object.assign(existing, fields);
+    else store.memberships.push({ roomId, userId: me.id, ...fields });
+    for (const m of store.memberships) {
+      if (m.roomId === roomId && m.status === "approved" && isAdminRole(m.role)) {
+        notify(store, m.userId, { roomId, celebrationId: null, kind: "join_request", title: "New join request", body: `${me.fullName} wants to join ${r.name}`, url: safePath ?? `/rooms/${roomId}/manage` });
+      }
+    }
+    persist(store);
+    return { roomId, status: "pending" };
+  },
+
+  async joinRequestState(roomId) {
+    const store = load();
+    const me = currentUserId();
+    if (!me) return "unavailable";
+    const m = membership(store, roomId, me);
+    if (!m) return "none";
+    if (m.requestBlocked) return "unavailable";
+    if (m.status === "pending") {
+      // Requests expire after 14 days and become re-requestable.
+      if (new Date(m.requestedAt).getTime() <= Date.now() - 14 * 24 * 60 * 60 * 1000) return "none";
+      return "pending";
+    }
+    if (m.status === "declined" && m.decidedAt && new Date(m.decidedAt).getTime() > Date.now() - 7 * 24 * 60 * 60 * 1000) return "cooldown";
+    return m.status === "approved" ? "member" : "none";
+  },
+
+  async blockUser(roomId, userId) {
+    const store = load();
+    const me = requireUser();
+    if (!isModerator(store, roomId, me)) throw new DataError("not_allowed");
+    const m = membership(store, roomId, userId);
+    if (!m || m.status === "approved") throw new DataError("not_found");
+    m.requestBlocked = true;
+    m.blockedAt = new Date().toISOString();
+    persist(store);
   },
 
   async myRooms() {
@@ -797,10 +932,11 @@ export const mockApi: DataApi = {
       remindWeekBefore: input.remindWeekBefore, remindDayBefore: input.remindDayBefore, remindOnDay: input.remindOnDay,
       remindWeekBeforeAt: input.remindWeekBeforeAt, remindDayBeforeAt: input.remindDayBeforeAt, remindOnDayAt: input.remindOnDayAt,
       sendBirthdayWish: input.sendBirthdayWish, autoCelebrate: input.autoCelebrate,
+      allowLinkJoinRequests: input.allowLinkJoinRequests,
       createdBy: me.id,
     };
     store.rooms.push(room);
-    store.memberships.push({ roomId: room.id, userId: me.id, role: "moderator", status: "approved", requestedAt: new Date().toISOString() });
+    store.memberships.push({ roomId: room.id, userId: me.id, role: "moderator", status: "approved", requestedAt: new Date().toISOString(), requestSource: null, requestMessage: null, requestPath: null, requestBlocked: false, blockedAt: null });
     input.upiAccounts.forEach((a, i) => {
       store.upi.push({ id: uid("upi"), roomId: room.id, upiId: a.upiId.trim(), payeeName: a.payeeName.trim(), ownerUserId: a.ownerUserId, qrImageUrl: a.qrImageUrl, sortOrder: i, active: true });
     });
@@ -886,7 +1022,7 @@ export const mockApi: DataApi = {
         .map((m): Member => {
           const p = store.profiles.find((x) => x.id === m.userId)!;
           const { month, day } = m.roomBirthday ?? parseISODate(p.dob);
-          return { userId: p.id, fullName: p.fullName, username: p.username, avatarUrl: p.avatarUrl, birthMonth: month, birthDay: day, birthdayEdited: Boolean(m.roomBirthday), role: m.role, status: m.status, requestedAt: m.requestedAt };
+          return { userId: p.id, fullName: p.fullName, username: p.username, avatarUrl: p.avatarUrl, birthMonth: month, birthDay: day, birthdayEdited: Boolean(m.roomBirthday), role: m.role, status: m.status, requestedAt: m.requestedAt, requestSource: m.requestSource ?? null, requestMessage: m.requestMessage ?? null, requestBlocked: Boolean(m.requestBlocked) };
         })
         .sort((a, b) => a.status.localeCompare(b.status) || a.fullName.localeCompare(b.fullName)),
       80,
@@ -900,10 +1036,12 @@ export const mockApi: DataApi = {
     const m = membership(store, roomId, userId);
     if (!m || m.status !== "pending") throw new DataError("not_found");
     m.status = approve ? "approved" : "declined";
+    m.decidedAt = new Date().toISOString();
     const r = store.rooms.find((x) => x.id === roomId)!;
+    const requestPath = m.requestPath ?? null;
     notify(store, userId, approve
-      ? { roomId, celebrationId: null, kind: "join_approved", title: "You're in!", body: `Welcome to ${r.name}`, url: `/rooms/${roomId}` }
-      : { roomId, celebrationId: null, kind: "join_declined", title: "Join request declined", body: `Your request to join ${r.name} was declined.`, url: "/join" });
+      ? { roomId, celebrationId: null, kind: "join_approved", title: "You're in!", body: `Welcome to ${r.name}`, url: requestPath ?? `/rooms/${roomId}` }
+      : { roomId, celebrationId: null, kind: "join_declined", title: "Request declined", body: "We could not let you into that room right now. Try again later.", url: "/join" });
     runReminders(store);
     persist(store);
   },

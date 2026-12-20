@@ -2,16 +2,41 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PageLoading } from "@/components/ui";
 import { RoomView } from "./room-view";
+import { NonMemberRoom } from "@/components/non-member-room";
+import { NothingHere } from "@/components/nothing-here";
+import { getServerSupabase } from "@/lib/supabase/server";
+import { dataMode } from "@/lib/data";
 
 export async function generateMetadata({ params }: PageProps<"/rooms/[id]">): Promise<Metadata> {
   const { id } = await params;
   return { title: "Room", alternates: { canonical: `/rooms/${id}` } };
 }
 
-export default function RoomPage() {
+/** Resolves auth + room access server-side before rendering anything user-specific. */
+async function RoomAccessResolver({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const originalPath = `/rooms/${id}`;
+  if (dataMode === "supabase") {
+    const sb = await getServerSupabase();
+    const { data: { user } } = await sb.auth.getUser();
+    // During static generation there are no cookies yet; the boundary suspends
+    // and this runs on request with the real session. The proxy + AuthGate
+    // redirect signed-out visitors at request time.
+    if (!user) return null;
+
+    const { data: access } = await sb.rpc("room_access_state", { p_room: id });
+    const rows = access as Array<{ state: string }> | null;
+    const state = rows?.[0]?.state;
+    if (state === "not_found") return <NothingHere />;
+    if (state === "not_member") return <NonMemberRoom roomId={id} originalPath={originalPath} />;
+  }
+  return <RoomView />;
+}
+
+export default function RoomPage({ params }: PageProps<"/rooms/[id]">) {
   return (
     <Suspense fallback={<PageLoading />}>
-      <RoomView />
+      <RoomAccessResolver params={params} />
     </Suspense>
   );
 }

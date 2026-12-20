@@ -187,7 +187,7 @@ function Manage({ room, session }: { room: Room; session: Session }) {
                     <span aria-hidden="true" className="text-plum">→</span>
                   </button>
                 )}
-                <JoinRequests room={room} pending={pending} loading={members.loading} busy={busy} act={act} />
+                <JoinRequests room={room} pending={pending} loading={members.loading} busy={busy} act={act} isModerator={isModerator} />
                 {unlinkedUpis.length > 0 && (
                   <UnlinkedUpisCard roomId={room.id} upis={unlinkedUpis} members={approved} meId={session.userId} onLinked={reloadUpis} />
                 )}
@@ -270,7 +270,7 @@ function Manage({ room, session }: { room: Room; session: Session }) {
                 </ul>
               </section>
             }
-            side={<JoinRequests room={room} pending={pending} loading={members.loading} busy={busy} act={act} />}
+            side={<JoinRequests room={room} pending={pending} loading={members.loading} busy={busy} act={act} isModerator={isModerator} />}
           />
         </TabPanel>
       )}
@@ -353,7 +353,7 @@ function ReminderSummary({ room }: { room: Room }) {
 
 type Act = (key: string, fn: () => Promise<void>, done: string, after?: () => void) => Promise<void>;
 
-function JoinRequests({ room, pending, loading, busy, act }: { room: Room; pending: Member[]; loading: boolean; busy: string | null; act: Act }) {
+function JoinRequests({ room, pending, loading, busy, act, isModerator }: { room: Room; pending: Member[]; loading: boolean; busy: string | null; act: Act; isModerator: boolean }) {
   return (
     <section aria-labelledby="requests" className="card">
       <div className="flex items-center justify-between">
@@ -369,7 +369,7 @@ function JoinRequests({ room, pending, loading, busy, act }: { room: Room; pendi
       ) : (
         <ul className="dashed-list">
           {pending.map((m) => (
-            <JoinRequestRow key={m.userId} m={m} busy={busy} onDecide={(approve) => act(m.userId, () => data.decideRequest(room.id, m.userId, approve), `${m.fullName} ${approve ? "let in" : "declined"}`)} />
+            <JoinRequestRow key={m.userId} m={m} busy={busy} isModerator={isModerator} onDecide={(approve) => act(m.userId, () => data.decideRequest(room.id, m.userId, approve), `${m.fullName} ${approve ? "let in" : "declined"}`)} onBlock={(userId) => act(userId, () => data.blockUser(room.id, userId), `${m.fullName} blocked`)} />
           ))}
         </ul>
       )}
@@ -377,24 +377,38 @@ function JoinRequests({ room, pending, loading, busy, act }: { room: Room; pendi
   );
 }
 
-function JoinRequestRow({ m, busy, onDecide }: { m: Member; busy: string | null; onDecide: (approve: boolean) => void }) {
+function JoinRequestRow({ m, busy, isModerator, onDecide, onBlock }: { m: Member; busy: string | null; isModerator: boolean; onDecide: (approve: boolean) => void; onBlock: (userId: string) => void }) {
   const syncing = useSyncScope(`member:${m.userId}`);
+  const blocked = m.requestBlocked;
+  const source = m.requestSource === "link" ? "from a link" : m.requestSource === "code" ? "via code" : null;
   return (
-    <li className={`pop-in grid grid-cols-[36px_1fr_auto] items-center gap-2.5 py-2.5 ${syncing ? "sync-pending" : ""}`}>
+    <li className={`pop-in grid grid-cols-[36px_1fr_auto_auto] items-center gap-2.5 py-2.5 ${syncing ? "sync-pending" : ""}`}>
       <Avatar name={m.fullName} url={m.avatarUrl} />
       <div className="min-w-0 text-sm font-bold text-ink">
         <span className="block truncate">{m.fullName}</span>
         <small className="block text-xs font-normal text-muted">
-          @{m.username} · {formatDayMonth(m.birthMonth, m.birthDay)}
+          @{m.username} · {formatDayMonth(m.birthMonth, m.birthDay)}{source && <span> · {source}</span>}
         </small>
+        {m.requestMessage && <span className="block text-xs text-muted truncate">“{m.requestMessage}”</span>}
       </div>
       <div className="flex gap-1">
-        <button type="button" className="btn-ok btn-sm" disabled={busy !== null} onClick={() => onDecide(true)}>
-          Let in
-        </button>
-        <button type="button" className="btn-secondary btn-sm" aria-label={`Decline ${m.fullName}`} disabled={busy !== null} onClick={() => onDecide(false)}>
-          ✕
-        </button>
+        {blocked ? (
+          <span className="pill pill-sun text-[11px]">Blocked</span>
+        ) : (
+          <>
+            <button type="button" className="btn-ok btn-sm" disabled={busy !== null} onClick={() => onDecide(true)}>
+              Let in
+            </button>
+            <button type="button" className="btn-secondary btn-sm" aria-label={`Decline ${m.fullName}`} disabled={busy !== null} onClick={() => onDecide(false)}>
+              ✕
+            </button>
+            {isModerator && (
+              <button type="button" className="btn-secondary btn-sm !border-danger !text-danger" aria-label={`Block ${m.fullName}`} disabled={busy !== null} onClick={() => onBlock(m.userId)}>
+                Block
+              </button>
+            )}
+          </>
+        )}
       </div>
     </li>
   );

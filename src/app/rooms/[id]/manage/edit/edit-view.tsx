@@ -89,6 +89,7 @@ function Edit({
     remindOnDayAt: room.remindOnDayAt,
     sendBirthdayWish: room.sendBirthdayWish,
     autoCelebrate: room.autoCelebrate,
+    allowLinkJoinRequests: room.allowLinkJoinRequests,
   });
   const [code, setCode] = useState(room.code ?? "");
   const [saved, setSaved] = useState(false);

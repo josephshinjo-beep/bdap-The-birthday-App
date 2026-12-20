@@ -69,6 +69,7 @@ describe("leaving a room", () => {
       remindOnDayAt: "07:30",
       sendBirthdayWish: true,
       autoCelebrate: false,
+      allowLinkJoinRequests: true,
       upiAccounts: [],
     });
     await data.leaveRoom(roomId);

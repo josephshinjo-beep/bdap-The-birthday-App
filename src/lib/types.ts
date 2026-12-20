@@ -10,6 +10,25 @@ export function isAdminRole(role: Role | null | undefined): boolean {
 }
 
 export type MemberStatus = "pending" | "approved" | "declined";
+
+/** Result of room_access_state(): the room exists, but the caller's standing in it. */
+export type AccessState = "not_found" | "not_member" | "member";
+
+/**
+ * Outcome of sending a join request (by code or from a link).
+ * - none: no request; the person can ask to join
+ * - pending: request sent, waiting for a moderator
+ * - member: already a member of the room
+ * - cooldown: declined recently; must wait before re-asking
+ * - rate_limited: too many requests today
+ * - unavailable: blocked or link requests are off (neutral, never reveals which)
+ */
+export type JoinRequestStatus = "none" | "pending" | "member" | "cooldown" | "rate_limited" | "unavailable";
+
+export interface JoinRequestOutcome {
+  roomId: string;
+  status: JoinRequestStatus;
+}
 export type AmountMode = "fixed" | "suggested" | "any";
 export type CelebrationStatus = "upcoming" | "live" | "done";
 /**
@@ -98,6 +117,8 @@ export interface Room {
   remindOnDayAt: string;
   sendBirthdayWish: boolean;
   autoCelebrate: boolean;
+  /** Non-members may ask to join from a shared link when this is on. */
+  allowLinkJoinRequests: boolean;
   createdBy: string;
   myRole: Role;
   myStatus: MemberStatus;
@@ -125,6 +146,12 @@ export interface Member {
   role: Role;
   status: MemberStatus;
   requestedAt: string;
+  /** How the pending request was made: 'code' or 'link' (admins only). */
+  requestSource: string | null;
+  /** Optional message the requester sent (admins only). */
+  requestMessage: string | null;
+  /** Moderator block: the user can never request again. */
+  requestBlocked: boolean;
 }
 
 export interface UpiAccount {
@@ -161,6 +188,8 @@ export interface CreateRoomInput {
   sendBirthdayWish: boolean;
   /** New birthdays start as "celebrate" instead of waiting for an admin. */
   autoCelebrate: boolean;
+  /** Non-members may ask to join from a shared link (default on). */
+  allowLinkJoinRequests: boolean;
   upiAccounts: UpiAccountInput[];
 }
 
@@ -407,6 +436,8 @@ export type DataErrorCode =
   | "room_not_found"
   | "not_allowed"
   | "not_found"
+  | "cooldown"
+  | "unavailable"
   | "username_taken"
   | "invalid_input"
   | "unknown";
