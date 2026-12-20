@@ -7,7 +7,7 @@ import { ExpensesPanel } from "@/components/expenses-panel";
 import { Avatar, BackLink, Columns, DateBlock, EmptyState, ErrorNote, Loading, OfflineDetails, Page, SyncBadge, TabPanel, Tabs, roleLabel } from "@/components/ui";
 import { data } from "@/lib/data";
 import { daysBetween, nextBirthday, parseISODate, relativeDays, todayIST } from "@/lib/dates";
-import { useSyncScope } from "@/lib/offline-outbox";
+import { isOfflineLikeError, useSyncScope } from "@/lib/offline-outbox";
 import { buildRoomInviteUrl } from "@/lib/room-invite";
 import { useAsync } from "@/lib/use-async";
 import { useRoomRouteParams } from "@/lib/use-route-params";
@@ -34,7 +34,20 @@ function RoomLoader({ session }: { session: Session }) {
     return (
       <Page>
         <BackLink href="/rooms">My rooms</BackLink>
-        <OfflineDetails onRetry={room.reload} />
+        {isOfflineLikeError(room.error) ? (
+          <OfflineDetails onRetry={room.reload} />
+        ) : (
+          <EmptyState
+            title="Couldn't open this room"
+            action={
+              <button type="button" className="btn w-full" onClick={room.reload}>
+                Try again
+              </button>
+            }
+          >
+            <ErrorNote>{room.error.message}</ErrorNote>
+          </EmptyState>
+        )}
       </Page>
     );
   }

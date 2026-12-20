@@ -32,8 +32,6 @@ const listeners = new Set<() => void>();
 let snapshot: NetworkSnapshot = SERVER_SNAPSHOT;
 let started = false;
 let wasOffline = false;
-/** Global state for fetch-based online check (populated asynchronously after mount). */
-let fetchOnline: boolean | null = null;
 
 let slowTimer: ReturnType<typeof setTimeout> | null = null;
 let recoveredTimer: ReturnType<typeof setTimeout> | null = null;
@@ -54,7 +52,6 @@ function update(next: Partial<NetworkSnapshot>): void {
 
 function isOnline(): boolean {
   try {
-    if (fetchOnline !== null) return fetchOnline;
     return typeof navigator === "undefined" ? true : navigator.onLine;
   } catch {
     return true;
@@ -97,18 +94,6 @@ export function startNetworkTracking(): void {
   else wentOffline();
   window.addEventListener("online", wentOnline);
   window.addEventListener("offline", wentOffline);
-  // Run a lightweight fetch-based connectivity check after a short delay.
-  // This corrects false positives/negatives from navigator.onLine in some environments.
-  setTimeout(() => {
-    fetch('https://httpbin.org/get', { method: 'GET', cache: 'no-store', keepalive: true })
-      .then(() => { fetchOnline = true; })
-      .catch(() => { fetchOnline = false; })
-      .finally(() => {
-        // Re-evaluate online state based on the fetch result.
-        if (fetchOnline === true && snapshot.online !== true) wentOnline();
-        else if (fetchOnline === false && snapshot.online !== false) wentOffline();
-      });
-  }, 1200);
 }
 
 export const networkStore = {
