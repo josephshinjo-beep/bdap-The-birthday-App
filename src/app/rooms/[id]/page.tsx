@@ -5,7 +5,7 @@ import { RoomView } from "./room-view";
 import { NonMemberRoom } from "@/components/non-member-room";
 import { NothingHere } from "@/components/nothing-here";
 import { getServerSupabase } from "@/lib/supabase/server";
-import { dataMode } from "@/lib/data";
+import { serverDataMode } from "@/lib/supabase/env";
 
 export async function generateMetadata({ params }: PageProps<"/rooms/[id]">): Promise<Metadata> {
   const { id } = await params;
@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: PageProps<"/rooms/[id]">): Pr
 async function RoomAccessResolver({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const originalPath = `/rooms/${id}`;
-  if (dataMode === "supabase") {
+  if (serverDataMode === "supabase") {
     const sb = await getServerSupabase();
     const { data: { user } } = await sb.auth.getUser();
     // During static generation there are no cookies yet; the boundary suspends

@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:mock": "node -e \"process.env.NEXT_PUBLIC_DATA_MODE='mock'; require('child_process').spawn('npx', ['next', 'dev'], {stdio:'inherit', shell:true})\"",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

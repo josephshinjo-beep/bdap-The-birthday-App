@@ -40,7 +40,7 @@ import {
 } from "@/lib/types";
 import type { DataApi, Unsubscribe } from "./api";
 
-const STORE_KEY = "bdap-mock-v3";
+const STORE_KEY = "bdap-mock-v4";
 const USER_KEY = "bdap-mock-user";
 const EVENT = "bdap-mock-change";
 const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -297,16 +297,16 @@ function seed(): Store {
     ],
     expensePayments: FILLER.slice(0, 8).map((_, i) => ({ expenseId: "exp-bus", userId: `u-f${i}`, amount: 300, paidAt: now, recordedBy: i % 3 === 0 ? "u-f0" : null })),
     wishes: [
-      ["u-f1", "Happy birthday Riya! 🎉 Thanks for always sharing your notes before exams.", false, "sun", 6, 8, -4],
-      ["u-f2", "To the best lab partner ever. Have the best day!", false, "pink", 38, 12, 3],
-      ["u-kabir", "HBD! The cake is on its way, act surprised 🤫", false, "mint", 68, 6, -2],
-      ["u-f4", "Wishing you a year full of good grades and great food.", false, "sky", 12, 46, 5],
-      ["u-f5", "I never said it, but your project ideas inspire me. Happy birthday.", true, "white", 44, 48, -5],
-      ["u-aarav", "Happy birthday from your moderator! 🎂", false, "sun", 72, 44, 2],
-      ["u-meera", "See you at 4:30! 💖", true, "pink", 30, 74, -3],
-    ].map(([authorId, message, isPrivate, color, x, y, rotation], i) => ({
+      ["u-f1", "Happy birthday Riya! 🎉 Thanks for always sharing your notes before exams.", false, "sun", 6, 8, -4, "/poster-bg/pastel.jpg"],
+      ["u-f2", "To the best lab partner ever. Have the best day!", false, "pink", 38, 12, 3, null],
+      ["u-kabir", "HBD! The cake is on its way, act surprised 🤫", false, "mint", 68, 6, -2, "/poster-bg/dreamscape.jpg"],
+      ["u-f4", "Wishing you a year full of good grades and great food.", false, "sky", 12, 46, 5, "/poster-bg/nature-sketch.jpg"],
+      ["u-f5", "I never said it, but your project ideas inspire me. Happy birthday.", true, "white", 44, 48, -5, null],
+      ["u-aarav", "Happy birthday from your moderator! 🎂", false, "sun", 72, 44, 2, "/icons/icon-512.png"],
+      ["u-meera", "See you at 4:30! 💖", true, "pink", 30, 74, -3, null],
+    ].map(([authorId, message, isPrivate, color, x, y, rotation, imageUrl], i) => ({
       id: `wish-${i}`, celebrationId: riyaCel, authorId: authorId as string, message: message as string, isPrivate: isPrivate as boolean,
-      color: color as WishColor, x: x as number, y: y as number, rotation: rotation as number, createdAt: now,
+      color: color as WishColor, x: x as number, y: y as number, rotation: rotation as number, imageUrl: (imageUrl as string | null) ?? null, createdAt: now,
     })),
     wishReactions: [
       { id: "wr-0", wishId: "wish-0", userId: "u-kabir", emoji: "❤️", createdAt: now },

@@ -14,7 +14,7 @@ import fs from "fs/promises";
 import path from "path";
 import { isSameSiteOrigin } from "@/lib/auth-guard";
 import { getServerSupabase } from "@/lib/supabase/server";
-import { hasSupabase } from "@/lib/supabase/env";
+import { isMockMode } from "@/lib/supabase/env";
 import {
   POSTER_THEMES,
   type PosterThemeId,
@@ -379,13 +379,25 @@ function Poster({
     </div>
   ) : null;
 
+  const headerTop = !hasBgImage
+    ? isCountTier
+      ? 96
+      : 204
+    : t.id === "minimal-noir"
+      ? 455
+      : t.id === "pastel"
+        ? 395
+        : isCountTier
+          ? 210
+          : 230;
+
   // Header text
   const headerText = (
     <div
       key="header"
       style={{
         position: "absolute",
-        top: hasBgImage ? (isCountTier ? 215 : 230) : isCountTier ? 96 : 204,
+        top: headerTop,
         left: 56,
         right: 56,
         display: "flex",
@@ -416,14 +428,14 @@ function Poster({
           fontSize: isCountTier ? 84 : 102,
           fontWeight: 400,
           color: t.headerText,
-          lineHeight: 1.1,
-          marginTop: 2,
+          lineHeight: 1.12,
+          marginTop: 18,
         }}
       >
         {`${firstName}!`}
       </div>
       {/* Underline flourish */}
-      <svg width="280" height="16" viewBox="0 0 280 16" style={{ marginTop: 6 }}>
+      <svg width="280" height="16" viewBox="0 0 280 16" style={{ marginTop: 12 }}>
         <path d="M16 10 Q140 2 264 10" stroke={t.accent} strokeWidth="3.5" strokeLinecap="round" fill="none" opacity="0.85" />
       </svg>
 
@@ -584,58 +596,106 @@ function Poster({
             }}
           />
 
-          {hasImage && imageUrl ? (
-            <>
-              <img
-                src={imageUrl}
-                alt={`Wish photo from ${note.senderName}`}
-                style={{
-                  width: "100%",
-                  height: "58%",
-                  objectFit: "contain",
-                  backgroundColor: "rgba(255,255,255,0.45)",
-                }}
-              />
+          {hasImage && imageUrl ? (() => {
+            const hasMsg = Boolean(note.message.trim());
+            const imgBoxH = Math.round(tier.noteH * (hasMsg ? 0.62 : 0.78));
+            const textBoxH = tier.noteH - imgBoxH;
+            const imgW = tier.noteW - 24;
+            const imgH = imgBoxH - 18;
+            return (
               <div
                 style={{
-                  padding: 14,
-                  flex: 1,
+                  width: tier.noteW,
+                  height: tier.noteH,
                   display: "flex",
                   flexDirection: "column",
-                  justifyContent: "space-between",
                 }}
               >
                 <div
                   style={{
-                    fontFamily: handwritingFamily,
-                    fontSize: Math.min(26, tier.wishFontPx),
-                    fontWeight: 700,
-                    color: INK_DARK,
-                    lineHeight: 1.2,
-                    overflow: "hidden",
+                    width: tier.noteW,
+                    height: imgBoxH,
+                    paddingTop: 14,
+                    paddingLeft: 12,
+                    paddingRight: 12,
+                    paddingBottom: 4,
                     display: "flex",
-                    flexDirection: "column",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flexShrink: 0,
                   }}
                 >
-                  {wishLines.slice(0, 2).map((l, i) => (
-                    <span key={i}>{l}</span>
-                  ))}
+                  <img
+                    src={imageUrl}
+                    width={imgW}
+                    height={imgH}
+                    alt={`Wish photo from ${note.senderName}`}
+                    style={{
+                      width: imgW,
+                      height: imgH,
+                      objectFit: "contain",
+                      borderRadius: 8,
+                    }}
+                  />
                 </div>
                 <div
                   style={{
+                    width: tier.noteW,
+                    height: textBoxH,
+                    paddingLeft: 18,
+                    paddingRight: 18,
+                    paddingTop: 4,
+                    paddingBottom: 14,
                     display: "flex",
-                    justifyContent: "flex-end",
-                    fontFamily: handwritingFamily,
-                    fontSize: Math.min(22, tier.senderFontPx),
-                    fontWeight: 800,
-                    color: INK_MUTED,
+                    flexDirection: "column",
+                    justifyContent: hasMsg ? "space-between" : "flex-end",
                   }}
                 >
-                  {`— ${senderFirst}`}
+                  {hasMsg ? (
+                    <div
+                      style={{
+                        fontFamily: handwritingFamily,
+                        fontSize: Math.min(26, tier.wishFontPx),
+                        fontWeight: 700,
+                        color: INK_DARK,
+                        lineHeight: 1.2,
+                        overflow: "hidden",
+                        display: "flex",
+                        flexDirection: "column",
+                      }}
+                    >
+                      {wishLines.slice(0, 2).map((l, i) => (
+                        <span key={i}>{l}</span>
+                      ))}
+                    </div>
+                  ) : null}
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      width: tier.noteW - 36,
+                    }}
+                  >
+                    <div style={{ display: "flex", opacity: 0.55 }}>
+                      <NoteDoodle index={idx} color={INK_MUTED} />
+                    </div>
+                    <div
+                      style={{
+                        display: "flex",
+                        fontFamily: handwritingFamily,
+                        fontSize: Math.min(24, tier.senderFontPx),
+                        fontWeight: 800,
+                        color: INK_DARK,
+                      }}
+                    >
+                      {`— ${senderFirst}`}
+                    </div>
+                  </div>
                 </div>
               </div>
-            </>
-          ) : isNameOnlyMosaic ? (
+            );
+          })() : isNameOnlyMosaic ? (
             <div
               style={{
                 flex: 1,
@@ -997,7 +1057,21 @@ async function buildPosterResponse(opts: PosterOptions): Promise<Response | null
   await Promise.all(photoPromises);
 
   const [loadedFonts, bgDataUrl] = await Promise.all([loadFonts(), loadBackgroundDataUrl(theme.id)]);
-  const notesAreaTop = bgDataUrl ? (tier.label === "count" ? 690 : 560) : tier.label === "count" ? 660 : 540;
+  const notesAreaTop = !bgDataUrl
+    ? tier.label === "count"
+      ? 660
+      : 540
+    : theme.id === "minimal-noir"
+      ? tier.label === "count"
+        ? 840
+        : 760
+      : theme.id === "pastel"
+        ? tier.label === "count"
+          ? 780
+          : 700
+        : tier.label === "count"
+          ? 660
+          : 560;
   const notesAreaBottom = tier.label === "count" || tier.label === "dense" ? 1630 : 1715;
   const placed = placeNotes(notesToDraw, tier, notesAreaTop, notesAreaBottom);
 
@@ -1066,6 +1140,21 @@ async function buildPosterResponse(opts: PosterOptions): Promise<Response | null
  * Returns null on failure.
  */
 async function fetchImageAsDataUrl(url: string, cookieHeader?: string): Promise<string | null> {
+  if (url.startsWith("data:")) return url;
+  if (url.startsWith("/") && !url.startsWith("//")) {
+    try {
+      const publicDir = path.resolve(process.cwd(), "public");
+      const cleanPath = url.split("?")[0]!.replace(/^\/+/, "");
+      const absPath = path.resolve(publicDir, cleanPath);
+      if (!absPath.startsWith(publicDir + path.sep)) return null;
+      const buf = await fs.readFile(absPath);
+      const ext = path.extname(absPath).toLowerCase();
+      const mime = ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg";
+      return `data:${mime};base64,${buf.toString("base64")}`;
+    } catch {
+      return null;
+    }
+  }
   try {
     const res = await fetch(url, {
       cache: "no-store",
@@ -1086,7 +1175,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Bad origin." }, { status: 403 });
   }
 
-  const isMockMode = process.env.NEXT_PUBLIC_DATA_MODE === "mock" || !hasSupabase;
   const body = await readJson(request, isMockMode ? 65536 : 4096);
   const celebrationId = typeof body?.celebrationId === "string" ? body.celebrationId : "";
   const themeRaw = typeof body?.theme === "string" ? body.theme : "pastel";
