@@ -86,7 +86,7 @@ export function RoomPlateCard({
         className="pointer-events-none block h-auto w-full select-none"
         decoding="async"
       />
-      <span className="absolute inset-0 flex min-w-0 flex-col justify-center gap-0.5 pl-[10%] pr-[20%] sm:pl-[14%] sm:pr-[24%]">
+      <span className="absolute inset-0 flex min-w-0 flex-col justify-center gap-0.5 pl-[22%] pr-[38%]">
         <span className="flex min-w-0 items-center gap-1.5">
           <b
             className={`truncate font-display text-[15px] font-extrabold leading-tight sm:text-[17px] ${
@@ -176,9 +176,9 @@ export function RoomPlatePicker({
                 className="pointer-events-none block h-auto w-full select-none"
                 decoding="async"
               />
-              <span className="absolute inset-0 flex min-w-0 flex-col justify-center gap-0.5 pl-[10%] pr-[20%]">
+              <span className="absolute inset-0 flex min-w-0 flex-col justify-center gap-0.5 pl-[22%] pr-[38%]">
                 <b
-                  className={`truncate font-display text-xs font-extrabold leading-tight sm:text-sm ${
+                  className={`truncate font-display text-[13px] font-extrabold leading-tight sm:text-sm ${
                     tpl.dark ? "text-white" : "text-[#2a1f4f]"
                   }`}
                 >
