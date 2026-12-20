@@ -246,7 +246,7 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
       0,
       tier.maxWishLines,
     );
-    const senderFirst = note.senderName.trim().split(/\s+/)[0] || "a friend";
+    const senderFirst = (note.senderName ?? "").trim().split(/\s+/)[0] || "a friend";
 
     const hasImage = Boolean(note.imageUrl);
     const imageUrl = hasImage ? imageDataUrls.get(note.id) : null;
@@ -262,7 +262,7 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
           height: tier.noteH,
           backgroundColor: tColor,
           borderRadius: 16,
-          border: hasImage ? undefined : `3px solid ${t.accent}`,
+          ...(hasImage ? {} : { border: `3px solid ${t.accent}` }),
           transform: `rotate(${note.rot}deg)`,
           boxShadow: "0 10px 30px rgba(0,0,0,0.18)",
           overflow: "hidden",
@@ -392,7 +392,7 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
         }}
       >
         {placed.map((n, i) => {
-          const first = n.senderName.trim().split(/\s+/)[0] || "a friend";
+          const first = (n.senderName ?? "").trim().split(/\s+/)[0] || "a friend";
           return (
             <span key={i} style={{ margin: "0 6px" }}>
               {escapeHtml(first)}{i < placed.length - 1 ? " · " : ""}
