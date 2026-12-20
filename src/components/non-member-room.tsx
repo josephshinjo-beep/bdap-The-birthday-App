@@ -117,11 +117,9 @@ export function NonMemberRoom({ roomId, originalPath }: { roomId: string; origin
                 <span aria-hidden="true">!</span>{error}
               </p>
             )}
-            {!error && (
-              <button type="submit" className="btn w-full" disabled={sending || sent}>
-                {sending ? "Sending…" : "Request to join"}
-              </button>
-            )}
+            <button type="submit" className="btn w-full" disabled={sending || sent}>
+              {sending ? "Sending…" : "Request to join"}
+            </button>
           </form>
         )}
         {!canRequest && !sent && state.data !== "pending" && (

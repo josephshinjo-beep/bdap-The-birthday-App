@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AuthGate } from "@/components/auth-gate";
 import { BdayWallPreview, BdayWallViewer } from "@/components/bday-wall";
+import { NonMemberRoom } from "@/components/non-member-room";
 import { SharePoster } from "@/components/share-poster";
 import { BackLink, EmptyState, ErrorNote, Loading, OfflineDetails, Page, SyncBadge } from "@/components/ui";
 import { clampStackIndex, estimateBoardNoteHeightPx, layoutBoardNotes } from "@/lib/bday-wall";
@@ -11,7 +12,7 @@ import { data } from "@/lib/data";
 import { celebrate } from "@/lib/confetti";
 import { formatISODayMonth } from "@/lib/dates";
 import { compressImage } from "@/lib/image";
-import { useSyncScope } from "@/lib/offline-outbox";
+import { isOfflineLikeError, useSyncScope } from "@/lib/offline-outbox";
 import { useAsync } from "@/lib/use-async";
 import { useRoomRouteParams } from "@/lib/use-route-params";
 import type { Session, WallInfo, Wish, WishColor } from "@/lib/types";
@@ -23,9 +24,38 @@ export function WallView() {
 
 function WallLoader({ session }: { session: Session }) {
   const { id, celebrationId } = useRoomRouteParams();
+  const params = useSearchParams();
+  const wishParam = params.get("wish");
+  const basePath = `/rooms/${id}/wall/${celebrationId}`;
+  const originalPath = wishParam ? `${basePath}?wish=${encodeURIComponent(wishParam)}` : basePath;
   const wall = useAsync(() => data.getWall(celebrationId), [celebrationId, session.userId]);
-  if (wall.loading) return <Page><Loading /></Page>;
+  const access = useAsync(
+    () => (!wall.loading && !wall.data ? data.roomAccessState(id) : Promise.resolve(null)),
+    [id, session.userId, wall.loading, Boolean(wall.data), Boolean(wall.error)],
+  );
+
+  if (wall.loading || (!wall.data && access.loading)) return <Page><Loading /></Page>;
+  if (access.data === "not_member") {
+    return <NonMemberRoom roomId={id} originalPath={originalPath} />;
+  }
   if (wall.error && !wall.data) {
+    if (!isOfflineLikeError(wall.error)) {
+      return (
+        <Page>
+          <BackLink href={`/rooms/${id}`}>Room</BackLink>
+          <EmptyState
+            title="Couldn't load this wall"
+            action={
+              <button type="button" className="btn w-full" onClick={wall.reload}>
+                Try again
+              </button>
+            }
+          >
+            <ErrorNote>{wall.error.message}</ErrorNote>
+          </EmptyState>
+        </Page>
+      );
+    }
     return (
       <Page>
         <BackLink href={`/rooms/${id}`}>Room</BackLink>

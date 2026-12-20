@@ -13,9 +13,18 @@ export async function generateMetadata({ params }: PageProps<"/rooms/[id]/wall/[
 }
 
 /** Resolves auth + room access server-side before rendering anything user-specific. */
-async function WallAccessResolver({ params }: { params: Promise<{ id: string; celebrationId: string }> }) {
+async function WallAccessResolver({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string; celebrationId: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { id, celebrationId } = await params;
-  const originalPath = `/rooms/${id}/wall/${celebrationId}`;
+  const sp = await searchParams;
+  const wish = typeof sp.wish === "string" ? sp.wish : Array.isArray(sp.wish) ? sp.wish[0] : undefined;
+  const basePath = `/rooms/${id}/wall/${celebrationId}`;
+  const originalPath = wish ? `${basePath}?wish=${encodeURIComponent(wish)}` : basePath;
   if (serverDataMode === "supabase") {
     const sb = await getServerSupabase();
     const { data: { user } } = await sb.auth.getUser();
@@ -33,10 +42,10 @@ async function WallAccessResolver({ params }: { params: Promise<{ id: string; ce
   return <WallView />;
 }
 
-export default function WallPage({ params }: PageProps<"/rooms/[id]/wall/[celebrationId]">) {
+export default function WallPage({ params, searchParams }: PageProps<"/rooms/[id]/wall/[celebrationId]">) {
   return (
     <Suspense fallback={<PageLoading />}>
-      <WallAccessResolver params={params} />
+      <WallAccessResolver params={params} searchParams={searchParams} />
     </Suspense>
   );
 }

@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AuthGate } from "@/components/auth-gate";
 import { ExpensesPanel } from "@/components/expenses-panel";
+import { NonMemberRoom } from "@/components/non-member-room";
 import { Avatar, BackLink, Columns, DateBlock, EmptyState, ErrorNote, Loading, OfflineDetails, Page, SyncBadge, TabPanel, Tabs, roleLabel } from "@/components/ui";
 import { data } from "@/lib/data";
 import { daysBetween, nextBirthday, parseISODate, relativeDays, todayIST } from "@/lib/dates";
@@ -24,12 +25,16 @@ function RoomLoader({ session }: { session: Session }) {
   const { id } = useRoomRouteParams();
   const router = useRouter();
   const room = useAsync(() => data.getRoom(id), [id, session.userId]);
+  const access = useAsync(
+    () => (!room.loading && !room.data && !room.error ? data.roomAccessState(id) : Promise.resolve(null)),
+    [id, session.userId, room.loading, Boolean(room.data), Boolean(room.error)],
+  );
 
   useEffect(() => {
     if (room.data?.myStatus === "pending") router.replace(`/rooms/${id}/waiting`);
   }, [room.data?.myStatus, id, router]);
 
-  if (room.loading) return <Page><Loading /></Page>;
+  if (room.loading || (!room.data && !room.error && access.loading)) return <Page><Loading /></Page>;
   if (room.error && !room.data) {
     return (
       <Page>
@@ -50,6 +55,9 @@ function RoomLoader({ session }: { session: Session }) {
         )}
       </Page>
     );
+  }
+  if (!room.data && access.data === "not_member") {
+    return <NonMemberRoom roomId={id} originalPath={`/rooms/${id}`} />;
   }
   if (!room.data || room.data.myStatus !== "approved") {
     return (
