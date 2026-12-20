@@ -66,8 +66,9 @@ create unique index if not exists one_pending_request_per_room_user
 -- 5. room_access_state(p_room) -> not_found | not_member | member
 --    Never reveals room details to non-members.
 -- ---------------------------------------------------------------------------
+drop function if exists public.room_access_state(uuid);
 create or replace function public.room_access_state(p_room uuid)
-returns text
+returns table (state text)
 language sql stable security definer set search_path = public as $$
   select case
     when not exists (select 1 from public.rooms where id = p_room) then 'not_found'
@@ -260,6 +261,7 @@ grant execute on function public.request_join_from_link(uuid, text, text) to aut
 -- ---------------------------------------------------------------------------
 -- 9. request_join(p_code) hardened: cooldown, block, daily limit, source='code'
 -- ---------------------------------------------------------------------------
+drop function if exists public.request_join(text);
 create or replace function public.request_join(p_code text)
 returns table (room_id uuid, status text)
 language plpgsql security definer set search_path = public as $$
