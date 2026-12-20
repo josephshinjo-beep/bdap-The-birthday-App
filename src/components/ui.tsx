@@ -225,12 +225,12 @@ export function MemberBannerStrip({
   const NameTag = heading ? "h1" : "p";
   if (compact) {
     return (
-      <section aria-label={`Profile banner for ${name}`} className="relative my-0.5 h-14 w-full">
-        {/* Banner pill (48px tall); the 62px flame-ring avatar pops outside on top, bottom, and left. */}
-        <div className="absolute inset-y-1 left-0 right-0 overflow-hidden rounded-full bg-[#211924]">
+      <section aria-label={`Profile banner for ${name}`} className="relative h-9 w-full">
+        {/* Banner row matches a normal member row exactly: 36px tall content (py-2.5 on the li), 36px avatar. Artwork is background only. */}
+        <div className="absolute inset-0 overflow-hidden rounded-full bg-[#211924]">
           {/* Stretched middle fill + un-stretched right cap so branch/moon art stays crisp at any width; PNG pill fills 66% height so 150% height crops transparent top/bottom padding.
               The fill's own flame disc (left ~14% of the artwork) is masked out entirely — the separate
-              62px flame-ring avatar on top is the only ring shown, at any row width. */}
+              36px flame-ring avatar on top is the only ring shown, at any row width. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={tpl.image}
@@ -256,17 +256,17 @@ export function MemberBannerStrip({
           {/* Cover the stretched left ring of the middle fill with the smooth dark gradient from the left side of the banner. */}
           <div className="absolute inset-y-0 left-0 w-[22%] bg-gradient-to-r from-[#211924] via-[#211924]/90 to-transparent" />
         </div>
-        {/* Cropped flame-ring circle (62px) protruding outside the 48px banner pill, perfectly circling the 48px profile disc. */}
-        <span className="absolute -left-0.5 top-1/2 z-10 block h-[62px] w-[62px] -translate-y-1/2 overflow-hidden rounded-full bg-[#211924]">
+        {/* Flame-ring avatar at the same 36px size as a normal row avatar; ring scaled inside that box. */}
+        <span className="absolute left-0 top-1/2 z-10 block h-9 w-9 -translate-y-1/2 overflow-hidden rounded-full bg-[#211924]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={tpl.image}
             alt=""
             decoding="async"
             className="pointer-events-none absolute max-w-none"
-            style={{ height: "147%", width: "auto", top: "-23.5%", left: "-6px" }}
+            style={{ height: "147%", width: "auto", top: "-23.5%", left: "-3.5px" }}
           />
-          <span className="absolute inset-[7px] overflow-hidden rounded-full">
+          <span className="absolute inset-[4px] overflow-hidden rounded-full">
             {avatar ?? (url && !imgFailed ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={url} alt="" referrerPolicy="no-referrer" decoding="async" onError={() => setImgFailed(true)} className="h-full w-full rounded-full object-cover" />
@@ -277,9 +277,9 @@ export function MemberBannerStrip({
             ))}
           </span>
         </span>
-        <span className="absolute top-1/2 z-10 flex -translate-y-1/2 items-center justify-between gap-2" style={{ left: "68px", right: "14px" }}>
+        <span className="absolute top-1/2 z-10 flex -translate-y-1/2 items-center justify-between gap-2" style={{ left: "46px", right: "10px" }}>
           <span className="min-w-0 flex-1">
-            <NameTag className="block truncate text-sm font-bold leading-snug text-white">{name}</NameTag>
+            <NameTag className="block truncate text-sm font-bold leading-tight text-white">{name}</NameTag>
             {sub && <span className="block truncate text-xs font-normal text-white/85">{sub}</span>}
           </span>
           {badge && <span className="shrink-0">{badge}</span>}
