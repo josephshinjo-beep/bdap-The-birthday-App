@@ -51,9 +51,9 @@ function evictCacheIfNeeded() {
   }
 }
 
-async function readJson(request: NextRequest): Promise<Record<string, unknown> | null> {
+async function readJson(request: NextRequest, maxBytes = 4096): Promise<Record<string, unknown> | null> {
   const text = await request.text();
-  if (text.length > 4096) return null;
+  if (text.length > maxBytes) return null;
   try {
     const v = JSON.parse(text);
     return v && typeof v === "object" ? v : null;
@@ -119,9 +119,176 @@ interface PosterProps {
   imageDataUrls: Map<string, string>; // wishId → data URL for photos
 }
 
+const INK_DARK = "#1e1738";
+const INK_MUTED = "#413763";
+const PIN_COLORS = ["#f46b8a", "#9b6dff", "#f2c14e", "#3cc49d", "#5fa8ff", "#ff8e6e"];
+
+function PosterBackdrop({ theme }: { theme: (typeof POSTER_THEMES)[PosterThemeId] }) {
+  const isDark = theme.id === "minimal-noir" || theme.id === "dreamscape" || theme.id === "pixel-party";
+  const isGold = theme.id === "minimal-noir";
+  const isDream = theme.id === "dreamscape";
+  const isPastel = theme.id === "pastel" || theme.id === "nature-sketch";
+
+  const glowBg = isGold
+    ? "radial-gradient(circle at 50% 24%, rgba(30,58,125,0.68) 0%, rgba(11,22,55,0.45) 45%, rgba(4,9,24,0.92) 100%)"
+    : isDream
+      ? "radial-gradient(circle at 50% 22%, rgba(124,77,255,0.45) 0%, rgba(56,31,115,0.5) 48%, rgba(20,12,48,0.95) 100%)"
+      : isPastel
+        ? "radial-gradient(circle at 50% 18%, rgba(255,222,235,0.55) 0%, rgba(253,246,236,0.2) 55%, rgba(235,225,255,0.45) 100%)"
+        : "radial-gradient(circle at 50% 22%, rgba(255,255,255,0.18) 0%, rgba(0,0,0,0.22) 100%)";
+
+  return (
+    <div
+      style={{
+        position: "absolute",
+        top: 0,
+        left: 0,
+        width: W,
+        height: H,
+        display: "flex",
+        backgroundImage: glowBg,
+      }}
+    >
+      {/* Ambient edge glows */}
+      <div
+        style={{
+          position: "absolute",
+          top: -120,
+          left: -140,
+          width: 460,
+          height: 460,
+          borderRadius: 999,
+          display: "flex",
+          backgroundColor: isDark ? "rgba(124, 92, 255, 0.16)" : "rgba(255, 182, 213, 0.32)",
+        }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          bottom: 80,
+          right: -140,
+          width: 500,
+          height: 500,
+          borderRadius: 999,
+          display: "flex",
+          backgroundColor: isGold ? "rgba(242, 193, 78, 0.09)" : isDark ? "rgba(255, 133, 225, 0.14)" : "rgba(182, 232, 214, 0.34)",
+        }}
+      />
+
+      {/* Bunting flags for pastel / nature / comic */}
+      {(isPastel || theme.id === "comic-vibes") && (
+        <svg width={W} height={220} viewBox="0 0 1080 220" style={{ position: "absolute", top: 0, left: 0 }}>
+          <path d="M-10 35 Q160 115 360 55" stroke={theme.accent} strokeWidth="3" fill="none" opacity="0.55" />
+          <polygon points="30,54 74,66 44,104" fill="#ffb9ce" />
+          <polygon points="105,74 150,82 122,122" fill="#ffe47a" />
+          <polygon points="182,82 228,82 204,124" fill="#b4ebd6" />
+          <polygon points="258,76 302,68 286,112" fill="#d4b8ff" />
+          <path d="M720 55 Q920 115 1090 35" stroke={theme.accent} strokeWidth="3" fill="none" opacity="0.55" />
+          <polygon points="778,68 822,76 794,112" fill="#b3dcff" />
+          <polygon points="852,82 898,82 876,124" fill="#ffb9ce" />
+          <polygon points="930,82 975,74 958,122" fill="#ffe47a" />
+          <polygon points="1006,66 1050,54 1036,104" fill="#d4b8ff" />
+        </svg>
+      )}
+
+      {/* Balloons top-left for pastel / dreamscape */}
+      {(isPastel || isDream || theme.id === "pixel-party") && (
+        <svg width={240} height={360} viewBox="0 0 240 360" style={{ position: "absolute", top: 36, left: 16 }}>
+          <path d="M62 162 Q68 245 108 320" stroke={isDark ? "#b9a8e8" : "#9b8ab8"} strokeWidth="2" fill="none" opacity="0.65" />
+          <path d="M126 144 Q122 230 112 320" stroke={isDark ? "#b9a8e8" : "#9b8ab8"} strokeWidth="2" fill="none" opacity="0.65" />
+          <path d="M158 192 Q144 256 116 320" stroke={isDark ? "#b9a8e8" : "#9b8ab8"} strokeWidth="2" fill="none" opacity="0.65" />
+          <ellipse cx="62" cy="108" rx="44" ry="54" fill={isDark ? "#8b72e8" : "#d4b8ff"} opacity="0.88" />
+          <ellipse cx="48" cy="88" rx="10" ry="18" fill="#ffffff" opacity="0.32" />
+          <ellipse cx="126" cy="92" rx="42" ry="52" fill={isDark ? "#ff85b3" : "#ffb7cf"} opacity="0.92" />
+          <ellipse cx="112" cy="74" rx="9" ry="16" fill="#ffffff" opacity="0.32" />
+          <ellipse cx="158" cy="144" rx="34" ry="42" fill={isDark ? "#66b2ff" : "#ffe47a"} opacity="0.9" />
+        </svg>
+      )}
+
+      {/* Crescent moon & stars for dreamscape */}
+      {isDream && (
+        <svg width={260} height={260} viewBox="0 0 260 260" style={{ position: "absolute", top: 44, right: 32 }}>
+          <circle cx="168" cy="106" r="58" fill="#ffe799" />
+          <circle cx="192" cy="94" r="52" fill="#231852" />
+          <circle cx="66" cy="54" r="4" fill="#ffe799" />
+          <circle cx="98" cy="138" r="3" fill="#ffffff" opacity="0.8" />
+          <circle cx="128" cy="40" r="3" fill="#ff99b8" />
+          <circle cx="226" cy="182" r="4" fill="#ffe799" />
+        </svg>
+      )}
+
+      {/* Gold confetti sparkles & ribbons for dark/festive themes */}
+      {(isGold || theme.id === "pixel-party" || theme.id === "comic-vibes") && (
+        <svg width={W} height={H} viewBox="0 0 1080 1920" style={{ position: "absolute", top: 0, left: 0 }}>
+          <path d="M-20 380 Q90 390 140 445" stroke={theme.accent} strokeWidth="7" strokeLinecap="round" fill="none" opacity="0.7" />
+          <path d="M1100 350 Q985 385 950 450" stroke={theme.accent} strokeWidth="7" strokeLinecap="round" fill="none" opacity="0.7" />
+          <circle cx="165" cy="160" r="5" fill={theme.accent} opacity="0.8" />
+          <circle cx="240" cy="110" r="3" fill="#ffffff" opacity="0.65" />
+          <circle cx="885" cy="135" r="5" fill={theme.accent} opacity="0.8" />
+          <circle cx="945" cy="210" r="4" fill="#ffffff" opacity="0.6" />
+          <circle cx="90" cy="540" r="4" fill={theme.accent} opacity="0.7" />
+          <circle cx="995" cy="575" r="4" fill={theme.accent} opacity="0.7" />
+          <circle cx="130" cy="1690" r="4" fill={theme.accent} opacity="0.65" />
+          <circle cx="950" cy="1680" r="5" fill={theme.accent} opacity="0.65" />
+          <rect x="120" y="270" width="14" height="7" rx="2" fill={theme.accent} opacity="0.75" />
+          <rect x="935" y="295" width="14" height="7" rx="2" fill="#ffb7cf" opacity="0.75" />
+        </svg>
+      )}
+    </div>
+  );
+}
+
+function NoteDoodle({ index, color }: { index: number; color: string }) {
+  const kind = index % 4;
+  if (kind === 0) {
+    // Heart
+    return (
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+      </svg>
+    );
+  }
+  if (kind === 1) {
+    // Party hat / cone
+    return (
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M5.8 11.3 2 22l10.7-3.79" />
+        <path d="M4 3h.01" />
+        <path d="M22 8h.01" />
+        <path d="M15 2h.01" />
+        <path d="M22 20h.01" />
+        <path d="m22 2-2.24.75a2.9 2.9 0 0 0-1.96 3.12c.1.86-.57 1.63-1.45 1.63h-.38c-.86 0-1.6.6-1.76 1.44L14 10" />
+        <path d="M11 13c1.93 1.93 2.83 4.17 2 5-.83.83-3.07-.07-5-2-1.93-1.93-2.83-4.17-2-5 .83-.83 3.07.07 5 2Z" />
+      </svg>
+    );
+  }
+  if (kind === 2) {
+    // Sparkle star
+    return (
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" />
+      </svg>
+    );
+  }
+  // Mini cake
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8" />
+      <path d="M2 21h20" />
+      <path d="M12 7v4" />
+      <path d="M12 4h.01" />
+    </svg>
+  );
+}
+
 function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
   const { firstName, roomName, wishCount } = input;
   const t = theme;
+  const isCountTier = tier.label === "count";
+  const isMosaicTier = tier.label === "mosaic";
+  const usePushpins = tier.label === "medium" || tier.label === "count";
+  const isDark = t.id === "minimal-noir" || t.id === "dreamscape" || t.id === "pixel-party";
+  const remaining = Math.max(0, wishCount - tier.drawCapacity);
 
   // Background
   const bgStyle = {
@@ -132,37 +299,40 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
     position: "relative" as const,
   };
 
-  // Cake icon (inline SVG, no external image or emoji CDN fetch)
-  const cakeIcon = (
+  // Decorative top cake emblem (hidden on count tier to make room for huge wish count)
+  const cakeIcon = !isCountTier ? (
     <div
       key="cake"
       style={{
         position: "absolute",
-        top: 130,
-        left: W / 2 - 24,
-        width: 48,
-        height: 48,
-        backgroundColor: t.accent,
-        borderRadius: 8,
+        top: 84,
+        left: W / 2 - 72,
+        width: 144,
+        height: 110,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
       }}
     >
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8" />
-        <path d="M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4 2 2-1 2-1" />
-        <path d="M2 21h20" />
-        <path d="M7 8v3" />
-        <path d="M12 8v3" />
-        <path d="M17 8v3" />
-        <path d="M7 4h.01" />
-        <path d="M12 4h.01" />
-        <path d="M17 4h.01" />
+      <svg width="136" height="106" viewBox="0 0 136 106" fill="none">
+        {/* Glow halo */}
+        <circle cx="68" cy="58" r="46" stroke={t.accent} strokeWidth="1.5" opacity="0.35" />
+        {/* Candles */}
+        <rect x="48" y="24" width="6" height="18" rx="2" fill={t.accent} />
+        <rect x="65" y="18" width="6" height="24" rx="2" fill={t.accent} />
+        <rect x="82" y="24" width="6" height="18" rx="2" fill={t.accent} />
+        <circle cx="51" cy="18" r="4" fill="#ffe47a" />
+        <circle cx="68" cy="12" r="4.5" fill="#ffe47a" />
+        <circle cx="85" cy="18" r="4" fill="#ffe47a" />
+        {/* Cake tiers */}
+        <rect x="34" y="42" width="68" height="20" rx="6" fill={isDark ? "#13224a" : "#ffe3ec"} stroke={t.accent} strokeWidth="2.5" />
+        <rect x="24" y="62" width="88" height="26" rx="8" fill={isDark ? "#192d62" : "#fff1b8"} stroke={t.accent} strokeWidth="2.5" />
+        <path d="M26 70 Q38 78 50 70 Q62 78 74 70 Q86 78 98 70 Q106 76 110 70" stroke={t.accent} strokeWidth="2.5" fill="none" />
+        {/* Plate */}
+        <rect x="16" y="88" width="104" height="6" rx="3" fill={t.accent} opacity="0.85" />
       </svg>
     </div>
-  );
+  ) : null;
 
   // Header text
   const headerText = (
@@ -170,88 +340,163 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
       key="header"
       style={{
         position: "absolute",
-        top: 190,
-        left: 60,
-        right: 60,
+        top: isCountTier ? 96 : 204,
+        left: 56,
+        right: 56,
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
         textAlign: "center",
         fontFamily: "Inter",
-        color: t.headerText,
       }}
     >
       <div
         style={{
           display: "flex",
           justifyContent: "center",
-          fontSize: 72,
-          fontWeight: 800,
+          fontSize: isCountTier ? 48 : 54,
+          fontWeight: 700,
+          color: isDark ? "#ffffff" : t.accent,
           lineHeight: 1.05,
-          marginBottom: 14,
+          letterSpacing: -0.5,
         }}
       >
-        {`Happy Birthday ${firstName}!`}
+        Happy Birthday
       </div>
       <div
         style={{
           display: "flex",
           justifyContent: "center",
-          fontSize: 34,
-          fontWeight: 500,
-          color: t.subText,
-          lineHeight: 1.3,
+          fontSize: isCountTier ? 88 : 104,
+          fontWeight: 800,
+          color: t.headerText,
+          lineHeight: 1.02,
+          marginTop: 4,
+          letterSpacing: -2,
         }}
       >
-        {`From ${roomName} · ${wishCount} ${wishCount === 1 ? "note" : "notes"} on the wall`}
+        {`${firstName}!`}
       </div>
+      {/* Underline flourish */}
+      <svg width="280" height="16" viewBox="0 0 280 16" style={{ marginTop: 6 }}>
+        <path d="M16 10 Q140 2 264 10" stroke={t.accent} strokeWidth="3.5" strokeLinecap="round" fill="none" opacity="0.85" />
+      </svg>
+
+      {isCountTier ? (
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            marginTop: 14,
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "baseline",
+              justifyContent: "center",
+              fontSize: 96,
+              fontWeight: 800,
+              color: t.accent,
+              lineHeight: 1,
+              letterSpacing: -2,
+            }}
+          >
+            {`${wishCount} wishes`}
+          </div>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              marginTop: 16,
+              gap: 16,
+            }}
+          >
+            <div style={{ display: "flex", width: 72, height: 2, backgroundColor: t.accent, opacity: 0.65 }} />
+            <div
+              style={{
+                display: "flex",
+                fontSize: 32,
+                fontWeight: 700,
+                color: t.subText,
+              }}
+            >
+              {`From ${roomName}`}
+            </div>
+            <div style={{ display: "flex", width: 72, height: 2, backgroundColor: t.accent, opacity: 0.65 }} />
+          </div>
+        </div>
+      ) : (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            marginTop: 18,
+            paddingLeft: 28,
+            paddingRight: 28,
+            paddingTop: 10,
+            paddingBottom: 10,
+            borderRadius: 999,
+            backgroundColor: isDark ? "rgba(255,255,255,0.09)" : "rgba(123,67,151,0.09)",
+            border: `2px solid ${isDark ? "rgba(255,255,255,0.22)" : "rgba(123,67,151,0.22)"}`,
+            fontSize: 28,
+            fontWeight: 600,
+            color: t.subText,
+          }}
+        >
+          {`From ${roomName} · ${wishCount} ${wishCount === 1 ? "note" : "notes"} on the wall`}
+        </div>
+      )}
     </div>
   );
 
-  // Count hero pill (for N ≥ 40)
-  const countPill =
-    wishCount >= 40 ? (
-      <div
-        key="countpill"
-        style={{
-          position: "absolute",
-          top: 470,
-          left: W / 2 - 260,
-          width: 520,
-          height: 64,
-          backgroundColor: t.accent,
-          borderRadius: 32,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          boxShadow: "0 8px 24px rgba(0,0,0,0.2)",
-        }}
-      >
-        <span
+  // Subtle background peek notes for the 40+ count collage (Image 4)
+  const peekNotes = isCountTier
+    ? [
+        { left: 14, top: 690, rot: -8, bg: t.notePalette[2 % t.notePalette.length] },
+        { left: 840, top: 710, rot: 7, bg: t.notePalette[0 % t.notePalette.length] },
+        { left: 26, top: 1060, rot: 6, bg: t.notePalette[3 % t.notePalette.length] },
+        { left: 830, top: 1120, rot: -7, bg: t.notePalette[1 % t.notePalette.length] },
+        { left: 20, top: 1430, rot: -5, bg: t.notePalette[0 % t.notePalette.length] },
+        { left: 820, top: 1410, rot: 8, bg: t.notePalette[2 % t.notePalette.length] },
+      ].map((p, idx) => (
+        <div
+          key={`peek-${idx}`}
           style={{
-            fontFamily: "Inter",
-            fontSize: 34,
-            fontWeight: 800,
-            color: "#ffffff",
+            position: "absolute",
+            left: p.left,
+            top: p.top,
+            width: 210,
+            height: 190,
+            borderRadius: 12,
+            backgroundColor: p.bg,
+            opacity: 0.42,
+            transform: `rotate(${p.rot}deg)`,
+            display: "flex",
           }}
-        >
-          {`${wishCount} wishes for ${firstName}`}
-        </span>
-      </div>
-    ) : null;
+        />
+      ))
+    : null;
 
   // Notes
-  const notesEls = placed.map((note) => {
-    const tColor = theme.notePalette[note.paletteIndex % theme.notePalette.length];
-    const maxChars = estimateCharsPerLine(tier.wishFontPx, tier.noteW - 60);
+  const notesEls = placed.map((note, idx) => {
+    const tColor = t.notePalette[(idx + note.paletteIndex) % t.notePalette.length];
+    const pinColor = PIN_COLORS[(idx + note.paletteIndex) % PIN_COLORS.length];
+    const maxChars = estimateCharsPerLine(tier.wishFontPx, tier.noteW - 56);
     const wishLines = wrapByChars(note.message, Math.min(tier.maxWishChars, maxChars)).slice(
       0,
       tier.maxWishLines,
     );
     const senderFirst = (note.senderName ?? "").trim().split(/\s+/)[0] || "a friend";
-
     const hasImage = Boolean(note.imageUrl);
     const imageUrl = hasImage ? imageDataUrls.get(note.id) : null;
+    const isNameOnlyMosaic = isMosaicTier && !imageUrl;
+
+    // Alternate gentle tilt so adjacent notes look natural
+    const tilt = note.rot === 0 ? (idx % 2 === 0 ? -3 : 3) : note.rot;
 
     return (
       <div
@@ -262,70 +507,90 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
           top: note.y - tier.noteH / 2,
           width: tier.noteW,
           height: tier.noteH,
-          backgroundColor: tColor,
-          borderRadius: 16,
-          ...(hasImage ? {} : { border: `3px solid ${t.accent}` }),
-          transform: `rotate(${note.rot}deg)`,
-          boxShadow: "0 10px 30px rgba(0,0,0,0.18)",
-          overflow: "hidden",
           display: "flex",
           flexDirection: "column",
+          transform: `rotate(${tilt}deg)`,
         }}
       >
-        {hasImage && imageUrl ? (
-          <>
-            <img
-              src={imageUrl}
-              alt={`Wish photo from ${note.senderName}`}
-              style={{
-                width: "100%",
-                height: "58%",
-                objectFit: "cover",
-                backgroundColor: "#e8e4f0",
-              }}
-            />
-            <div
-              style={{
-                padding: 12,
-                flex: 1,
-                display: "flex",
-                flexDirection: "column",
-                justifyContent: "center",
-              }}
-            >
+        {/* Note paper */}
+        <div
+          style={{
+            width: tier.noteW,
+            height: tier.noteH,
+            backgroundColor: tColor,
+            borderRadius: 14,
+            boxShadow: "0 14px 32px rgba(0,0,0,0.26)",
+            overflow: "hidden",
+            display: "flex",
+            flexDirection: "column",
+            position: "relative",
+          }}
+        >
+          {/* Subtle top paper fold/strip */}
+          <div
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 8,
+              backgroundColor: "rgba(255,255,255,0.28)",
+              display: "flex",
+            }}
+          />
+
+          {hasImage && imageUrl ? (
+            <>
+              <img
+                src={imageUrl}
+                alt={`Wish photo from ${note.senderName}`}
+                style={{
+                  width: "100%",
+                  height: "58%",
+                  objectFit: "cover",
+                  backgroundColor: "#e8e4f0",
+                }}
+              />
               <div
                 style={{
-                  fontFamily: "Inter",
-                  fontSize: tier.wishFontPx,
-                  fontWeight: 700,
-                  color: t.headerText,
-                  lineHeight: 1.25,
-                  overflow: "hidden",
+                  padding: 14,
+                  flex: 1,
                   display: "flex",
                   flexDirection: "column",
+                  justifyContent: "space-between",
                 }}
               >
-                {wishLines.map((l, i) => (
-                  <span key={i}>{l}</span>
-                ))}
+                <div
+                  style={{
+                    fontFamily: "Inter",
+                    fontSize: Math.min(26, tier.wishFontPx),
+                    fontWeight: 700,
+                    color: INK_DARK,
+                    lineHeight: 1.2,
+                    overflow: "hidden",
+                    display: "flex",
+                    flexDirection: "column",
+                  }}
+                >
+                  {wishLines.slice(0, 2).map((l, i) => (
+                    <span key={i}>{l}</span>
+                  ))}
+                </div>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "flex-end",
+                    fontFamily: "Inter",
+                    fontSize: Math.min(22, tier.senderFontPx),
+                    fontWeight: 800,
+                    color: INK_MUTED,
+                  }}
+                >
+                  {`— ${senderFirst}`}
+                </div>
               </div>
-              <div
-                style={{
-                  display: "flex",
-                  marginTop: 8,
-                  fontFamily: "Inter",
-                  fontSize: tier.senderFontPx,
-                  fontWeight: 800,
-                  color: t.subText,
-                  lineHeight: 1.2,
-                }}
-              >
-                {`— ${senderFirst}`}
-              </div>
-            </div>
-          </>
-        ) : (
-          <>
+            </>
+          ) : isNameOnlyMosaic ? (
             <div
               style={{
                 flex: 1,
@@ -333,22 +598,55 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
                 flexDirection: "column",
                 alignItems: "center",
                 justifyContent: "center",
-                padding: 20,
+                padding: 16,
+                position: "relative",
               }}
             >
               <div
                 style={{
+                  display: "flex",
                   fontFamily: "Inter",
-                  fontSize: tier.wishFontPx,
-                  fontWeight: 700,
-                  color: t.headerText,
-                  lineHeight: 1.25,
+                  fontSize: tier.senderFontPx,
+                  fontWeight: 800,
+                  color: INK_DARK,
                   textAlign: "center",
-                  overflow: "hidden",
+                }}
+              >
+                {senderFirst}
+              </div>
+              <svg width="90" height="10" viewBox="0 0 90 10" style={{ marginTop: 6 }}>
+                <path d="M8 6 Q45 1 82 6" stroke={INK_MUTED} strokeWidth="2.5" strokeLinecap="round" fill="none" opacity="0.45" />
+              </svg>
+              <div style={{ position: "absolute", bottom: 14, right: 14, display: "flex", opacity: 0.6 }}>
+                <NoteDoodle index={idx} color={INK_MUTED} />
+              </div>
+            </div>
+          ) : (
+            <div
+              style={{
+                flex: 1,
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "space-between",
+                padding: tier.label === "hero" ? 28 : 18,
+                paddingTop: tier.label === "hero" ? 36 : 26,
+                position: "relative",
+              }}
+            >
+              <div
+                style={{
+                  flex: 1,
                   display: "flex",
                   flexDirection: "column",
                   alignItems: "center",
-                  marginTop: note.message ? 10 : 0,
+                  justifyContent: "center",
+                  fontFamily: "Inter",
+                  fontSize: tier.wishFontPx,
+                  fontWeight: 700,
+                  color: INK_DARK,
+                  lineHeight: 1.24,
+                  textAlign: "center",
+                  overflow: "hidden",
                 }}
               >
                 {wishLines.map((l, i) => (
@@ -358,82 +656,111 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
               <div
                 style={{
                   display: "flex",
-                  justifyContent: "center",
-                  marginTop: 10,
-                  fontFamily: "Inter",
-                  fontSize: tier.senderFontPx,
-                  fontWeight: 800,
-                  color: t.subText,
-                  lineHeight: 1.2,
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  marginTop: 8,
                 }}
               >
-                {`— ${senderFirst}`}
+                <div style={{ display: "flex", opacity: 0.55 }}>
+                  <NoteDoodle index={idx} color={INK_MUTED} />
+                </div>
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "flex-end",
+                    fontFamily: "Inter",
+                    fontSize: tier.senderFontPx,
+                    fontWeight: 800,
+                    color: INK_DARK,
+                    lineHeight: 1.15,
+                  }}
+                >
+                  {`— ${senderFirst}`}
+                  <div style={{ display: "flex", width: 64, height: 2.5, backgroundColor: INK_MUTED, opacity: 0.45, marginTop: 3 }} />
+                </div>
               </div>
             </div>
-          </>
+          )}
+        </div>
+
+        {/* Pin or masking tape hardware on top of note */}
+        {usePushpins ? (
+          <div
+            style={{
+              position: "absolute",
+              top: -12,
+              left: tier.noteW / 2 - 14,
+              width: 28,
+              height: 28,
+              borderRadius: 999,
+              backgroundColor: pinColor,
+              boxShadow: "0 4px 10px rgba(0,0,0,0.32)",
+              border: "2px solid rgba(255,255,255,0.45)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <div
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: 999,
+                backgroundColor: "rgba(255,255,255,0.65)",
+                display: "flex",
+              }}
+            />
+          </div>
+        ) : (
+          <div
+            style={{
+              position: "absolute",
+              top: -12,
+              left: idx % 3 === 0 ? 22 : idx % 3 === 1 ? tier.noteW / 2 - 44 : tier.noteW - 110,
+              width: 88,
+              height: 26,
+              borderRadius: 3,
+              backgroundColor: "rgba(255,255,255,0.46)",
+              transform: `rotate(${idx % 2 === 0 ? -4 : 4}deg)`,
+              boxShadow: "0 2px 6px rgba(0,0,0,0.12)",
+              display: "flex",
+            }}
+          />
         )}
       </div>
     );
   });
 
-  // Names cloud (for N ≥ 40)
-  const namesCloud =
-    wishCount >= 40 && placed.length > 0 ? (
-      <div
-        key="namescloud"
-        style={{
-          position: "absolute",
-          bottom: 230,
-          left: 60,
-          right: 60,
-          display: "flex",
-          flexWrap: "wrap",
-          justifyContent: "center",
-          fontFamily: "Inter",
-          fontSize: 20,
-          color: t.subText,
-          textAlign: "center",
-          lineHeight: 1.4,
-        }}
-      >
-        {placed.map((n, i) => {
-          const first = (n.senderName ?? "").trim().split(/\s+/)[0] || "a friend";
-          return (
-            <span key={i} style={{ margin: "0 6px" }}>
-              {`${first}${i < placed.length - 1 ? " · " : ""}`}
-            </span>
-          );
-        })}
-      </div>
-    ) : null;
-
-  // More-wishes pill
+  // More-wishes pill (when not all wishes fit on the card)
   const morePill =
-    wishCount > tier.drawCapacity ? (
+    remaining > 0 ? (
       <div
         key="morepill"
         style={{
           position: "absolute",
-          bottom: 300,
-          left: W / 2 - 180,
-          width: 360,
-          height: 40,
-          backgroundColor: "rgba(255,255,255,0.15)",
-          borderRadius: 20,
+          bottom: 196,
+          left: W / 2 - 250,
+          width: 500,
+          height: 52,
+          backgroundColor: isDark ? "rgba(10,18,46,0.88)" : "rgba(255,255,255,0.92)",
+          border: `2px solid ${t.accent}`,
+          borderRadius: 999,
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
+          boxShadow: "0 8px 20px rgba(0,0,0,0.22)",
         }}
       >
         <span
           style={{
             fontFamily: "Inter",
-            fontSize: 20,
-            fontWeight: 700,
-            color: t.headerText,
+            fontSize: 23,
+            fontWeight: 800,
+            color: isDark ? "#ffffff" : INK_DARK,
           }}
         >
-          {`+${wishCount - tier.drawCapacity} more wishes on the wall`}
+          {`+${remaining} more wishes on the wall`}
         </span>
       </div>
     ) : null;
@@ -444,40 +771,78 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
       key="footer"
       style={{
         position: "absolute",
-        bottom: 90,
+        bottom: 66,
         left: 60,
         right: 60,
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
-        textAlign: "center",
         fontFamily: "Inter",
       }}
     >
       <div
         style={{
           display: "flex",
-          fontSize: 30,
-          fontWeight: 800,
-          color: t.footerText,
-          marginBottom: 6,
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 12,
         }}
       >
-        bdap
+        <div
+          style={{
+            width: 40,
+            height: 40,
+            borderRadius: 10,
+            backgroundColor: t.accent,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={isDark ? "#07112b" : "#ffffff"} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8" />
+            <path d="M2 21h20" />
+            <path d="M12 7v4" />
+            <path d="M12 4h.01" />
+          </svg>
+        </div>
+        <div
+          style={{
+            display: "flex",
+            fontSize: 38,
+            fontWeight: 800,
+            color: t.footerText,
+            letterSpacing: -0.8,
+          }}
+        >
+          bdap
+        </div>
       </div>
-      <div style={{ display: "flex", fontSize: 18, fontWeight: 500, color: t.subText }}>
-        the birthday app · app.bdap.surf
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          marginTop: 8,
+          gap: 12,
+        }}
+      >
+        <div style={{ display: "flex", width: 42, height: 1.5, backgroundColor: t.subText, opacity: 0.4 }} />
+        <div style={{ display: "flex", fontSize: 19, fontWeight: 500, color: t.subText, opacity: 0.85 }}>
+          the birthday app · app.bdap.surf
+        </div>
+        <div style={{ display: "flex", width: 42, height: 1.5, backgroundColor: t.subText, opacity: 0.4 }} />
       </div>
     </div>
   );
 
   return (
     <div style={bgStyle}>
+      <PosterBackdrop theme={t} />
       {cakeIcon}
       {headerText}
-      {countPill}
+      {peekNotes}
       {notesEls}
-      {namesCloud}
       {morePill}
       {footer}
     </div>
@@ -571,8 +936,8 @@ async function buildPosterResponse(opts: PosterOptions): Promise<Response | null
   }
   await Promise.all(photoPromises);
 
-  const notesAreaTop = 600;
-  const notesAreaBottom = 1620;
+  const notesAreaTop = tier.label === "count" ? 660 : 540;
+  const notesAreaBottom = tier.label === "count" || tier.label === "dense" ? 1630 : 1715;
   const placed = placeNotes(notesToDraw, tier, notesAreaTop, notesAreaBottom);
 
   const input: PosterInput = {
@@ -631,21 +996,12 @@ async function fetchImageAsDataUrl(url: string, cookieHeader?: string): Promise<
 }
 
 export async function POST(request: NextRequest) {
-  if (!hasSupabase) {
-    return NextResponse.json({ error: "Posters aren't set up on this server." }, { status: 500 });
-  }
   if (!isSameSiteOrigin(request)) {
     return NextResponse.json({ error: "Bad origin." }, { status: 403 });
   }
 
-  const supabase = await getServerSupabase();
-  const { data } = await supabase.auth.getUser();
-  const user = data.user;
-  if (!user) {
-    return NextResponse.json({ error: "Sign in again to create a poster." }, { status: 401 });
-  }
-
-  const body = await readJson(request);
+  const isMockMode = process.env.NEXT_PUBLIC_DATA_MODE === "mock" || !hasSupabase;
+  const body = await readJson(request, isMockMode ? 65536 : 4096);
   const celebrationId = typeof body?.celebrationId === "string" ? body.celebrationId : "";
   const themeRaw = typeof body?.theme === "string" ? body.theme : "pastel";
   const theme: PosterThemeId =
@@ -654,52 +1010,95 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid celebration." }, { status: 400 });
   }
 
-  // wall_info enforces membership + access; raised not_found for non-members
-  // or unrevealed walls. We treat any failure as "not available to you".
-  const { data: infoRows, error: infoErr } = await supabase.rpc("wall_info", { p_celebration: celebrationId });
-  if (infoErr || !Array.isArray(infoRows) || infoRows.length === 0) {
-    return NextResponse.json({ error: "This wall isn't available to you yet." }, { status: 403 });
-  }
-  const info = infoRows[0] as Record<string, unknown>;
-  if (!(info as { revealed?: boolean }).revealed) {
-    return NextResponse.json({ error: "This wall hasn't been revealed yet." }, { status: 403 });
-  }
+  let wishes: Wish[];
+  let wishCount: number;
+  let firstName: string;
+  let roomName: string;
+  let roomId: string;
 
-  // wall_wishes returns only wishes visible to the caller (excludes other
-  // people's private wishes unless the caller is the birthday person).
-  const { data: wishRows, error: wishErr } = await supabase.rpc("wall_wishes", { p_celebration: celebrationId });
-  if (wishErr) {
-    return NextResponse.json({ error: "Couldn't load wishes for the poster." }, { status: 500 });
-  }
-
-  const wishes = ((wishRows as unknown[]) ?? []).map((w) => {
-    const row = w as Record<string, unknown>;
-    let imageUrl = (row.image_url as string | undefined) ?? null;
-    // Resolve storage/proxy URLs to absolute so the poster renderer can fetch them.
-    if (imageUrl && imageUrl.startsWith("/media/")) {
-      imageUrl = `${request.nextUrl.origin}${imageUrl}`;
+  if (isMockMode) {
+    const mw = body?.mockWall as Record<string, unknown> | undefined;
+    if (!mw || !mw.revealed) {
+      return NextResponse.json({ error: "This wall hasn't been revealed yet." }, { status: 403 });
     }
-    return {
-      id: String(row.id),
-      celebrationId,
-      authorId: String(row.author_id),
-      authorName: String(row.author_name ?? "A friend"),
-      message: String(row.message ?? ""),
-      imageUrl,
-      isPrivate: Boolean(row.is_private),
-      color: (row.color as "sun" | "pink" | "mint" | "sky" | "white") ?? "sun",
-      x: Number(row.x ?? 0),
-      y: Number(row.y ?? 0),
-      rotation: Number(row.rotation ?? 0),
-      createdAt: String(row.created_at ?? new Date().toISOString()),
-      mine: String(row.author_id) === user.id,
-    };
-  });
+    const rawWishes = Array.isArray(mw.wishes) ? mw.wishes : [];
+    wishes = rawWishes.map((w, idx) => {
+      const row = w as Record<string, unknown>;
+      return {
+        id: String(row.id ?? `mock-${idx}`),
+        celebrationId,
+        authorId: String(row.authorId ?? "mock-user"),
+        authorName: String(row.authorName ?? "A friend"),
+        message: String(row.message ?? ""),
+        imageUrl: typeof row.imageUrl === "string" ? row.imageUrl : null,
+        isPrivate: Boolean(row.isPrivate),
+        color: (row.color as Wish["color"]) ?? "sun",
+        x: Number(row.x ?? 0),
+        y: Number(row.y ?? 0),
+        rotation: Number(row.rotation ?? 0),
+        createdAt: String(row.createdAt ?? new Date().toISOString()),
+        mine: Boolean(row.mine),
+      };
+    });
+    wishCount = Number(mw.wishCount ?? wishes.length);
+    firstName = String(mw.firstName ?? "").split(" ")[0] || "Friend";
+    roomName = String(mw.roomName ?? "Your room");
+    roomId = String(mw.roomId ?? "");
+  } else {
+    const supabase = await getServerSupabase();
+    const { data } = await supabase.auth.getUser();
+    const user = data.user;
+    if (!user) {
+      return NextResponse.json({ error: "Sign in again to create a poster." }, { status: 401 });
+    }
 
-  const wishCount = Number(info.wish_count ?? wishes.length);
-  const firstName = String(info.birthday_name ?? "").split(" ")[0] || "Friend";
-  const roomName = String(info.room_name ?? "");
-  const roomId = String(info.room_id ?? "");
+    // wall_info enforces membership + access; raised not_found for non-members
+    // or unrevealed walls. We treat any failure as "not available to you".
+    const { data: infoRows, error: infoErr } = await supabase.rpc("wall_info", { p_celebration: celebrationId });
+    if (infoErr || !Array.isArray(infoRows) || infoRows.length === 0) {
+      return NextResponse.json({ error: "This wall isn't available to you yet." }, { status: 403 });
+    }
+    const info = infoRows[0] as Record<string, unknown>;
+    if (!(info as { revealed?: boolean }).revealed) {
+      return NextResponse.json({ error: "This wall hasn't been revealed yet." }, { status: 403 });
+    }
+
+    // wall_wishes returns only wishes visible to the caller (excludes other
+    // people's private wishes unless the caller is the birthday person).
+    const { data: wishRows, error: wishErr } = await supabase.rpc("wall_wishes", { p_celebration: celebrationId });
+    if (wishErr) {
+      return NextResponse.json({ error: "Couldn't load wishes for the poster." }, { status: 500 });
+    }
+
+    wishes = ((wishRows as unknown[]) ?? []).map((w) => {
+      const row = w as Record<string, unknown>;
+      let imageUrl = (row.image_url as string | undefined) ?? null;
+      // Resolve storage/proxy URLs to absolute so the poster renderer can fetch them.
+      if (imageUrl && imageUrl.startsWith("/media/")) {
+        imageUrl = `${request.nextUrl.origin}${imageUrl}`;
+      }
+      return {
+        id: String(row.id),
+        celebrationId,
+        authorId: String(row.author_id),
+        authorName: String(row.author_name ?? "A friend"),
+        message: String(row.message ?? ""),
+        imageUrl,
+        isPrivate: Boolean(row.is_private),
+        color: (row.color as "sun" | "pink" | "mint" | "sky" | "white") ?? "sun",
+        x: Number(row.x ?? 0),
+        y: Number(row.y ?? 0),
+        rotation: Number(row.rotation ?? 0),
+        createdAt: String(row.created_at ?? new Date().toISOString()),
+        mine: String(row.author_id) === user.id,
+      };
+    });
+
+    wishCount = Number(info.wish_count ?? wishes.length);
+    firstName = String(info.birthday_name ?? "").split(" ")[0] || "Friend";
+    roomName = String(info.room_name ?? "");
+    roomId = String(info.room_id ?? "");
+  }
 
   // Check cache first
   const key = cacheKey(celebrationId, theme, wishes.map((w) => ({ id: w.id, message: w.message })));

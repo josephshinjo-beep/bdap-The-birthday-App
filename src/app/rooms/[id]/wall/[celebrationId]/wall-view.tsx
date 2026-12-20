@@ -335,7 +335,7 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
       {!isMe && viewMode === "board" && (
         <Composer celebrationId={info.celebrationId} firstName={first!} onAdded={reload} limitReached={Boolean(myWish)} />
       )}
-      <SharePoster celebrationId={info.celebrationId} wall={info} open={posterOpen} onClose={() => setPosterOpen(false)} />
+      <SharePoster celebrationId={info.celebrationId} wall={info} wishes={wishes} open={posterOpen} onClose={() => setPosterOpen(false)} />
     </Page>
   );
 }

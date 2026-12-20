@@ -36,63 +36,63 @@ export interface PosterThemeDef {
 export const POSTER_THEMES: Record<PosterThemeId, PosterThemeDef> = {
   "minimal-noir": {
     id: "minimal-noir",
-    label: "Minimal Noir",
-    bg: "#0a0a0f",
-    headerText: "#f5f5f0",
-    subText: "#b8b4c4",
-    notePalette: ["#2d2d3a", "#3a3a4a", "#4a4a5a", "#5a5a6a"],
-    accent: "#d4af37",
-    footerText: "#d4af37",
+    label: "Midnight Gold",
+    bg: "#07112b",
+    headerText: "#f4cb66",
+    subText: "#dce2f0",
+    notePalette: ["#ffe47a", "#ffb7cf", "#a6ebd4", "#d3b8ff"],
+    accent: "#f2c14e",
+    footerText: "#ffffff",
   },
   dreamscape: {
     id: "dreamscape",
     label: "Dreamscape",
-    bg: "#1a0b2e",
-    headerText: "#ffe6ff",
-    subText: "#c8a0e8",
-    notePalette: ["#4a1c6b", "#6a2c9a", "#8a3cc8", "#aa4ce8"],
-    accent: "#ff85e1",
-    footerText: "#ff85e1",
+    bg: "#1f1548",
+    headerText: "#ffffff",
+    subText: "#e8dcff",
+    notePalette: ["#ffb7cf", "#ffe47a", "#b4ebd6", "#d4b8ff", "#b3dcff", "#ffd0a6"],
+    accent: "#ff99b8",
+    footerText: "#ffffff",
   },
   pastel: {
     id: "pastel",
     label: "Pastel",
-    bg: "#fff6e9",
-    headerText: "#24184a",
-    subText: "#6b6385",
-    notePalette: ["#ffe3ea", "#d8f6ee", "#dfe9ff", "#fff1b8"],
-    accent: "#ff4d6d",
-    footerText: "#24184a",
+    bg: "#fdf6ec",
+    headerText: "#7b4397",
+    subText: "#5a4a78",
+    notePalette: ["#ffb9ce", "#d6bfff", "#ffe78c", "#b8eed8", "#ffd4b2", "#b7dcff"],
+    accent: "#e85d92",
+    footerText: "#45296b",
   },
   "pixel-party": {
     id: "pixel-party",
     label: "Pixel Party",
-    bg: "#1a1a2e",
-    headerText: "#ff4d6d",
-    subText: "#ffb020",
-    notePalette: ["#ff4d6d", "#ffb020", "#12b886", "#7c5cff"],
+    bg: "#141630",
+    headerText: "#ff6b8b",
+    subText: "#ffe082",
+    notePalette: ["#ffe47a", "#ffb7cf", "#a6ebd4", "#c5b8ff"],
     accent: "#7c5cff",
-    footerText: "#ff4d6d",
+    footerText: "#ffffff",
   },
   "comic-vibes": {
     id: "comic-vibes",
     label: "Comic Vibes",
     bg: "#ff4d6d",
     headerText: "#ffffff",
-    subText: "#ffe3ea",
-    notePalette: ["#7c5cff", "#12b886", "#ffb020", "#ffffff"],
-    accent: "#ffffff",
+    subText: "#fff0f3",
+    notePalette: ["#fff199", "#b7f0dd", "#c7dbff", "#ffd2e2"],
+    accent: "#ffe066",
     footerText: "#ffffff",
   },
   "nature-sketch": {
     id: "nature-sketch",
     label: "Nature Sketch",
-    bg: "#f0f4e8",
-    headerText: "#2d4a3e",
-    subText: "#5d7a6d",
-    notePalette: ["#d8f6ee", "#e8f0e4", "#c9e4ca", "#b8d8a8"],
-    accent: "#12b886",
-    footerText: "#2d4a3e",
+    bg: "#f2f6ea",
+    headerText: "#1f4739",
+    subText: "#4d7062",
+    notePalette: ["#d6f4e4", "#fff0b3", "#e1edd2", "#d0e8f2"],
+    accent: "#16a374",
+    footerText: "#1f4739",
   },
 };
 
@@ -287,36 +287,36 @@ export function tierForN(n: number): TierSpec | null {
   if (n === 0) return null;
   if (n <= 4) {
     return {
-      minN: 1, maxN: 4, noteW: 430, noteH: 430, wishFontPx: 44, senderFontPx: 30,
-      maxWishChars: 90, maxWishLines: 5, drawCapacity: n, cols: 2,
+      minN: 1, maxN: 4, noteW: 440, noteH: 430, wishFontPx: 44, senderFontPx: 30,
+      maxWishChars: 84, maxWishLines: 4, drawCapacity: n, cols: 2,
       label: "hero",
     };
   }
   if (n <= 9) {
     return {
-      minN: 5, maxN: 9, noteW: 400, noteH: 340, wishFontPx: 36, senderFontPx: 26,
-      maxWishChars: 60, maxWishLines: 4, drawCapacity: n, cols: 2,
+      minN: 5, maxN: 9, noteW: 306, noteH: 306, wishFontPx: 25, senderFontPx: 22,
+      maxWishChars: 75, maxWishLines: 5, drawCapacity: n, cols: 3,
       label: "medium",
     };
   }
   if (n <= 19) {
     return {
-      minN: 10, maxN: 19, noteW: 310, noteH: 280, wishFontPx: 30, senderFontPx: 24,
-      maxWishChars: 40, maxWishLines: 3, drawCapacity: n, cols: 3,
+      minN: 10, maxN: 19, noteW: 228, noteH: 232, wishFontPx: 22, senderFontPx: 38,
+      maxWishChars: 30, maxWishLines: 2, drawCapacity: n, cols: 4,
       label: "mosaic",
     };
   }
   if (n <= 39) {
     return {
-      minN: 20, maxN: 39, noteW: 250, noteH: 230, wishFontPx: 26, senderFontPx: 22,
-      maxWishChars: 28, maxWishLines: 2, drawCapacity: 20, cols: 4,
+      minN: 20, maxN: 39, noteW: 228, noteH: 214, wishFontPx: 22, senderFontPx: 20,
+      maxWishChars: 28, maxWishLines: 2, drawCapacity: 16, cols: 4,
       label: "dense",
     };
   }
   // N >= 40
   return {
-    minN: 40, maxN: 999, noteW: 220, noteH: 200, wishFontPx: 26, senderFontPx: 22,
-    maxWishChars: 24, maxWishLines: 2, drawCapacity: 12, cols: 4,
+    minN: 40, maxN: 999, noteW: 294, noteH: 230, wishFontPx: 22, senderFontPx: 20,
+    maxWishChars: 54, maxWishLines: 4, drawCapacity: 12, cols: 3,
     label: "count",
   };
 }
@@ -334,8 +334,7 @@ export interface PlacedNote extends PosterNote {
 
 /**
  * Compute positions for notes within a tier.
- * Overlap ≤ ~25% of note area, sender name zone always visible.
- * Returns placed notes that fit vertically in the notes area.
+ * Rows are centered horizontally so odd counts (e.g., 3, 5, 8, 15) stay balanced.
  */
 export function placeNotes(
   notes: PosterNote[],
@@ -345,24 +344,29 @@ export function placeNotes(
 ): PlacedNote[] {
   const { noteW, noteH, cols, drawCapacity } = tier;
   const toDraw = notes.slice(0, drawCapacity);
-  const areaW = W - 120; // margins
+  const areaW = W - 96; // 48px outer margins
   const areaH = notesAreaBottom - notesAreaTop;
   const placed: PlacedNote[] = [];
 
-  // Simple grid with deterministic jitter + rotation-based overlap
   const rows = Math.ceil(toDraw.length / cols);
-  const cellW = areaW / cols;
-  const cellH = areaH / rows;
+  const rowStep = Math.min(noteH + 22, areaH / Math.max(1, rows));
+  const totalBlockH = rows * rowStep;
+  const startY = notesAreaTop + Math.max(0, (areaH - totalBlockH) / 2);
 
   toDraw.forEach((note, i) => {
     const col = i % cols;
     const row = Math.floor(i / cols);
-    const cx = 60 + col * cellW + cellW / 2;
-    const cy = notesAreaTop + row * cellH + cellH / 2;
+    const itemsInRow = Math.min(cols, toDraw.length - row * cols);
+    const gapX = Math.min(24, Math.max(10, (areaW - itemsInRow * noteW) / Math.max(1, itemsInRow)));
+    const rowW = itemsInRow * noteW + (itemsInRow - 1) * gapX;
+    const rowStartX = (W - rowW) / 2;
 
-    // Deterministic jitter from hash (small, so overlap stays ≤ ~25%)
-    const jitterX = (hashString(note.id + "x") % 40) - 20;
-    const jitterY = (hashString(note.id + "y") % 40) - 20;
+    const cx = rowStartX + col * (noteW + gapX) + noteW / 2;
+    const cy = startY + row * rowStep + rowStep / 2;
+
+    // Gentle deterministic jitter so notes look naturally pinned without clipping
+    const jitterX = (hashString(note.id + "x") % 18) - 9;
+    const jitterY = (hashString(note.id + "y") % 18) - 9;
 
     placed.push({
       ...note,

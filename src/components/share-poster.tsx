@@ -6,18 +6,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DownloadIcon, ShareIcon } from "@/components/icons";
 import { EmptyState, ErrorNote, Loading } from "@/components/ui";
+import { dataMode } from "@/lib/data";
 import { shareStoryCard, downloadBlob } from "@/lib/share-card";
 import { POSTER_THEMES, type PosterThemeId } from "@/lib/poster-card";
-import type { WallInfo } from "@/lib/types";
+import type { WallInfo, Wish } from "@/lib/types";
 
 export interface SharePosterProps {
   celebrationId: string;
   wall: WallInfo;
+  wishes?: Wish[];
   open: boolean;
   onClose: () => void;
 }
 
-export function SharePoster({ celebrationId, wall, open, onClose }: SharePosterProps) {
+export function SharePoster({ celebrationId, wall, wishes, open, onClose }: SharePosterProps) {
   const [theme, setTheme] = useState<PosterThemeId>("pastel");
   const [posterBlob, setPosterBlob] = useState<Blob | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -43,10 +45,26 @@ export function SharePoster({ celebrationId, wall, open, onClose }: SharePosterP
     setPosterBlob(null);
 
     try {
+      const payload =
+        dataMode === "mock"
+          ? {
+              celebrationId,
+              theme: t,
+              mockWall: {
+                firstName,
+                roomName: wall.roomName,
+                roomId: wall.roomId,
+                wishCount: wall.wishCount,
+                revealed: wall.revealed,
+                wishes: wishes ?? [],
+              },
+            }
+          : { celebrationId, theme: t };
+
       const res = await fetch(`/api/wall/${celebrationId}/poster`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ celebrationId, theme: t }),
+        body: JSON.stringify(payload),
         signal,
       });
       if (!res.ok) {
@@ -65,7 +83,7 @@ export function SharePoster({ celebrationId, wall, open, onClose }: SharePosterP
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
-  }, [celebrationId]);
+  }, [celebrationId, firstName, wall.revealed, wall.roomId, wall.roomName, wall.wishCount, wishes]);
 
   const themeOptions = useMemo(() => Object.values(POSTER_THEMES), []);
 
