@@ -4,7 +4,6 @@ import { Avatar, ErrorNote } from "@/components/ui";
 import { data } from "@/lib/data";
 import { compressImage } from "@/lib/image";
 import { detectImageType } from "@/lib/image-bytes";
-import type { BannerThemeId } from "@/lib/member-banners";
 
 const VIEW_PX = 224;
 const EXPORT_PX = 512;
@@ -76,12 +75,13 @@ export function AvatarEditor({
   name,
   url,
   onChange,
-  bannerTheme,
+  fill = false,
 }: {
   name: string;
   url: string | null;
   onChange: () => Promise<void>;
-  bannerTheme?: BannerThemeId | null;
+  /** Fill the containing box (used on the profile banner disc) instead of a fixed 64px. */
+  fill?: boolean;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const previewRef = useRef<HTMLCanvasElement>(null);
@@ -306,16 +306,16 @@ export function AvatarEditor({
 
       <button
         type="button"
-        className="group relative shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-plum"
+        className={`group relative shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-plum ${fill ? "block h-full w-full" : ""}`}
         aria-label="Edit profile photo"
         aria-haspopup="dialog"
         disabled={busy}
         onClick={openMenu}
       >
-        <Avatar name={name} url={url} size={64} bannerTheme={bannerTheme} />
+        <Avatar name={name} url={url} size={64} fill={fill} />
         <span
           aria-hidden="true"
-          className="absolute -bottom-0.5 -right-0.5 grid h-6 w-6 place-items-center rounded-full border-2 border-surface bg-plum text-on-plum shadow-sm transition group-hover:scale-105"
+          className={`absolute -bottom-0.5 -right-0.5 grid ${fill ? "h-5 w-5" : "h-6 w-6"} place-items-center rounded-full border-2 border-surface bg-plum text-on-plum shadow-sm transition group-hover:scale-105`}
         >
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
             <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
@@ -435,7 +435,7 @@ export function AvatarEditor({
                 </>
               ) : (
                 <div className="flex w-full flex-col items-center gap-4 py-2">
-                  <Avatar name={name} url={url} size={104} bannerTheme={bannerTheme} />
+                  <Avatar name={name} url={url} size={104} />
                   <div className="flex flex-wrap justify-center gap-2">
                     <button
                       type="button"

@@ -133,7 +133,7 @@ export function initials(name: string) {
 }
 
 /** Round avatar with initials (falls back cleanly if an external or expired photo fails to load). */
-export function Avatar({ name, url, size = 36, bannerTheme }: { name: string; url?: string | null; size?: number; bannerTheme?: BannerThemeId | null }) {
+export function Avatar({ name, url, size = 36, bannerTheme, fill = false }: { name: string; url?: string | null; size?: number; bannerTheme?: BannerThemeId | null; fill?: boolean }) {
   // The service worker caches images cache-first, including opaque
   // cross-origin responses it cannot verify. If a bad copy of a Google
   // avatar ever lands in that cache, every load fails forever. Retry once
@@ -159,7 +159,7 @@ export function Avatar({ name, url, size = 36, bannerTheme }: { name: string; ur
     ) : (
       <span
         aria-hidden="true"
-        className={`inline-flex shrink-0 items-center justify-center rounded-full font-extrabold ${tpl ? "text-white" : "bg-avatar text-plum"}`}
+        className={`inline-flex shrink-0 items-center justify-center rounded-full text-center font-extrabold leading-none ${tpl ? "text-white" : "bg-avatar text-plum"}`}
         style={{ width: "100%", height: "100%", fontSize: size * 0.36, background: tpl ? "#34323e" : undefined }}
       >
         {initials(name)}
@@ -167,25 +167,25 @@ export function Avatar({ name, url, size = 36, bannerTheme }: { name: string; ur
     );
   if (!tpl) {
     return (
-      <span className="inline-flex shrink-0" style={{ width: size, height: size }}>
+      <span className="inline-flex shrink-0" style={{ width: fill ? "100%" : size, height: fill ? "100%" : size }}>
         {inner}
       </span>
     );
   }
-  // Banner artwork is 1536x250 with the avatar disc centred at 7% of its width
-  // and 77% of its height across. Scale it so the disc fills this box, then sit
-  // the photo/initials on the disc — the flame ring stays visible around it.
+  // Banner artwork: the flame ring/disc is centred at 8.7% of the image width
+  // (measured from the artwork files). Scale the image so the ring fills this
+  // box with its centre on the box centre, then sit the photo/initials on it.
   return (
-    <span className="relative inline-flex shrink-0 items-center justify-center overflow-visible" style={{ width: size, height: size }} aria-hidden="true">
+    <span className="relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full" style={{ width: size, height: size }} aria-hidden="true">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={tpl.image}
         alt=""
         decoding="async"
         className="pointer-events-none absolute top-1/2 max-w-none -translate-y-1/2 select-none"
-        style={{ height: "130%", width: "auto", left: "-6%" }}
+        style={{ height: "160%", width: "auto", left: "-11%" }}
       />
-      <span className="relative block" style={{ width: "94%", height: "94%" }}>
+      <span className="relative block" style={{ width: "88%", height: "88%" }}>
         {inner}
       </span>
     </span>
@@ -203,12 +203,15 @@ export function MemberBannerStrip({
   sub,
   bannerTheme,
   heading = false,
+  avatar,
 }: {
   name: string;
   url?: string | null;
   sub?: ReactNode;
   bannerTheme?: BannerThemeId | null;
   heading?: boolean;
+  /** Replaces the disc photo — used on your own profile so the photo editor (with pencil) sits on the disc. */
+  avatar?: ReactNode;
 }) {
   const tpl = getBannerTemplate(bannerTheme);
   const [imgFailed, setImgFailed] = useState(false);
@@ -218,15 +221,17 @@ export function MemberBannerStrip({
     <section aria-label={`Profile banner for ${name}`} className="relative w-full overflow-hidden" style={{ aspectRatio: "1536 / 250" }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={tpl.image} alt="" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
-      <span className="absolute top-1/2 block aspect-square -translate-y-1/2" style={{ left: "1%", height: "74%" }}>
-        {url && !imgFailed ? (
+      {/* No transform here on purpose: a transformed ancestor would trap any
+          fixed-position popup (the photo editor dialog) inside this box. */}
+      <span className="absolute block aspect-square" style={{ left: "2.5%", top: "10.3%", height: "77%" }}>
+        {avatar ?? (url && !imgFailed ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={url} alt="" referrerPolicy="no-referrer" decoding="async" onError={() => setImgFailed(true)} className="h-full w-full rounded-full object-cover" />
         ) : (
-          <span aria-hidden="true" className="flex h-full w-full items-center justify-center rounded-full font-display text-[clamp(13px,4vw,22px)] font-extrabold text-white" style={{ background: "#34323e" }}>
+          <span aria-hidden="true" className="grid h-full w-full place-items-center rounded-full text-center font-display text-[clamp(13px,4vw,22px)] font-extrabold leading-none text-white" style={{ background: "#34323e" }}>
             {initials(name)}
           </span>
-        )}
+        ))}
       </span>
       <span className="absolute top-1/2 min-w-0 -translate-y-1/2" style={{ left: "19%", right: "17%" }}>
         <NameTag className="truncate font-display text-[clamp(15px,4.5vw,24px)] font-extrabold leading-tight text-white">{name}</NameTag>

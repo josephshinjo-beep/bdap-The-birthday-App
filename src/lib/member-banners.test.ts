@@ -45,14 +45,27 @@ describe("member banner templates", () => {
 
 describe("banner gating (mock mirrors the database rule)", () => {
   it("accounts without a banner in the database cannot pick one", async () => {
-    setDemoUser("u-kabir");
+    setDemoUser("u-new");
+    await data.saveProfile({ fullName: "New Student", username: "new.student", dob: "2005-01-01" });
     await expect(data.updateBannerTheme("sakura")).rejects.toMatchObject({ code: "not_allowed" });
   });
 
-  it("members carry no banner by default", async () => {
-    setDemoUser("u-kabir");
+  it("members without a banner carry none", async () => {
+    setDemoUser("u-aarav");
     const members = await data.listMembers("r-cseb");
-    const me = members.find((m) => m.userId === "u-kabir");
-    expect(me?.bannerTheme ?? null).toBeNull();
+    const filler = members.find((m) => m.userId === "u-f0");
+    expect(filler?.bannerTheme ?? null).toBeNull();
+  });
+
+  it("local demo accounts are pre-enabled and can switch templates", async () => {
+    setDemoUser("u-kabir");
+    const before = await data.getSession();
+    expect(before?.profile?.bannerTheme).toBe("ginkgo");
+    await data.updateBannerTheme("sakura");
+    const after = await data.getSession();
+    expect(after?.profile?.bannerTheme).toBe("sakura");
+    const members = await data.listMembers("r-cseb");
+    expect(members.find((m) => m.userId === "u-kabir")?.bannerTheme).toBe("sakura");
+    expect(members.find((m) => m.userId === "u-aarav")?.bannerTheme).toBe("maple");
   });
 });

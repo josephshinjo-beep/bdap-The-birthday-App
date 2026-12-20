@@ -46,7 +46,8 @@ export function Header() {
               </span>
               <NotificationBell />
               <Link href="/me" aria-label="Your profile" className="inline-flex min-h-11 min-w-11 items-center justify-center">
-                <Avatar name={session.profile?.fullName ?? session.suggestedName ?? "You"} url={session.profile?.avatarUrl} size={32} bannerTheme={session.profile?.bannerTheme} />
+                {/* Top-right stays a plain profile icon — no banner on the home/header. */}
+                <Avatar name={session.profile?.fullName ?? session.suggestedName ?? "You"} url={session.profile?.avatarUrl} size={32} />
               </Link>
             </>
           ) : (

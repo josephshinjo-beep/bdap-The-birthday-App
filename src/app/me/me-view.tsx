@@ -38,19 +38,14 @@ function Me({ session }: { session: Session }) {
       <BackLink href="/rooms">My rooms</BackLink>
       <div className="card flex flex-col gap-3.5">
         {p.bannerTheme ? (
-          <>
-            <MemberBannerStrip
-              name={p.fullName}
-              url={p.avatarUrl}
-              bannerTheme={p.bannerTheme}
-              heading
-              sub={<>@{p.username}{session.email && <> · {session.email}</>}</>}
-            />
-            <div className="flex items-center gap-3.5">
-              <AvatarEditor name={p.fullName} url={p.avatarUrl} onChange={refresh} bannerTheme={p.bannerTheme} />
-              <p className="hint">Tap your photo to change it.</p>
-            </div>
-          </>
+          <MemberBannerStrip
+            name={p.fullName}
+            url={p.avatarUrl}
+            bannerTheme={p.bannerTheme}
+            heading
+            sub={<>@{p.username}{session.email && <> · {session.email}</>}</>}
+            avatar={<AvatarEditor name={p.fullName} url={p.avatarUrl} onChange={refresh} fill />}
+          />
         ) : (
           <div className="flex items-center gap-3.5">
             <AvatarEditor name={p.fullName} url={p.avatarUrl} onChange={refresh} />

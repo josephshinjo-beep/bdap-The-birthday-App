@@ -206,9 +206,12 @@ function seed(): Store {
   const today = todayIST();
   const now = new Date().toISOString();
   const profiles: StoredProfile[] = [
-    { id: "u-aarav", fullName: "Aarav Sharma", username: "aarav.s", dob: "2005-03-14", avatarUrl: null },
-    { id: "u-kabir", fullName: "Kabir Mehta", username: "kabir.m", dob: "2005-07-02", avatarUrl: null },
-    { id: "u-riya", fullName: "Riya Kapoor", username: "riya.k", dob: dobFromDate(today), avatarUrl: null },
+    // Local testing only: demo accounts carry a banner so the profile strip,
+    // picker and member-list icons can be tried in mock mode. Real accounts
+    // get one only when profiles.banner_theme is set in the database.
+    { id: "u-aarav", fullName: "Aarav Sharma", username: "aarav.s", dob: "2005-03-14", avatarUrl: null, bannerTheme: "maple" },
+    { id: "u-kabir", fullName: "Kabir Mehta", username: "kabir.m", dob: "2005-07-02", avatarUrl: null, bannerTheme: "ginkgo" },
+    { id: "u-riya", fullName: "Riya Kapoor", username: "riya.k", dob: dobFromDate(today), avatarUrl: null, bannerTheme: "sakura" },
     { id: "u-meera", fullName: "Meera Nair", username: "meera.n", dob: dobFromDate(addDays(today, 5), 2004), avatarUrl: null },
     { id: "u-isha", fullName: "Isha Verma", username: "isha.v", dob: "2005-09-21", avatarUrl: null },
   ];

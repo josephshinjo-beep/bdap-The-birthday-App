@@ -1,12 +1,13 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AuthGate } from "@/components/auth-gate";
 import { CodeTicket } from "@/components/code-ticket";
 import { RoomPlatePicker } from "@/components/room-plate";
 import { UpiFields, ownerOptions, upiDraftValid, type UpiDraft } from "@/components/room-settings";
-import { BackLink, Columns, EmptyState, ErrorNote, Loading, OfflineDetails, Page, SyncBadge, roleLabel } from "@/components/ui";
+import { ChevronIcon } from "@/components/icons";
+import { BackLink, EmptyState, ErrorNote, Loading, OfflineDetails, Page, SyncBadge, roleLabel } from "@/components/ui";
 import { data } from "@/lib/data";
 import { useSyncScope } from "@/lib/offline-outbox";
 import type { RoomPlateThemeId } from "@/lib/room-plates";
@@ -16,9 +17,10 @@ import { useRoomRouteParams } from "@/lib/use-route-params";
 import { isAdminRole, type Member, type Room, type Session, type UpiAccount } from "@/lib/types";
 
 /**
- * Everything that used to crowd the Edit-room page: UPI IDs, the room code,
- * the room plate theme, co-moderators and delete-room. Edit room itself now
- * only holds the room details, with one box linking here.
+ * Payments, code & plate hub. Each option is its own box; tapping one opens
+ * a popup with ONLY that option (no long page with everything). Links like
+ * /manage/extras#plate (from the dashboard / Edit-room box) open the matching
+ * popup straight away.
  */
 export function ExtrasView() {
   return <AuthGate>{(s) => <ExtrasLoader session={s} />}</AuthGate>;
@@ -67,6 +69,20 @@ function ExtrasLoader({ session }: { session: Session }) {
   return <Extras room={room.data} members={members.data ?? []} upis={upis.data ?? []} session={session} reloadUpis={upis.reload} reloadMembers={members.reload} />;
 }
 
+type ExtraTab = "upis" | "code" | "plate" | "comods" | "danger";
+
+const EXTRA_TABS: Record<ExtraTab, { title: string; body: string; danger?: boolean }> = {
+  upis: { title: "UPI IDs", body: "Add, edit, pause or delete the UPI IDs that collect money." },
+  code: { title: "Room code", body: "Copy, share or make a new code if it leaked." },
+  plate: { title: "Room plate", body: "Pick how this room looks on everyone's home screen." },
+  comods: { title: "Co-moderators", body: "Choose who helps run the room, and who decides on your birthday." },
+  danger: { title: "Delete room", body: "Remove the room and everything in it for good.", danger: true },
+};
+
+function isExtraTab(v: string): v is ExtraTab {
+  return v in EXTRA_TABS;
+}
+
 function Extras({
   room,
   members,
@@ -85,6 +101,8 @@ function Extras({
   const [code, setCode] = useState(room.code ?? "");
   const [confirmCode, setConfirmCode] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [openTab, setOpenTab] = useState<ExtraTab | null>(null);
+  const router = useRouter();
   const owners = ownerOptions(members, session.userId);
   const isModerator = room.myRole === "moderator";
   const approvedCount = members.filter((m) => m.status === "approved").length;
@@ -92,6 +110,44 @@ function Extras({
   const perUpi = autoPayersPerUpi(Math.max(1, approvedCount - 1), activeUpiCount);
   const coMods = members.filter((m) => m.status === "approved" && m.role !== "moderator");
   const upisSyncing = useSyncScope(`upis:${room.id}`);
+
+  // Deep links (#upis, #plate, ...) open just that option's popup.
+  useEffect(() => {
+    const fromHash = () => {
+      const h = window.location.hash.slice(1);
+      if (isExtraTab(h)) setOpenTab(h);
+    };
+    fromHash();
+    window.addEventListener("hashchange", fromHash);
+    return () => window.removeEventListener("hashchange", fromHash);
+  }, []);
+
+  // Closing a popup returns to the dashboard Settings page it was opened
+  // from (the Settings tab), not to this hub page.
+  const closeTab = useCallback(() => {
+    setOpenTab(null);
+    router.push(`/rooms/${room.id}/manage?tab=settings`);
+  }, [router, room.id]);
+
+  // Popup behaviour: Escape closes (back to Settings), page behind doesn't scroll.
+  useEffect(() => {
+    if (!openTab) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeTab();
+    };
+    window.addEventListener("keydown", onKey);
+    const prevOverflow = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.documentElement.style.overflow = prevOverflow;
+    };
+  }, [openTab, closeTab]);
+
+  function open(id: ExtraTab) {
+    setOpenTab(id);
+    window.history.replaceState(null, "", `#${id}`);
+  }
 
   async function newCode() {
     try {
@@ -101,6 +157,10 @@ function Extras({
       setError(err instanceof Error ? err.message : "Couldn't make a new code.");
     }
   }
+
+  const options = (Object.keys(EXTRA_TABS) as ExtraTab[]).filter(
+    (id) => (id !== "comods" && id !== "danger") || isModerator,
+  );
 
   return (
     <Page size="wide">
@@ -112,96 +172,138 @@ function Extras({
         </Link>
       </div>
       <p className="hint -mt-1">
-        UPI IDs, room code, room plate, co-moderators and deleting the room live here. Room name, college and
-        reminders are on the <Link href={`/rooms/${room.id}/manage/edit`} className="font-bold text-plum underline underline-offset-2">Edit room</Link> page.
+        Pick an option — it opens on its own, nothing else mixed in. Room name, college and reminders are on the{" "}
+        <Link href={`/rooms/${room.id}/manage/edit`} className="font-bold text-plum underline underline-offset-2">
+          Edit room
+        </Link>{" "}
+        page.
       </p>
       <ErrorNote>{error}</ErrorNote>
 
-      <Columns
-        stickySide={false}
-        main={
-          <>
-            <section aria-labelledby="upis" className="flex flex-col gap-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <h2 id="upis" className="label">
-                  UPI IDs
-                </h2>
-                <SyncBadge active={upisSyncing} label="Syncing UPIs when online" />
+      <div className="grid gap-3.5 sm:grid-cols-2 lg:max-w-3xl">
+        {options.map((id) => {
+          const o = EXTRA_TABS[id];
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => open(id)}
+              className="card pop-in flex items-center justify-between gap-3 text-left transition-colors hover:border-accent"
+            >
+              <span className="min-w-0">
+                <b className={`block font-display text-lg ${o.danger ? "text-danger" : "text-plum"}`}>{o.title}</b>
+                <span className="hint block">{o.body}</span>
+              </span>
+              <ChevronIcon className={`shrink-0 text-2xl ${o.danger ? "text-danger" : "text-muted"}`} />
+            </button>
+          );
+        })}
+      </div>
+
+      {openTab && (
+        <div className="pay-scrim" onClick={closeTab}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={EXTRA_TABS[openTab].title}
+            className="pay-sheet"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex flex-col gap-3 p-5">
+              <div className="flex items-start justify-end">
+                <button
+                  type="button"
+                  aria-label="Close"
+                  className="grid h-9 w-9 place-items-center rounded-full bg-surface-2 text-base font-bold text-plum transition-colors hover:bg-surface"
+                  onClick={closeTab}
+                >
+                  ✕
+                </button>
               </div>
-              <p className="hint -mt-1.5">
-                {activeUpiCount > 0
-                  ? `Payers are divided automatically across active UPI IDs (${perUpi} per UPI ID right now for ${approvedCount} members). Paused IDs get no new payers.`
-                  : "Add 2–3 UPI IDs so no single account hits its limit, and so there's a backup on the owner's own birthday."}
-              </p>
-              {upis.map((u, i) => (
-                <ExistingUpi key={u.id} roomId={room.id} account={u} index={i} owners={owners} onChanged={reloadUpis} />
-              ))}
-              <NewUpi roomId={room.id} owners={owners} index={upis.length} onAdded={reloadUpis} />
-            </section>
 
-            <PlateBox room={room} />
-
-            {isModerator && <DeleteRoom room={room} />}
-          </>
-        }
-        side={
-          <>
-            {isModerator && (
-              <section aria-labelledby="comods" className="card">
-                <h2 id="comods" className="label">
-                  Co-moderators
-                </h2>
-                <p className="hint">Run things when it&apos;s your own birthday. They can let people in, see who paid and edit the room.</p>
-                <ul className="dashed-list mt-1">
-                  {coMods.length === 0 && <li className="py-2.5 a-sub">No other members yet.</li>}
-                  {coMods.map((m) => (
-                    <li key={m.userId} className="flex items-center justify-between gap-2 py-2">
-                      <span className="text-sm font-bold text-ink">
-                        {m.fullName} <span className="font-normal text-muted">· {roleLabel(m.role)}</span>
-                      </span>
-                      <button
-                        type="button"
-                        className="btn-secondary btn-sm"
-                        onClick={async () => {
-                          await data.setMemberRole(room.id, m.userId, m.role === "co_moderator" ? "member" : "co_moderator").catch((e: Error) => setError(e.message));
-                          reloadMembers();
-                        }}
-                      >
-                        {m.role === "co_moderator" ? "Remove co-mod" : "Make co-mod"}
-                      </button>
-                    </li>
+              {openTab === "upis" && (
+                <section aria-labelledby="upis" className="flex flex-col gap-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 id="upis" className="label">
+                      UPI IDs
+                    </h2>
+                    <SyncBadge active={upisSyncing} label="Syncing UPIs when online" />
+                  </div>
+                  <p className="hint -mt-1.5">
+                    {activeUpiCount > 0
+                      ? `Payers are divided automatically across active UPI IDs (${perUpi} per UPI ID right now for ${approvedCount} members). Paused IDs get no new payers.`
+                      : "Add 2–3 UPI IDs so no single account hits its limit, and so there's a backup on the owner's own birthday."}
+                  </p>
+                  {upis.map((u, i) => (
+                    <ExistingUpi key={u.id} roomId={room.id} account={u} index={i} owners={owners} onChanged={reloadUpis} />
                   ))}
-                </ul>
-              </section>
-            )}
+                  <NewUpi roomId={room.id} owners={owners} index={upis.length} onAdded={reloadUpis} />
+                </section>
+              )}
 
-            <section aria-labelledby="code" className="card card-danger flex flex-col gap-2">
-              <h2 id="code" className="label !text-danger">
-                Room code
-              </h2>
-              <p className="text-[13px]">Make a new code if the old one leaked. Members already in stay in.</p>
-              {code && <CodeTicket code={code} roomName={room.name} />}
-              {confirmCode ? (
-                <div className="flex flex-col gap-2">
-                  <p className="text-[13px] font-bold">The old code stops working right away. Make a new one?</p>
-                  <div className="flex gap-2">
-                    <button type="button" className="btn btn-sm" onClick={newCode}>
+              {openTab === "plate" && <PlateBox room={room} />}
+
+              {openTab === "code" && (
+                <section aria-labelledby="code" className="card card-danger flex flex-col gap-2">
+                  <h2 id="code" className="label !text-danger">
+                    Room code
+                  </h2>
+                  <p className="text-[13px]">Make a new code if the old one leaked. Members already in stay in.</p>
+                  {code && <CodeTicket code={code} roomName={room.name} />}
+                  {confirmCode ? (
+                    <div className="flex flex-col gap-2">
+                      <p className="text-[13px] font-bold">The old code stops working right away. Make a new one?</p>
+                      <div className="flex gap-2">
+                        <button type="button" className="btn btn-sm" onClick={newCode}>
+                          Make a new code
+                        </button>
+                        <button type="button" className="btn-secondary btn-sm" onClick={() => setConfirmCode(false)}>
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button type="button" className="btn-secondary btn-sm self-start" onClick={() => setConfirmCode(true)}>
                       Make a new code
                     </button>
-                    <button type="button" className="btn-secondary btn-sm" onClick={() => setConfirmCode(false)}>
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <button type="button" className="btn-secondary btn-sm self-start" onClick={() => setConfirmCode(true)}>
-                  Make a new code
-                </button>
+                  )}
+                </section>
               )}
-            </section>
-          </>
-        }
-      />
+
+              {openTab === "comods" && isModerator && (
+                <section aria-labelledby="comods" className="card">
+                  <h2 id="comods" className="label">
+                    Co-moderators
+                  </h2>
+                  <p className="hint">Run things when it&apos;s your own birthday. They can let people in, see who paid and edit the room.</p>
+                  <ul className="dashed-list mt-1">
+                    {coMods.length === 0 && <li className="py-2.5 a-sub">No other members yet.</li>}
+                    {coMods.map((m) => (
+                      <li key={m.userId} className="flex items-center justify-between gap-2 py-2">
+                        <span className="text-sm font-bold text-ink">
+                          {m.fullName} <span className="font-normal text-muted">· {roleLabel(m.role)}</span>
+                        </span>
+                        <button
+                          type="button"
+                          className="btn-secondary btn-sm"
+                          onClick={async () => {
+                            await data.setMemberRole(room.id, m.userId, m.role === "co_moderator" ? "member" : "co_moderator").catch((e: Error) => setError(e.message));
+                            reloadMembers();
+                          }}
+                        >
+                          {m.role === "co_moderator" ? "Remove co-mod" : "Make co-mod"}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+
+              {openTab === "danger" && isModerator && <DeleteRoom room={room} />}
+            </div>
+          </div>
+        </div>
+      )}
     </Page>
   );
 }
