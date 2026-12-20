@@ -226,11 +226,22 @@ export function MemberBannerStrip({
   if (compact) {
     return (
       <section aria-label={`Profile banner for ${name}`} className="relative my-0.5 h-14 w-full">
-        {/* Banner pill (48px tall) offset slightly right so the 62px flame-ring avatar pops outside on top, bottom, and left. */}
-        <div className="absolute inset-y-1 left-2.5 right-0 overflow-hidden rounded-full bg-[#211924]">
-          {/* Stretched middle fill + un-stretched right cap so branch/moon art stays crisp at any width; PNG pill fills 66% height so 150% height crops transparent top/bottom padding. */}
+        {/* Banner pill (48px tall); the 62px flame-ring avatar pops outside on top, bottom, and left. */}
+        <div className="absolute inset-y-1 left-0 right-0 overflow-hidden rounded-full bg-[#211924]">
+          {/* Stretched middle fill + un-stretched right cap so branch/moon art stays crisp at any width; PNG pill fills 66% height so 150% height crops transparent top/bottom padding.
+              The fill's own flame disc (left ~14% of the artwork) is masked out entirely — the separate
+              62px flame-ring avatar on top is the only ring shown, at any row width. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={tpl.image} alt="" decoding="async" className="absolute -top-1/4 left-0 h-[150%] w-full object-fill" />
+          <img
+            src={tpl.image}
+            alt=""
+            decoding="async"
+            className="absolute -top-1/4 left-0 h-[150%] w-full object-fill"
+            style={{
+              maskImage: "linear-gradient(to right, transparent 0%, transparent 13%, black 21%)",
+              WebkitMaskImage: "linear-gradient(to right, transparent 0%, transparent 13%, black 21%)",
+            }}
+          />
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={tpl.image}
@@ -243,7 +254,7 @@ export function MemberBannerStrip({
             }}
           />
           {/* Cover the stretched left ring of the middle fill with the smooth dark gradient from the left side of the banner. */}
-          <div className="absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-[#211924] via-[#211924]/90 to-transparent" />
+          <div className="absolute inset-y-0 left-0 w-[22%] bg-gradient-to-r from-[#211924] via-[#211924]/90 to-transparent" />
         </div>
         {/* Cropped flame-ring circle (62px) protruding outside the 48px banner pill, perfectly circling the 48px profile disc. */}
         <span className="absolute -left-0.5 top-1/2 z-10 block h-[62px] w-[62px] -translate-y-1/2 overflow-hidden rounded-full bg-[#211924]">
