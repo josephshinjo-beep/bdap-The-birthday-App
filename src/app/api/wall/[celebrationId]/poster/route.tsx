@@ -184,24 +184,26 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
       <div
         style={{
           display: "flex",
+          justifyContent: "center",
           fontSize: 72,
           fontWeight: 800,
           lineHeight: 1.05,
           marginBottom: 14,
         }}
       >
-        Happy Birthday {escapeHtml(firstName)}!
+        {`Happy Birthday ${firstName}!`}
       </div>
       <div
         style={{
           display: "flex",
+          justifyContent: "center",
           fontSize: 34,
           fontWeight: 500,
           color: t.subText,
           lineHeight: 1.3,
         }}
       >
-        From {escapeHtml(roomName)} · {wishCount} {wishCount === 1 ? "note" : "notes"} on the wall
+        {`From ${roomName} · ${wishCount} ${wishCount === 1 ? "note" : "notes"} on the wall`}
       </div>
     </div>
   );
@@ -233,7 +235,7 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
             color: "#ffffff",
           }}
         >
-          {wishCount} wishes for {escapeHtml(firstName)}
+          {`${wishCount} wishes for ${firstName}`}
         </span>
       </div>
     ) : null;
@@ -274,7 +276,7 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
           <>
             <img
               src={imageUrl}
-              alt={escapeHtml(`Wish photo from ${note.senderName}`)}
+              alt={`Wish photo from ${note.senderName}`}
               style={{
                 width: "100%",
                 height: "58%",
@@ -304,11 +306,12 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
                 }}
               >
                 {wishLines.map((l, i) => (
-                  <span key={i}>{escapeHtml(l)}</span>
+                  <span key={i}>{l}</span>
                 ))}
               </div>
               <div
                 style={{
+                  display: "flex",
                   marginTop: 8,
                   fontFamily: "Inter",
                   fontSize: tier.senderFontPx,
@@ -317,7 +320,7 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
                   lineHeight: 1.2,
                 }}
               >
-                — {escapeHtml(senderFirst)}
+                {`— ${senderFirst}`}
               </div>
             </div>
           </>
@@ -349,11 +352,13 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
                 }}
               >
                 {wishLines.map((l, i) => (
-                  <span key={i}>{escapeHtml(l)}</span>
+                  <span key={i}>{l}</span>
                 ))}
               </div>
               <div
                 style={{
+                  display: "flex",
+                  justifyContent: "center",
                   marginTop: 10,
                   fontFamily: "Inter",
                   fontSize: tier.senderFontPx,
@@ -362,7 +367,7 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
                   lineHeight: 1.2,
                 }}
               >
-                — {escapeHtml(senderFirst)}
+                {`— ${senderFirst}`}
               </div>
             </div>
           </>
@@ -395,7 +400,7 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
           const first = (n.senderName ?? "").trim().split(/\s+/)[0] || "a friend";
           return (
             <span key={i} style={{ margin: "0 6px" }}>
-              {escapeHtml(first)}{i < placed.length - 1 ? " · " : ""}
+              {`${first}${i < placed.length - 1 ? " · " : ""}`}
             </span>
           );
         })}
@@ -428,7 +433,7 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
             color: t.headerText,
           }}
         >
-          +{wishCount - tier.drawCapacity} more wishes on the wall
+          {`+${wishCount - tier.drawCapacity} more wishes on the wall`}
         </span>
       </div>
     ) : null;
@@ -516,15 +521,6 @@ function estimateCharsPerLine(fontSizePx: number, boxWidthPx: number): number {
   return Math.max(1, Math.floor(boxWidthPx / (fontSizePx * 0.55)));
 }
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
-}
-
 // ---------------------------------------------------------------------------
 // Main entry: build ImageResponse
 // ---------------------------------------------------------------------------
@@ -538,6 +534,8 @@ interface PosterOptions {
   wishCount: number;
   wishes: Wish[];
   revealed: boolean;
+  cookieHeader?: string;
+  sameOrigin?: string;
 }
 
 /**
@@ -562,7 +560,8 @@ async function buildPosterResponse(opts: PosterOptions): Promise<Response | null
     photoPromises.push(
       (async () => {
         try {
-          const dataUrl = await fetchImageAsDataUrl(imageUrl);
+          const sendCookie = opts.sameOrigin && imageUrl.startsWith(opts.sameOrigin) ? opts.cookieHeader : undefined;
+          const dataUrl = await fetchImageAsDataUrl(imageUrl, sendCookie);
           if (dataUrl) imageDataUrls.set(note.id, dataUrl);
         } catch {
           // skip photo on failure
@@ -615,9 +614,12 @@ async function buildPosterResponse(opts: PosterOptions): Promise<Response | null
  * Fetch an image URL and convert to a data URL (for Satori embedding).
  * Returns null on failure.
  */
-async function fetchImageAsDataUrl(url: string): Promise<string | null> {
+async function fetchImageAsDataUrl(url: string, cookieHeader?: string): Promise<string | null> {
   try {
-    const res = await fetch(url, { cache: "no-store" });
+    const res = await fetch(url, {
+      cache: "no-store",
+      ...(cookieHeader ? { headers: { cookie: cookieHeader } } : {}),
+    });
     if (!res.ok || !res.body) return null;
     const ab = await res.arrayBuffer();
     const ct = res.headers.get("content-type") ?? "image/png";
@@ -725,6 +727,8 @@ export async function POST(request: NextRequest) {
       wishCount,
       wishes,
       revealed: true,
+      cookieHeader: request.headers.get("cookie") ?? undefined,
+      sameOrigin: request.nextUrl.origin,
     });
 
     if (!response) {

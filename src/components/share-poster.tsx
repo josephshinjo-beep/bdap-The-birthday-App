@@ -23,6 +23,7 @@ export function SharePoster({ celebrationId, wall, open, onClose }: SharePosterP
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
   const revokeRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
@@ -34,7 +35,7 @@ export function SharePoster({ celebrationId, wall, open, onClose }: SharePosterP
   const firstName = wall.birthdayName.split(" ")[0];
   const wishCount = wall.wishCount;
 
-  const generatePoster = useCallback(async (t: PosterThemeId) => {
+  const generatePoster = useCallback(async (t: PosterThemeId, signal?: AbortSignal) => {
     setLoading(true);
     setError(null);
     if (revokeRef.current) revokeRef.current();
@@ -46,35 +47,34 @@ export function SharePoster({ celebrationId, wall, open, onClose }: SharePosterP
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ celebrationId, theme: t }),
+        signal,
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({ error: "Unknown error" }));
         throw new Error(err.error || "Couldn't generate poster.");
       }
       const blob = await res.blob();
+      if (signal?.aborted) return;
       setPosterBlob(blob);
       const url = URL.createObjectURL(blob);
       revokeRef.current = () => URL.revokeObjectURL(url);
       setPreviewUrl(url);
-      setTheme(t);
     } catch (e) {
+      if (signal?.aborted) return;
       setError(e instanceof Error ? e.message : "Couldn't generate poster.");
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [celebrationId]);
 
   const themeOptions = useMemo(() => Object.values(POSTER_THEMES), []);
 
-  // Auto-generate poster when dialog opens. The effect is always registered
-  // (not conditional) and guards on `open` inside its body.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => {
-    if (!open) return;
-    if (wishCount === 0) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    generatePoster(theme);
-  }, [open, theme, generatePoster, wishCount]);
+    if (!open || wishCount === 0) return;
+    const ctrl = new AbortController();
+    void generatePoster(theme, ctrl.signal);
+    return () => ctrl.abort();
+  }, [open, theme, retryTick, generatePoster, wishCount]);
 
   if (!open) return null;
 
@@ -117,7 +117,7 @@ export function SharePoster({ celebrationId, wall, open, onClose }: SharePosterP
             ✕
           </button>
           <h2 className="font-display text-xl font-extrabold text-plum">
-            {escapeHtml(firstName)}’s birthday poster
+            {firstName}’s birthday poster
           </h2>
         </div>
 
@@ -135,7 +135,7 @@ export function SharePoster({ celebrationId, wall, open, onClose }: SharePosterP
                   <button
                     key={t.id}
                     type="button"
-                    onClick={() => generatePoster(t.id)}
+                    onClick={() => setTheme(t.id)}
                     aria-pressed={theme === t.id}
                     className={`flex flex-col items-center gap-1.5 shrink-0 w-24 rounded-xl border p-2 transition-colors ${
                       theme === t.id
@@ -144,7 +144,7 @@ export function SharePoster({ celebrationId, wall, open, onClose }: SharePosterP
                     }`}
                   >
                     <div
-                      className="w-16 h-16 rounded-xl mb-1.5 border border-line/50"
+                      className="flex items-center justify-center w-16 h-16 rounded-xl mb-1.5 border border-line/50"
                       style={{
                         background: `linear-gradient(135deg, ${t.bg}, ${t.accent}33)`,
                       }}
@@ -173,6 +173,13 @@ export function SharePoster({ celebrationId, wall, open, onClose }: SharePosterP
                   <div className="absolute inset-0 flex flex-col items-center justify-center bg-surface/50">
                     <Loading label="Generating poster" />
                   </div>
+                ) : error ? (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-danger-bg/20 p-4 text-center">
+                    <p className="text-xs font-bold text-danger">{error}</p>
+                    <button type="button" className="btn-secondary btn-sm" onClick={() => setRetryTick((n) => n + 1)}>
+                      Try again
+                    </button>
+                  </div>
                 ) : previewUrl ? (
                   <img
                     src={previewUrl}
@@ -180,16 +187,7 @@ export function SharePoster({ celebrationId, wall, open, onClose }: SharePosterP
                     className="w-full h-full object-cover"
                     decoding="async"
                   />
-                ) : (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center bg-surface/40">
-                    <span className="text-muted text-sm">Generating poster…</span>
-                  </div>
-                )}
-                {error && (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center bg-danger-bg/20 p-3 text-xs font-bold text-danger text-center">
-                    {error}
-                  </div>
-                )}
+                ) : null}
               </div>
               {error && <ErrorNote>{error}</ErrorNote>}
             </div>
@@ -226,13 +224,4 @@ export function SharePoster({ celebrationId, wall, open, onClose }: SharePosterP
       </div>
     </div>
   );
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
 }
