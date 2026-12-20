@@ -12,7 +12,6 @@ import { celebrate } from "@/lib/confetti";
 import { formatISODayMonth } from "@/lib/dates";
 import { compressImage } from "@/lib/image";
 import { useSyncScope } from "@/lib/offline-outbox";
-import { drawStoryCard, shareStoryCard, type CardTheme } from "@/lib/share-card";
 import { useAsync } from "@/lib/use-async";
 import { useRoomRouteParams } from "@/lib/use-route-params";
 import type { Session, WallInfo, Wish, WishColor } from "@/lib/types";
@@ -287,7 +286,6 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
         <div className="flex flex-wrap items-center gap-2">
           <SyncBadge active={wallSyncing} label="Syncing notes when online" />
           {isMe && info.revealed && <WhatsAppShare info={info} first={first!} />}
-          <ShareCardButton info={info} wishes={wishes} />
           {info.revealed && wishes.length > 0 && (
             <button
               type="button"
@@ -889,7 +887,6 @@ function Composer({
   );
 }
 
-/** One tap: a designed story card (with the plan) for Instagram. */
 /** Opens WhatsApp with the wall link. Only the birthday person sees this, on their day. */
 function WhatsAppShare({ info, first }: { info: WallInfo; first: string }) {
   function open() {
@@ -901,99 +898,5 @@ function WhatsAppShare({ info, first }: { info: WallInfo; first: string }) {
     <button type="button" className="btn" onClick={open} aria-label={`Share ${first}'s wall on WhatsApp`}>
       Share on WhatsApp
     </button>
-  );
-}
-
-function ShareCardButton({ info, wishes }: { info: WallInfo; wishes: Wish[] }) {
-  const [open, setOpen] = useState(false);
-  const [theme, setTheme] = useState<CardTheme>("party");
-  const [line, setLine] = useState(info.plan ?? "");
-  const [preview, setPreview] = useState<string | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
-  const blobRef = useRef<Blob | null>(null);
-  const first = info.birthdayName.split(" ")[0];
-  const quotes = wishes.filter((w) => !w.isPrivate).slice(0, 3).map((w) => ({ text: w.message.slice(0, 120), author: w.authorName }));
-
-  useEffect(() => {
-    if (!open) return;
-    let live = true;
-    const t = setTimeout(() => {
-      drawStoryCard({ name: first!, roomName: info.roomName, wishCount: info.wishCount, line: line.trim() || null, quotes, theme })
-        .then((blob) => {
-          if (!live) return;
-          blobRef.current = blob;
-          setPreview((old) => {
-            if (old) URL.revokeObjectURL(old);
-            return URL.createObjectURL(blob);
-          });
-        })
-        .catch(() => live && setStatus("Couldn't draw the card on this browser."));
-    }, 150);
-    return () => {
-      live = false;
-      clearTimeout(t);
-    };
-    // quotes is derived from wishes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, theme, line, wishes, first, info.roomName, info.wishCount]);
-
-  async function share() {
-    if (!blobRef.current) return;
-    const result = await shareStoryCard(blobRef.current, `${first}-birthday-bdap.png`, `Happy birthday ${first}!`);
-    setStatus(result === "shared" ? "Shared!" : result === "downloaded" ? "Saved. Open Instagram and add it to your story." : null);
-  }
-
-  if (!open) {
-    return (
-      <button type="button" className="btn-secondary" onClick={() => setOpen(true)}>
-        Share to Instagram
-      </button>
-    );
-  }
-
-  return (
-    <div className="card pop-in flex w-full flex-col gap-3 md:flex-row md:items-start" role="dialog" aria-label="Share card">
-      <div className="mx-auto w-[180px] shrink-0 overflow-hidden rounded-md border border-line bg-surface-2" style={{ aspectRatio: "9/16" }}>
-        {preview ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={preview} alt={`Story card: Happy birthday ${first}`} className="h-full w-full object-cover" />
-        ) : (
-          <Loading label="Drawing the card" />
-        )}
-      </div>
-      <div className="flex flex-1 flex-col gap-3">
-        <fieldset>
-          <legend className="label mb-1">Design</legend>
-          <div className="seg">
-            <label>
-              <input type="radio" name="card-theme" className="sr-only" checked={theme === "party"} onChange={() => setTheme("party")} />
-              Party night
-            </label>
-            <label>
-              <input type="radio" name="card-theme" className="sr-only" checked={theme === "sunshine"} onChange={() => setTheme("sunshine")} />
-              Sunshine
-            </label>
-          </div>
-        </fieldset>
-        <div>
-          <label htmlFor="card-line" className="label">Your plan or a line</label>
-          <input id="card-line" className="field" maxLength={140} placeholder="Cake at 4:30 PM in the CSE lab" value={line} onChange={(e) => setLine(e.target.value)} />
-        </div>
-        <p className="hint">On a phone, “Share” opens the share sheet: pick Instagram and add it to your story. Private notes are never on the card.</p>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn" onClick={share} disabled={!preview}>
-            Share
-          </button>
-          <button type="button" className="btn-secondary" onClick={() => setOpen(false)}>
-            Close
-          </button>
-        </div>
-        {status && (
-          <p className="text-sm font-bold text-ok" role="status">
-            {status}
-          </p>
-        )}
-      </div>
-    </div>
   );
 }

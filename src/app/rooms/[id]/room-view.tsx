@@ -474,16 +474,22 @@ function JoinRequests({ room, pending, onDecided, isModerator }: { room: Room; p
                 {m.requestMessage && <span className="block text-xs text-muted truncate">“{m.requestMessage}”</span>}
               </div>
               <div className="flex gap-1">
-                <button type="button" className="btn-ok btn-sm" disabled={busy !== null} onClick={() => void decide(m, true)}>
-                  Let in
-                </button>
-                <button type="button" className="btn-secondary btn-sm" aria-label={`Decline ${m.fullName}`} disabled={busy !== null} onClick={() => void decide(m, false)}>
-                  ✕
-                </button>
-                {isModerator && (
-                  <button type="button" className="btn-secondary btn-sm !border-danger !text-danger" aria-label={`Block ${m.fullName}`} disabled={busy !== null} onClick={() => void block(m)}>
-                    Block
-                  </button>
+                {m.requestBlocked ? (
+                  <span className="pill pill-sun text-[11px]">Blocked</span>
+                ) : (
+                  <>
+                    <button type="button" className="btn-ok btn-sm" disabled={busy !== null} onClick={() => void decide(m, true)}>
+                      Let in
+                    </button>
+                    <button type="button" className="btn-secondary btn-sm" aria-label={`Decline ${m.fullName}`} disabled={busy !== null} onClick={() => void decide(m, false)}>
+                      ✕
+                    </button>
+                    {isModerator && (
+                      <button type="button" className="btn-secondary btn-sm !border-danger !text-danger" aria-label={`Block ${m.fullName}`} disabled={busy !== null} onClick={() => void block(m)}>
+                        Block
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             </li>

@@ -70,18 +70,42 @@ let interFont: ArrayBuffer | null = null;
 let emojiFont: ArrayBuffer | null = null;
 let fontsLoaded = false;
 
-async function loadFonts(): Promise<[ArrayBuffer, ArrayBuffer]> {
-  if (fontsLoaded && interFont && emojiFont) {
+function isValidFontBuffer(buf: Buffer): boolean {
+  if (buf.length < 4) return false;
+  const tag = buf.subarray(0, 4).toString("ascii");
+  const isTtf = buf[0] === 0x00 && buf[1] === 0x01 && buf[2] === 0x00 && buf[3] === 0x00;
+  return isTtf || tag === "OTTO" || tag === "ttcf" || tag === "true" || tag === "wOFF" || tag === "wOF2";
+}
+
+function toArrayBuffer(buf: Buffer): ArrayBuffer {
+  return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
+}
+
+async function readValidFont(filePath: string): Promise<ArrayBuffer | null> {
+  try {
+    const buf = await fs.readFile(filePath);
+    return isValidFontBuffer(buf) ? toArrayBuffer(buf) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function loadFonts(): Promise<[ArrayBuffer, ArrayBuffer | null]> {
+  if (fontsLoaded && interFont) {
     return [interFont, emojiFont];
   }
-  const publicDir = path.join(process.cwd(), "public");
-  const [interBuf, emojiBuf] = await Promise.all([
-    fs.readFile(path.join(publicDir, "fonts", "Inter-Regular.ttf")),
-    fs.readFile(path.join(publicDir, "fonts", "NotoSansEmoji-Regular.ttf")),
+  const cwd = process.cwd();
+  const publicDir = path.join(cwd, "public");
+  const [interBuf, emojiBuf, geistBuf] = await Promise.all([
+    readValidFont(path.join(publicDir, "fonts", "Inter-Regular.ttf")),
+    readValidFont(path.join(publicDir, "fonts", "NotoSansEmoji-Regular.ttf")),
+    readValidFont(path.join(cwd, "node_modules", "@vercel", "og", "dist", "Geist-Regular.ttf")),
   ]);
-  // Buffer → ArrayBuffer copy (Buffer.buffer may be a larger shared backing store)
-  interFont = interBuf.buffer.slice(interBuf.byteOffset, interBuf.byteOffset + interBuf.byteLength);
-  emojiFont = emojiBuf.buffer.slice(emojiBuf.byteOffset, emojiBuf.byteOffset + emojiBuf.byteLength);
+  interFont = interBuf ?? geistBuf;
+  if (!interFont) {
+    throw new Error("No valid poster font available on server.");
+  }
+  emojiFont = emojiBuf;
   fontsLoaded = true;
   return [interFont, emojiFont];
 }
@@ -552,45 +576,24 @@ export async function buildPosterResponse(opts: PosterOptions): Promise<Response
     revealed: opts.revealed,
   };
 
-  await loadFonts();
+  const [loadedInter, loadedEmoji] = await loadFonts();
+
+  const fonts: NonNullable<ConstructorParameters<typeof ImageResponse>[1]>["fonts"] = [
+    { name: "Inter", data: loadedInter, style: "normal", weight: 400 },
+    { name: "Inter", data: loadedInter, style: "normal", weight: 500 },
+    { name: "Inter", data: loadedInter, style: "normal", weight: 700 },
+    { name: "Inter", data: loadedInter, style: "normal", weight: 800 },
+  ];
+  if (loadedEmoji) {
+    fonts.push({ name: "Noto Sans Emoji", data: loadedEmoji, style: "normal", weight: 400 });
+  }
 
   return new ImageResponse(
     <Poster input={input} placed={placed} tier={tier} theme={theme} imageDataUrls={imageDataUrls} />,
     {
       width: W,
       height: H,
-      fonts: [
-        {
-          name: "Inter",
-          data: interFont!,
-          style: "normal",
-          weight: 400,
-        },
-        {
-          name: "Inter",
-          data: interFont!,
-          style: "normal",
-          weight: 500,
-        },
-        {
-          name: "Inter",
-          data: interFont!,
-          style: "normal",
-          weight: 700,
-        },
-        {
-          name: "Inter",
-          data: interFont!,
-          style: "normal",
-          weight: 800,
-        },
-        {
-          name: "Noto Sans Emoji",
-          data: emojiFont!,
-          style: "normal",
-          weight: 400,
-        },
-      ],
+      fonts,
     },
   );
 }
@@ -698,22 +701,28 @@ export async function POST(request: NextRequest) {
     });
   }
 
-  const response = await buildPosterResponse({
-    celebrationId,
-    roomId,
-    roomName,
-    firstName,
-    theme,
-    wishCount,
-    wishes,
-    revealed: true,
-  });
+  let blob: Blob;
+  try {
+    const response = await buildPosterResponse({
+      celebrationId,
+      roomId,
+      roomName,
+      firstName,
+      theme,
+      wishCount,
+      wishes,
+      revealed: true,
+    });
 
-  if (!response) {
-    return NextResponse.json({ error: "This wall has no wishes to put on a poster." }, { status: 400 });
+    if (!response) {
+      return NextResponse.json({ error: "This wall has no wishes to put on a poster." }, { status: 400 });
+    }
+
+    blob = await response.blob();
+  } catch (err) {
+    console.error("poster generation failed", err);
+    return NextResponse.json({ error: "Couldn't generate poster." }, { status: 500 });
   }
-
-  const blob = await response.blob();
   const etag = `"${key.slice(0, 16)}"`;
   POSTER_CACHE.set(key, { blob, etag });
   evictCacheIfNeeded();

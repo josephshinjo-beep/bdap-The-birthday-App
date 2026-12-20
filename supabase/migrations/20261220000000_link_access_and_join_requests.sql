@@ -202,9 +202,9 @@ begin
       end if;
     end if;
     -- declined: 7-day cooldown before re-requesting
-    select decided_at into v_last_decline
-     from memberships
-     where room_id = p_room and user_id = v_me;
+    select m.decided_at into v_last_decline
+     from memberships m
+     where m.room_id = p_room and m.user_id = v_me;
     if v_last_decline is not null and v_last_decline > now() - interval '7 days' then
       return query select p_room, 'cooldown'; return;
     end if;
@@ -284,7 +284,7 @@ begin
   if not found then raise exception 'room_not_found'; end if;
 
   -- Blocked: neutral, never reveals the block.
-  if exists (select 1 from memberships where room_id = v_room_id and user_id = v_me and request_blocked) then
+  if exists (select 1 from memberships m where m.room_id = v_room_id and m.user_id = v_me and m.request_blocked) then
     return query select v_room_id, 'unavailable'; return;
   end if;
 
@@ -304,9 +304,9 @@ begin
       end if;
     end if;
     -- declined: 7-day cooldown
-    select decided_at into v_last_decline
-     from memberships
-     where room_id = v_room_id and user_id = v_me;
+    select m.decided_at into v_last_decline
+     from memberships m
+     where m.room_id = v_room_id and m.user_id = v_me;
     if v_last_decline is not null and v_last_decline > now() - interval '7 days' then
       return query select v_room_id, 'cooldown'; return;
     end if;
@@ -359,7 +359,7 @@ begin
   if not public.is_room_admin(p_room) then raise exception 'not_allowed'; end if;
 
   update memberships
-     set status = case when p_approve then 'approved' else 'declined' end,
+     set status = case when p_approve then 'approved'::public.member_status else 'declined'::public.member_status end,
          decided_at = now(), decided_by = auth.uid()
    where room_id = p_room and user_id = p_user and status = 'pending';
   if not found then raise exception 'request_not_found'; end if;
@@ -398,6 +398,7 @@ returns table (
   birthday_edited boolean,
   request_source text,
   request_message text,
+  request_blocked boolean,
   role           public.member_role,
   status         public.member_status,
   requested_at   timestamptz
@@ -407,7 +408,7 @@ language sql stable security definer set search_path = public as $$
          extract(month from coalesce(m.room_dob, p.dob))::int,
          extract(day from coalesce(m.room_dob, p.dob))::int,
          m.room_dob is not null,
-         m.request_source, m.request_message,
+         m.request_source, m.request_message, m.request_blocked,
          m.role, m.status, m.requested_at
   from memberships m
   join profiles p on p.id = m.user_id
