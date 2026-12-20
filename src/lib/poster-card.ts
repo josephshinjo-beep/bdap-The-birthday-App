@@ -4,7 +4,7 @@
 // Layout rules:
 //  * Header (top ~28%): cake icon, "Happy Birthday {name}!", "From {room} · {N} notes"
 //  * Notes area: overlapping sticky notes, rotated -6°..+6°, names never covered
-//  * Footer: "bdap · the birthday app" + app.bdap.surf inside safe zone
+//  * Footer: "bdap · the birthday app" + bdap.surf inside safe zone
 //  * Never covers a sender name; if layout would cover a name, draw fewer notes
 //
 // Cache key = wallId + theme + wishCount + hash of shown wish ids/text.

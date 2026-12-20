@@ -6,6 +6,7 @@ import { processQrImage } from "@/lib/qr-detect";
 import { isValidUpiId } from "@/lib/upi";
 import type { AmountMode, Member, RoomSettingsInput } from "@/lib/types";
 import { formatTime } from "@/lib/dates";
+import { RoomPlatePicker } from "./room-plate";
 import { ErrorNote, Toggle } from "./ui";
 
 export const DEFAULT_SETTINGS: RoomSettingsInput = {
@@ -23,6 +24,7 @@ export const DEFAULT_SETTINGS: RoomSettingsInput = {
   sendBirthdayWish: true,
   autoCelebrate: false,
   allowLinkJoinRequests: true,
+  plateTheme: "default",
 };
 
 const MODES: { id: AmountMode; label: string; hint: string }[] = [
@@ -170,6 +172,12 @@ export function RoomSettingsFields({
           onChange={(v) => set("allowLinkJoinRequests", v)}
         />
       </fieldset>
+
+      <RoomPlatePicker
+        value={value.plateTheme ?? "default"}
+        onChange={(id) => set("plateTheme", id)}
+        roomName={value.name}
+      />
     </div>
   );
 }

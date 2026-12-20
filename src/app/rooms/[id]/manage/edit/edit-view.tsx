@@ -90,6 +90,7 @@ function Edit({
     sendBirthdayWish: room.sendBirthdayWish,
     autoCelebrate: room.autoCelebrate,
     allowLinkJoinRequests: room.allowLinkJoinRequests,
+    plateTheme: room.plateTheme,
   });
   const [code, setCode] = useState(room.code ?? "");
   const [saved, setSaved] = useState(false);

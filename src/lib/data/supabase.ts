@@ -10,6 +10,7 @@ import { googleAvatarFromMetadata, isAllowedAvatarUrl } from "@/lib/google-avata
 import { isAllowedMediaUrl, toProxyMediaUrl, type MediaBucket } from "@/lib/media-url";
 import { UPI_QR_BUCKET, qrStoragePath } from "@/lib/qr-url";
 import { DECISION_WINDOW_DAYS } from "@/lib/reminders";
+import { isValidPlateTheme } from "@/lib/room-plates";
 import { splitAmount } from "@/lib/split";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import {
@@ -190,6 +191,7 @@ function roomSettingsRow(input: RoomSettingsInput): Row {
     remind_week_before_at: input.remindWeekBeforeAt, remind_day_before_at: input.remindDayBeforeAt,
     remind_on_day_at: input.remindOnDayAt, send_birthday_wish: input.sendBirthdayWish, auto_celebrate: input.autoCelebrate,
     allow_link_join_requests: input.allowLinkJoinRequests ?? true,
+    plate_theme: isValidPlateTheme(input.plateTheme) ? input.plateTheme : "default",
   };
 }
 
@@ -425,6 +427,8 @@ export const supabaseApi: DataApi = {
       rooms = (summary.data as Row[]).map((r) => ({
         id: r.id, name: r.name, myRole: r.my_role, myStatus: r.my_status,
         pendingCount: typeof r.pending_count === "number" ? r.pending_count : undefined,
+        plateTheme: isValidPlateTheme(r.plate_theme) ? r.plate_theme : "default",
+        memberCount: typeof r.member_count === "number" ? r.member_count : undefined,
       }));
     } else {
       const { data, error } = await sb().from("memberships").select("role, status, rooms(id, name)").eq("user_id", me).neq("status", "declined");
@@ -472,6 +476,7 @@ export const supabaseApi: DataApi = {
         remindDayBeforeAt: hhmm(r.remind_day_before_at, "18:00"), remindOnDayAt: hhmm(r.remind_on_day_at, "07:30"),
         sendBirthdayWish: r.send_birthday_wish ?? true, autoCelebrate: r.auto_celebrate ?? false,
         allowLinkJoinRequests: r.allow_link_join_requests ?? true,
+        plateTheme: isValidPlateTheme(r.plate_theme) ? r.plate_theme : "default",
         createdBy: r.created_by, myRole: m?.role ?? "member", myStatus: m?.status ?? "approved",
       };
     }
@@ -487,6 +492,7 @@ export const supabaseApi: DataApi = {
       payersPerUpi: 20, remindWeekBefore: false, remindDayBefore: true, remindOnDay: true,
       remindWeekBeforeAt: "18:00", remindDayBeforeAt: "18:00", remindOnDayAt: "07:30",
       sendBirthdayWish: true, autoCelebrate: false, allowLinkJoinRequests: true,
+      plateTheme: "default",
       createdBy: "", myRole: p.my_role, myStatus: p.my_status,
     };
   },

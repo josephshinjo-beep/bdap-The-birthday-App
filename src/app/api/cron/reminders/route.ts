@@ -9,6 +9,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { hasCronSecret } from "@/lib/cron-auth";
 import { pushConfigProblem } from "@/lib/push";
 import { dispatchPendingPushes, pushNotifications, type DispatchResult, type PendingPush } from "@/lib/push-dispatch";
+import { cleanupPosterCache } from "@/lib/poster-cache";
 import { cleanupQrMedia } from "@/lib/qr-media";
 import { cleanupWishMedia } from "@/lib/wish-media";
 import { getAdminSupabase } from "@/lib/supabase/admin";
@@ -52,6 +53,14 @@ async function run(request: NextRequest) {
     qrCleanup = { error: "cleanup failed" };
   }
 
+  let posterCleanup: Awaited<ReturnType<typeof cleanupPosterCache>> | { error: string } = { expired: 0, removed: 0 };
+  try {
+    posterCleanup = await cleanupPosterCache(admin, at);
+  } catch (error) {
+    console.error("poster cache cleanup failed", error instanceof Error ? error.message : error);
+    posterCleanup = { error: "cleanup failed" };
+  }
+
   // Reported on every run, so a bad VAPID setting shows up before a reminder is actually due.
   const pushProblem = pushConfigProblem();
   let push: DispatchResult = { notifications: 0, sent: 0, failed: 0, gone: 0 };
@@ -78,6 +87,7 @@ async function run(request: NextRequest) {
     push: { pushed: push.notifications, sent: push.sent, failed: push.failed, gone: push.gone },
     cleanup,
     qrCleanup,
+    posterCleanup,
     ...(pushProblem ? { pushProblem } : {}),
   });
 }

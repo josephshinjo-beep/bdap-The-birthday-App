@@ -13,6 +13,8 @@ import { ImageResponse } from "next/og";
 import fs from "fs/promises";
 import path from "path";
 import { isSameSiteOrigin } from "@/lib/auth-guard";
+import { readCachedPoster, writeCachedPoster } from "@/lib/poster-cache";
+import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { isMockMode } from "@/lib/supabase/env";
 import {
@@ -32,16 +34,21 @@ import type { Wish } from "@/lib/types";
 const POSTER_CACHE = new Map<string, { blob: Blob; etag: string }>();
 const POSTER_CACHE_MAX = 200;
 
-function cacheKey(celebrationId: string, theme: string, wishes: { id: string; message: string }[]): string {
-  const wishHash = wishes
-    .map((w) => `${w.id}:${w.message}`)
-    .join("|");
+function computeWishHash(
+  wishCount: number,
+  wishes: { id: string; message: string; imageUrl?: string | null }[],
+): string {
+  const raw = `${wishCount}|${wishes.map((w) => `${w.id}:${w.message}:${w.imageUrl ?? ""}`).join("|")}`;
   let hash = 5381;
-  for (let i = 0; i < wishHash.length; i++) {
-    hash = ((hash << 5) + hash) + wishHash.charCodeAt(i);
+  for (let i = 0; i < raw.length; i++) {
+    hash = (hash << 5) + hash + raw.charCodeAt(i);
     hash = hash & hash;
   }
-  return `poster:${celebrationId}:${theme}:${wishes.length}:${Math.abs(hash)}`;
+  return `${wishes.length}:${Math.abs(hash)}`;
+}
+
+function cacheKey(celebrationId: string, theme: string, wishHash: string): string {
+  return `poster:${celebrationId}:${theme}:${wishHash}`;
 }
 
 function evictCacheIfNeeded() {
@@ -926,7 +933,7 @@ function Poster({
       >
         <div style={{ display: "flex", width: 42, height: 1.5, backgroundColor: t.subText, opacity: 0.4 }} />
         <div style={{ display: "flex", fontSize: 19, fontWeight: 500, color: t.subText, opacity: 0.85 }}>
-          the birthday app · app.bdap.surf
+          the birthday app · bdap.surf
         </div>
         <div style={{ display: "flex", width: 42, height: 1.5, backgroundColor: t.subText, opacity: 0.4 }} />
       </div>
@@ -1271,8 +1278,10 @@ export async function POST(request: NextRequest) {
     roomId = String(info.room_id ?? "");
   }
 
-  // Check cache first
-  const key = cacheKey(celebrationId, theme, wishes.map((w) => ({ id: w.id, message: w.message })));
+  // Check in-memory cache first, then persistent Supabase Storage cache.
+  const wishHash = computeWishHash(wishCount, wishes);
+  const key = cacheKey(celebrationId, theme, wishHash);
+  const etag = `"${key.slice(0, 16)}"`;
   const cached = POSTER_CACHE.get(key);
   if (cached) {
     return new NextResponse(cached.blob, {
@@ -1284,6 +1293,26 @@ export async function POST(request: NextRequest) {
         "X-Poster-Cache": "hit",
       },
     });
+  }
+
+  const canUseDbCache = !isMockMode && Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
+  const admin = canUseDbCache ? getAdminSupabase() : null;
+  if (admin) {
+    const dbBytes = await readCachedPoster(admin, celebrationId, theme, wishHash);
+    if (dbBytes) {
+      const dbBlob = new Blob([dbBytes], { type: "image/png" });
+      POSTER_CACHE.set(key, { blob: dbBlob, etag });
+      evictCacheIfNeeded();
+      return new NextResponse(dbBlob, {
+        status: 200,
+        headers: {
+          "Content-Type": "image/png",
+          "Cache-Control": "public, max-age=31536000, immutable",
+          "ETag": etag,
+          "X-Poster-Cache": "db-hit",
+        },
+      });
+    }
   }
 
   let blob: Blob;
@@ -1311,9 +1340,13 @@ export async function POST(request: NextRequest) {
     const detail = (err instanceof Error ? err.message : String(err)).slice(0, 200);
     return NextResponse.json({ error: detail ? `Couldn't generate poster: ${detail}` : "Couldn't generate poster." }, { status: 500 });
   }
-  const etag = `"${key.slice(0, 16)}"`;
   POSTER_CACHE.set(key, { blob, etag });
   evictCacheIfNeeded();
+
+  if (admin) {
+    const bytes = await blob.arrayBuffer();
+    await writeCachedPoster(admin, celebrationId, theme, wishHash, bytes);
+  }
 
   return new NextResponse(blob, {
     status: 200,

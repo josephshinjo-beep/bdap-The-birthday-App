@@ -2,12 +2,13 @@
 import Link from "next/link";
 import { AuthGate } from "@/components/auth-gate";
 import { PushPrompt } from "@/components/push-prompt";
-import { EmptyState, ErrorNote, Loading, OfflineDetails, Page, RoomBadge, roleLabel } from "@/components/ui";
+import { RoomPlateCard } from "@/components/room-plate";
+import { EmptyState, ErrorNote, Loading, OfflineDetails, Page } from "@/components/ui";
 import { data } from "@/lib/data";
 import { isOfflineLikeError } from "@/lib/offline-outbox";
 import { useAsync } from "@/lib/use-async";
 import { todayIST } from "@/lib/dates";
-import { isAdminRole, type Session } from "@/lib/types";
+import type { Session } from "@/lib/types";
 import { ChevronIcon } from "@/components/icons";
 import { BirthdayCard, featured } from "@/components/birthday-card";
 
@@ -98,48 +99,17 @@ function Rooms({ session }: { session: Session }) {
       ) : (
         <>
           <span className="label">Your rooms</span>
-          <ul className="grid gap-2 md:grid-cols-2 lg:grid-cols-3 lg:gap-4">
-            {rooms.data.map((r) => (
-              <li key={r.id}>
-                <Link href={r.myStatus === "pending" ? `/rooms/${r.id}/waiting` : `/rooms/${r.id}`} className="card flex h-full items-center gap-2.5 lg:p-5">
-                  <RoomBadge name={r.name} />
-                  <span className="min-w-0 flex-1">
-                    <b className="block truncate text-plum">{r.name}</b>
-                    <span className="hint">
-                      {r.myStatus === "pending"
-                        ? "Waiting for approval"
-                        : (() => {
-                            const next = (upcoming.data ?? [])
-                              .filter((c) => c.roomId === r.id)
-                              .sort((a, b) => a.date.localeCompare(b.date))[0];
-                            return next
-                              ? `Next: ${next.birthdayName.split(" ")[0]} · ${next.date.slice(8, 10)}/${next.date.slice(5, 7)}`
-                              : isAdminRole(r.myRole)
-                                ? "No birthdays this week"
-                                : roleLabel(r.myRole);
-                          })()}
-                    </span>
-                  </span>
-                  {r.myStatus === "pending" ? (
-                    <span className="pill pill-sun">Pending</span>
-                  ) : (r.pendingCount ?? 0) > 0 ? (
-                    <>
-                      <span className="pill pill-pink">
-                        {r.pendingCount} join {r.pendingCount === 1 ? "request" : "requests"}
-                      </span>
-                      <ChevronIcon className="text-plum" />
-                    </>
-                  ) : isAdminRole(r.myRole) ? (
-                    <>
-                      <span className="pill pill-sun">{roleLabel(r.myRole)}</span>
-                      <ChevronIcon className="text-plum" />
-                    </>
-                  ) : (
-                    <ChevronIcon className="text-plum" />
-                  )}
-                </Link>
-              </li>
-            ))}
+          <ul className="grid gap-3 md:grid-cols-2 lg:gap-4">
+            {rooms.data.map((r) => {
+              const next = (upcoming.data ?? [])
+                .filter((c) => c.roomId === r.id)
+                .sort((a, b) => a.date.localeCompare(b.date))[0];
+              return (
+                <li key={r.id}>
+                  <RoomPlateCard room={r} nextBirthday={next} />
+                </li>
+              );
+            })}
           </ul>
           <div className="flex flex-col gap-3.5 md:flex-row">
             <Link href="/join" className="btn md:px-7">

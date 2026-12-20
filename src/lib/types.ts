@@ -1,5 +1,6 @@
 // Shared contracts between pages and the data layer.
 // Changing these affects both people: announce changes before merging.
+import type { RoomPlateThemeId } from "./room-plates";
 
 /** class_rep is retired (it stays in the database enum, which can't drop values); nothing assigns it. */
 export type Role = "moderator" | "co_moderator" | "class_rep" | "member";
@@ -119,6 +120,8 @@ export interface Room {
   autoCelebrate: boolean;
   /** Non-members may ask to join from a shared link when this is on. */
   allowLinkJoinRequests: boolean;
+  /** Visual room plate theme chosen by admins (default = standard card). */
+  plateTheme: RoomPlateThemeId;
   createdBy: string;
   myRole: Role;
   myStatus: MemberStatus;
@@ -131,6 +134,8 @@ export interface RoomSummary {
   myStatus: MemberStatus;
   /** Pending join requests waiting on me (admins only; 0 for members). */
   pendingCount?: number;
+  plateTheme?: RoomPlateThemeId;
+  memberCount?: number;
 }
 
 /** Another person in a room. Birth year is never exposed. */
@@ -190,6 +195,8 @@ export interface CreateRoomInput {
   autoCelebrate: boolean;
   /** Non-members may ask to join from a shared link (default on). */
   allowLinkJoinRequests: boolean;
+  /** Visual room plate theme (optional; defaults to "default"). */
+  plateTheme?: RoomPlateThemeId;
   upiAccounts: UpiAccountInput[];
 }
 

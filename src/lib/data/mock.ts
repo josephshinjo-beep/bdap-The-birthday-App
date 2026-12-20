@@ -8,6 +8,7 @@ import { addDays, birthdayInYear, daysBetween, formatISODayMonth, nextBirthday, 
 import { aggregateWishReactions } from "@/lib/bday-wall";
 import { checkContribution, isPriority, pickWinner, splitAmount } from "@/lib/split";
 import { DECISION_WINDOW_DAYS, dueReminders, reminderText } from "@/lib/reminders";
+import { isValidPlateTheme, type RoomPlateThemeId } from "@/lib/room-plates";
 import { pickUpiAccount, autoPayersPerUpi } from "@/lib/upi";
 import {
   DataError,
@@ -79,6 +80,7 @@ interface StoredRoom {
   autoCelebrate: boolean;
   /** Non-members may ask to join from a shared link when this is on. */
   allowLinkJoinRequests: boolean;
+  plateTheme?: RoomPlateThemeId;
   createdBy: string;
 }
 interface StoredMembership {
@@ -617,6 +619,7 @@ function toRoom(r: StoredRoom, m: StoredMembership): Room {
     remindOnDay: r.remindOnDay, remindWeekBeforeAt: r.remindWeekBeforeAt, remindDayBeforeAt: r.remindDayBeforeAt,
     remindOnDayAt: r.remindOnDayAt, sendBirthdayWish: r.sendBirthdayWish, autoCelebrate: r.autoCelebrate,
     allowLinkJoinRequests: r.allowLinkJoinRequests,
+    plateTheme: isValidPlateTheme(r.plateTheme) ? r.plateTheme : "default",
     createdBy: r.createdBy, myRole: m.role, myStatus: m.status,
   };
 }
@@ -908,7 +911,19 @@ export const mockApi: DataApi = {
             m.status === "approved" && isAdminRole(m.role)
               ? store.memberships.filter((x) => x.roomId === r.id && x.status === "pending").length
               : 0;
-          return { id: r.id, name: r.name, myRole: m.role, myStatus: m.status, pendingCount };
+          const memberCount =
+            m.status === "approved"
+              ? store.memberships.filter((x) => x.roomId === r.id && x.status === "approved").length
+              : 0;
+          return {
+            id: r.id,
+            name: r.name,
+            myRole: m.role,
+            myStatus: m.status,
+            pendingCount,
+            plateTheme: isValidPlateTheme(r.plateTheme) ? r.plateTheme : "default",
+            memberCount,
+          };
         }),
       60,
     );
@@ -936,6 +951,7 @@ export const mockApi: DataApi = {
       remindWeekBeforeAt: input.remindWeekBeforeAt, remindDayBeforeAt: input.remindDayBeforeAt, remindOnDayAt: input.remindOnDayAt,
       sendBirthdayWish: input.sendBirthdayWish, autoCelebrate: input.autoCelebrate,
       allowLinkJoinRequests: input.allowLinkJoinRequests,
+      plateTheme: isValidPlateTheme(input.plateTheme) ? input.plateTheme : "default",
       createdBy: me.id,
     };
     store.rooms.push(room);
