@@ -1,0 +1,739 @@
+// POST /api/wall/[celebrationId]/poster
+//
+// Generates a 1080×1920 birthday-wall poster PNG for a revealed wall.
+// Enforces server-side: only accessible when the wall is revealed to the
+// requester (same check as viewing the wall). Never returns a poster for
+// an unrevealed/secret wall.
+//
+// Cache: in-memory Map keyed by celebrationId + theme + wishCount +
+// hash of shown wish ids/text. Regenerates only when wishes change.
+// Returns immutable-cacheable PNG headers.
+import { NextResponse, type NextRequest } from "next/server";
+import { ImageResponse } from "@vercel/og";
+import fs from "fs/promises";
+import path from "path";
+import { isSameSiteOrigin } from "@/lib/auth-guard";
+import { getServerSupabase } from "@/lib/supabase/server";
+import { hasSupabase } from "@/lib/supabase/env";
+import {
+  POSTER_THEMES,
+  type PosterThemeId,
+  selectNotesForPoster,
+  tierForN,
+  placeNotes,
+  type PosterInput,
+  type PlacedNote,
+  W,
+  H,
+} from "@/lib/poster-card";
+import type { Wish } from "@/lib/types";
+
+// In-memory poster cache (per server instance). Key → { blob, etag }.
+const POSTER_CACHE = new Map<string, { blob: Blob; etag: string }>();
+const POSTER_CACHE_MAX = 200;
+
+function cacheKey(celebrationId: string, theme: string, wishes: { id: string; message: string }[]): string {
+  const wishHash = wishes
+    .map((w) => `${w.id}:${w.message}`)
+    .join("|");
+  let hash = 5381;
+  for (let i = 0; i < wishHash.length; i++) {
+    hash = ((hash << 5) + hash) + wishHash.charCodeAt(i);
+    hash = hash & hash;
+  }
+  return `poster:${celebrationId}:${theme}:${wishes.length}:${Math.abs(hash)}`;
+}
+
+function evictCacheIfNeeded() {
+  if (POSTER_CACHE.size > POSTER_CACHE_MAX) {
+    const firstKey = POSTER_CACHE.keys().next().value;
+    if (firstKey !== undefined) POSTER_CACHE.delete(firstKey);
+  }
+}
+
+async function readJson(request: NextRequest): Promise<Record<string, unknown> | null> {
+  const text = await request.text();
+  if (text.length > 4096) return null;
+  try {
+    const v = JSON.parse(text);
+    return v && typeof v === "object" ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Fonts (loaded once, cached in module scope)
+// ---------------------------------------------------------------------------
+
+let interFont: ArrayBuffer | null = null;
+let emojiFont: ArrayBuffer | null = null;
+let fontsLoaded = false;
+
+async function loadFonts(): Promise<[ArrayBuffer, ArrayBuffer]> {
+  if (fontsLoaded && interFont && emojiFont) {
+    return [interFont, emojiFont];
+  }
+  const publicDir = path.join(process.cwd(), "public");
+  const [interBuf, emojiBuf] = await Promise.all([
+    fs.readFile(path.join(publicDir, "fonts", "Inter-Regular.ttf")),
+    fs.readFile(path.join(publicDir, "fonts", "NotoSansEmoji-Regular.ttf")),
+  ]);
+  // Buffer → ArrayBuffer copy (Buffer.buffer may be a larger shared backing store)
+  interFont = interBuf.buffer.slice(interBuf.byteOffset, interBuf.byteOffset + interBuf.byteLength);
+  emojiFont = emojiBuf.buffer.slice(emojiBuf.byteOffset, emojiBuf.byteOffset + emojiBuf.byteLength);
+  fontsLoaded = true;
+  return [interFont, emojiFont];
+}
+
+// ---------------------------------------------------------------------------
+// Poster HTML builder (Satori JSX)
+// ---------------------------------------------------------------------------
+
+interface PosterProps {
+  input: PosterInput;
+  placed: PlacedNote[];
+  tier: NonNullable<ReturnType<typeof tierForN>>;
+  theme: (typeof POSTER_THEMES)[PosterThemeId];
+  imageDataUrls: Map<string, string>; // wishId → data URL for photos
+}
+
+function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
+  const { firstName, roomName, wishCount } = input;
+  const t = theme;
+
+  // Background
+  const bgStyle = {
+    backgroundColor: t.bg,
+    width: W,
+    height: H,
+  };
+
+  // Cake icon (simple CSS shape, no external image)
+  const cakeIcon = (
+    <div
+      key="cake"
+      style={{
+        position: "absolute",
+        top: 130,
+        left: W / 2 - 24,
+        width: 48,
+        height: 48,
+        backgroundColor: t.accent,
+        borderRadius: "8px",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
+      }}
+    >
+      <span style={{ fontSize: 28, lineHeight: 1 }}>🎂</span>
+    </div>
+  );
+
+  // Header text
+  const headerText = (
+    <div
+      key="header"
+      style={{
+        position: "absolute",
+        top: 190,
+        left: 60,
+        right: 60,
+        textAlign: "center",
+        fontFamily: "Inter",
+        color: t.headerText,
+      }}
+    >
+      <div
+        style={{
+          fontSize: 72,
+          fontWeight: 800,
+          lineHeight: 1.05,
+          marginBottom: 14,
+          whiteSpace: "nowrap",
+        }}
+      >
+        Happy Birthday {escapeHtml(firstName)}!
+      </div>
+      <div
+        style={{
+          fontSize: 34,
+          fontWeight: 500,
+          color: t.subText,
+          lineHeight: 1.3,
+        }}
+      >
+        From {escapeHtml(roomName)} · {wishCount} {wishCount === 1 ? "note" : "notes"} on the wall
+      </div>
+    </div>
+  );
+
+  // Count hero pill (for N ≥ 40)
+  const countPill =
+    wishCount >= 40 ? (
+      <div
+        key="countpill"
+        style={{
+          position: "absolute",
+          top: 470,
+          left: W / 2 - 260,
+          width: 520,
+          height: 64,
+          backgroundColor: t.accent,
+          borderRadius: 32,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          boxShadow: "0 8px 24px rgba(0,0,0,0.2)",
+        }}
+      >
+        <span
+          style={{
+            fontFamily: "Inter",
+            fontSize: 34,
+            fontWeight: 800,
+            color: "#ffffff",
+          }}
+        >
+          {wishCount} wishes for {escapeHtml(firstName)}
+        </span>
+      </div>
+    ) : null;
+
+  // Notes
+  const notesEls = placed.map((note) => {
+    const tColor = theme.notePalette[note.paletteIndex % theme.notePalette.length];
+    const maxChars = estimateCharsPerLine(tier.wishFontPx, tier.noteW - 60);
+    const wishLines = wrapByChars(note.message, Math.min(tier.maxWishChars, maxChars)).slice(
+      0,
+      tier.maxWishLines,
+    );
+    const senderFirst = note.senderName.trim().split(/\s+/)[0] || "a friend";
+
+    const hasImage = Boolean(note.imageUrl);
+    const imageUrl = hasImage ? imageDataUrls.get(note.id) : null;
+
+    return (
+      <div
+        key={note.id}
+        style={{
+          position: "absolute",
+          left: note.x - tier.noteW / 2,
+          top: note.y - tier.noteH / 2,
+          width: tier.noteW,
+          height: tier.noteH,
+          backgroundColor: tColor,
+          borderRadius: 16,
+          border: hasImage ? "none" : `3px solid ${t.accent}`,
+          transform: `rotate(${note.rot}deg)`,
+          boxShadow: "0 10px 30px rgba(0,0,0,0.18)",
+          overflow: "hidden",
+          display: "flex",
+          flexDirection: "column",
+        }}
+      >
+        {hasImage && imageUrl ? (
+          <>
+            <img
+              src={imageUrl}
+              alt={escapeHtml(`Wish photo from ${note.senderName}`)}
+              style={{
+                width: "100%",
+                height: "58%",
+                objectFit: "cover",
+                backgroundColor: "#e8e4f0",
+              }}
+            />
+            <div
+              style={{
+                padding: 12,
+                flex: 1,
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "center",
+              }}
+            >
+              <div
+                style={{
+                  fontFamily: "Inter",
+                  fontSize: tier.wishFontPx,
+                  fontWeight: 700,
+                  color: t.headerText,
+                  lineHeight: 1.25,
+                  overflow: "hidden",
+                  display: "-webkit-box",
+                  WebkitLineClamp: tier.maxWishLines,
+                  WebkitBoxOrient: "vertical",
+                }}
+              >
+                {wishLines.map((l, i) => (
+                  <span key={i} style={{ display: "block" }}>
+                    {escapeHtml(l)}
+                  </span>
+                ))}
+              </div>
+              <div
+                style={{
+                  marginTop: 8,
+                  fontFamily: "Inter",
+                  fontSize: tier.senderFontPx,
+                  fontWeight: 800,
+                  color: t.subText,
+                  lineHeight: 1.2,
+                }}
+              >
+                — {escapeHtml(senderFirst)}
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
+            <div
+              style={{
+                flex: 1,
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                justifyContent: "center",
+                padding: 20,
+              }}
+            >
+              {!note.message ? (
+                <span style={{ fontSize: 64, lineHeight: 1 }}>🎂</span>
+              ) : null}
+              <div
+                style={{
+                  fontFamily: "Inter",
+                  fontSize: tier.wishFontPx,
+                  fontWeight: 700,
+                  color: t.headerText,
+                  lineHeight: 1.25,
+                  textAlign: "center",
+                  overflow: "hidden",
+                  display: "-webkit-box",
+                  WebkitLineClamp: tier.maxWishLines,
+                  WebkitBoxOrient: "vertical",
+                  marginTop: note.message ? 10 : 0,
+                }}
+              >
+                {wishLines.map((l, i) => (
+                  <span key={i} style={{ display: "block" }}>
+                    {escapeHtml(l)}
+                  </span>
+                ))}
+              </div>
+              <div
+                style={{
+                  marginTop: 10,
+                  fontFamily: "Inter",
+                  fontSize: tier.senderFontPx,
+                  fontWeight: 800,
+                  color: t.subText,
+                  lineHeight: 1.2,
+                }}
+              >
+                — {escapeHtml(senderFirst)}
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    );
+  });
+
+  // Names cloud (for N ≥ 40)
+  const namesCloud =
+    wishCount >= 40 && placed.length > 0 ? (
+      <div
+        key="namescloud"
+        style={{
+          position: "absolute",
+          bottom: 230,
+          left: 60,
+          right: 60,
+          fontFamily: "Inter",
+          fontSize: 20,
+          color: t.subText,
+          textAlign: "center",
+          lineHeight: 1.4,
+        }}
+      >
+        {placed.map((n, i) => {
+          const first = n.senderName.trim().split(/\s+/)[0] || "a friend";
+          return (
+            <span key={i} style={{ margin: "0 6px" }}>
+              {escapeHtml(first)}{i < placed.length - 1 ? " · " : ""}
+            </span>
+          );
+        })}
+      </div>
+    ) : null;
+
+  // More-wishes pill
+  const morePill =
+    wishCount > tier.drawCapacity ? (
+      <div
+        key="morepill"
+        style={{
+          position: "absolute",
+          bottom: 300,
+          left: W / 2 - 180,
+          width: 360,
+          height: 40,
+          backgroundColor: "rgba(255,255,255,0.15)",
+          borderRadius: 20,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          backdropFilter: "blur(4px)",
+        }}
+      >
+        <span
+          style={{
+            fontFamily: "Inter",
+            fontSize: 20,
+            fontWeight: 700,
+            color: t.headerText,
+          }}
+        >
+          +{wishCount - tier.drawCapacity} more wishes on the wall
+        </span>
+      </div>
+    ) : null;
+
+  // Footer
+  const footer = (
+    <div
+      key="footer"
+      style={{
+        position: "absolute",
+        bottom: 90,
+        left: 60,
+        right: 60,
+        textAlign: "center",
+        fontFamily: "Inter",
+      }}
+    >
+      <div
+        style={{
+          fontSize: 30,
+          fontWeight: 800,
+          color: t.footerText,
+          marginBottom: 6,
+        }}
+      >
+        bdap
+      </div>
+      <div style={{ fontSize: 18, fontWeight: 500, color: t.subText }}>
+        the birthday app · app.bdap.surf
+      </div>
+    </div>
+  );
+
+  return (
+    <div style={bgStyle}>
+      {cakeIcon}
+      {headerText}
+      {countPill}
+      {notesEls}
+      {namesCloud}
+      {morePill}
+      {footer}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Text helpers (duplicated here since poster-card.ts is client-safe)
+// ---------------------------------------------------------------------------
+
+function wrapByChars(text: string, maxChars: number): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [""];
+  const lines: string[] = [];
+  let line = "";
+  for (const word of words) {
+    const pieces = word.length > maxChars ? breakWord(word, maxChars) : [word];
+    for (const piece of pieces) {
+      const test = line ? `${line} ${piece}` : piece;
+      if (test.length > maxChars && line) {
+        lines.push(line);
+        line = piece;
+      } else {
+        line = test;
+      }
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function breakWord(word: string, maxChars: number): string[] {
+  const parts: string[] = [];
+  for (let i = 0; i < word.length; i += maxChars) {
+    parts.push(word.slice(i, i + maxChars));
+  }
+  return parts;
+}
+
+function estimateCharsPerLine(fontSizePx: number, boxWidthPx: number): number {
+  return Math.max(1, Math.floor(boxWidthPx / (fontSizePx * 0.55)));
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+// ---------------------------------------------------------------------------
+// Main entry: build ImageResponse
+// ---------------------------------------------------------------------------
+
+export interface PosterOptions {
+  celebrationId: string;
+  roomId: string;
+  roomName: string;
+  firstName: string;
+  theme: PosterThemeId;
+  wishCount: number;
+  wishes: Wish[];
+  revealed: boolean;
+}
+
+/**
+ * Build a poster ImageResponse for a revealed wall.
+ * Returns null if wishCount === 0 (no poster for empty walls).
+ */
+export async function buildPosterResponse(opts: PosterOptions): Promise<Response | null> {
+  if (opts.wishCount === 0 || !opts.revealed) return null;
+
+  const tier = tierForN(opts.wishCount)!;
+  const theme = POSTER_THEMES[opts.theme] ?? POSTER_THEMES["pastel"];
+
+  // Select notes to draw
+  const notesToDraw = selectNotesForPoster(opts.wishes, tier.drawCapacity);
+
+  // Fetch wish photos as data URLs
+  const imageDataUrls = new Map<string, string>();
+  const photoPromises: Promise<void>[] = [];
+  for (const note of notesToDraw) {
+    const imageUrl = note.imageUrl;
+    if (!imageUrl) continue;
+    photoPromises.push(
+      (async () => {
+        try {
+          const dataUrl = await fetchImageAsDataUrl(imageUrl);
+          if (dataUrl) imageDataUrls.set(note.id, dataUrl);
+        } catch {
+          // skip photo on failure
+        }
+      })(),
+    );
+  }
+  await Promise.all(photoPromises);
+
+  const notesAreaTop = 600;
+  const notesAreaBottom = 1620;
+  const placed = placeNotes(notesToDraw, tier, notesAreaTop, notesAreaBottom);
+
+  const input: PosterInput = {
+    celebrationId: opts.celebrationId,
+    roomId: opts.roomId,
+    roomName: opts.roomName,
+    firstName: opts.firstName,
+    theme: opts.theme,
+    wishCount: opts.wishCount,
+    wishes: placed,
+    revealed: opts.revealed,
+  };
+
+  await loadFonts();
+
+  return new ImageResponse(
+    <Poster input={input} placed={placed} tier={tier} theme={theme} imageDataUrls={imageDataUrls} />,
+    {
+      width: W,
+      height: H,
+      fonts: [
+        {
+          name: "Inter",
+          data: interFont!,
+          style: "normal",
+          weight: 400,
+        },
+        {
+          name: "Inter",
+          data: interFont!,
+          style: "normal",
+          weight: 500,
+        },
+        {
+          name: "Inter",
+          data: interFont!,
+          style: "normal",
+          weight: 700,
+        },
+        {
+          name: "Inter",
+          data: interFont!,
+          style: "normal",
+          weight: 800,
+        },
+        {
+          name: "Noto Sans Emoji",
+          data: emojiFont!,
+          style: "normal",
+          weight: 400,
+        },
+      ],
+    },
+  );
+}
+
+/**
+ * Fetch an image URL and convert to a data URL (for Satori embedding).
+ * Returns null on failure.
+ */
+async function fetchImageAsDataUrl(url: string): Promise<string | null> {
+  try {
+    const res = await fetch(url, { cache: "no-store" });
+    if (!res.ok || !res.body) return null;
+    const ab = await res.arrayBuffer();
+    const ct = res.headers.get("content-type") ?? "image/png";
+    const b64 = Buffer.from(ab).toString("base64");
+    return `data:${ct};base64,${b64}`;
+  } catch {
+    return null;
+  }
+}
+
+export async function POST(request: NextRequest) {
+  if (!hasSupabase) {
+    return NextResponse.json({ error: "Posters aren't set up on this server." }, { status: 500 });
+  }
+  if (!isSameSiteOrigin(request)) {
+    return NextResponse.json({ error: "Bad origin." }, { status: 403 });
+  }
+
+  const supabase = await getServerSupabase();
+  const { data } = await supabase.auth.getUser();
+  const user = data.user;
+  if (!user) {
+    return NextResponse.json({ error: "Sign in again to create a poster." }, { status: 401 });
+  }
+
+  const body = await readJson(request);
+  const celebrationId = typeof body?.celebrationId === "string" ? body.celebrationId : "";
+  const themeRaw = typeof body?.theme === "string" ? body.theme : "pastel";
+  const theme: PosterThemeId =
+    themeRaw in (POSTER_THEME_IDS as Record<string, unknown>) ? (themeRaw as PosterThemeId) : "pastel";
+  if (!celebrationId) {
+    return NextResponse.json({ error: "Invalid celebration." }, { status: 400 });
+  }
+
+  // wall_info enforces membership + access; raised not_found for non-members
+  // or unrevealed walls. We treat any failure as "not available to you".
+  const { data: infoRows, error: infoErr } = await supabase.rpc("wall_info", { p_celebration: celebrationId });
+  if (infoErr || !Array.isArray(infoRows) || infoRows.length === 0) {
+    return NextResponse.json({ error: "This wall isn't available to you yet." }, { status: 403 });
+  }
+  const info = infoRows[0] as Record<string, unknown>;
+  if (!(info as { revealed?: boolean }).revealed) {
+    return NextResponse.json({ error: "This wall hasn't been revealed yet." }, { status: 403 });
+  }
+
+  // wall_wishes returns only wishes visible to the caller (excludes other
+  // people's private wishes unless the caller is the birthday person).
+  const { data: wishRows, error: wishErr } = await supabase.rpc("wall_wishes", { p_celebration: celebrationId });
+  if (wishErr) {
+    return NextResponse.json({ error: "Couldn't load wishes for the poster." }, { status: 500 });
+  }
+
+  const wishes = ((wishRows as unknown[]) ?? []).map((w) => {
+    const row = w as Record<string, unknown>;
+    let imageUrl = (row.image_url as string | undefined) ?? null;
+    // Resolve storage/proxy URLs to absolute so the poster renderer can fetch them.
+    if (imageUrl && imageUrl.startsWith("/media/")) {
+      imageUrl = `${request.nextUrl.origin}${imageUrl}`;
+    }
+    return {
+      id: String(row.id),
+      celebrationId,
+      authorId: String(row.author_id),
+      authorName: String(row.author_name ?? "A friend"),
+      message: String(row.message ?? ""),
+      imageUrl,
+      isPrivate: Boolean(row.is_private),
+      color: (row.color as "sun" | "pink" | "mint" | "sky" | "white") ?? "sun",
+      x: Number(row.x ?? 0),
+      y: Number(row.y ?? 0),
+      rotation: Number(row.rotation ?? 0),
+      createdAt: String(row.created_at ?? new Date().toISOString()),
+      mine: String(row.author_id) === user.id,
+    };
+  });
+
+  const wishCount = Number(info.wish_count ?? wishes.length);
+  const firstName = String(info.birthday_name ?? "").split(" ")[0] || "Friend";
+  const roomName = String(info.room_name ?? "");
+  const roomId = String(info.room_id ?? "");
+
+  // Check cache first
+  const key = cacheKey(celebrationId, theme, wishes.map((w) => ({ id: w.id, message: w.message })));
+  const cached = POSTER_CACHE.get(key);
+  if (cached) {
+    return new NextResponse(cached.blob, {
+      status: 200,
+      headers: {
+        "Content-Type": "image/png",
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "ETag": cached.etag,
+        "X-Poster-Cache": "hit",
+      },
+    });
+  }
+
+  const response = await buildPosterResponse({
+    celebrationId,
+    roomId,
+    roomName,
+    firstName,
+    theme,
+    wishCount,
+    wishes,
+    revealed: true,
+  });
+
+  if (!response) {
+    return NextResponse.json({ error: "This wall has no wishes to put on a poster." }, { status: 400 });
+  }
+
+  const blob = await response.blob();
+  const etag = `"${key.slice(0, 16)}"`;
+  POSTER_CACHE.set(key, { blob, etag });
+  evictCacheIfNeeded();
+
+  return new NextResponse(blob, {
+    status: 200,
+    headers: {
+      "Content-Type": "image/png",
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "ETag": etag,
+      "X-Poster-Cache": "miss",
+    },
+  });
+}
+
+const POSTER_THEME_IDS: Record<string, boolean> = {
+  "minimal-noir": true,
+  dreamscape: true,
+  pastel: true,
+  "pixel-party": true,
+  "comic-vibes": true,
+  "nature-sketch": true,
+};
