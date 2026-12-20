@@ -131,6 +131,8 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
     backgroundColor: t.bg,
     width: W,
     height: H,
+    display: "flex",
+    position: "relative" as const,
   };
 
   // Cake icon (simple CSS shape, no external image)
@@ -164,6 +166,9 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
         top: 190,
         left: 60,
         right: 60,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
         textAlign: "center",
         fontFamily: "Inter",
         color: t.headerText,
@@ -171,17 +176,18 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
     >
       <div
         style={{
+          display: "flex",
           fontSize: 72,
           fontWeight: 800,
           lineHeight: 1.05,
           marginBottom: 14,
-          whiteSpace: "nowrap",
         }}
       >
         Happy Birthday {escapeHtml(firstName)}!
       </div>
       <div
         style={{
+          display: "flex",
           fontSize: 34,
           fontWeight: 500,
           color: t.subText,
@@ -286,15 +292,12 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
                   color: t.headerText,
                   lineHeight: 1.25,
                   overflow: "hidden",
-                  display: "-webkit-box",
-                  WebkitLineClamp: tier.maxWishLines,
-                  WebkitBoxOrient: "vertical",
+                  display: "flex",
+                  flexDirection: "column",
                 }}
               >
                 {wishLines.map((l, i) => (
-                  <span key={i} style={{ display: "block" }}>
-                    {escapeHtml(l)}
-                  </span>
+                  <span key={i}>{escapeHtml(l)}</span>
                 ))}
               </div>
               <div
@@ -335,16 +338,14 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
                   lineHeight: 1.25,
                   textAlign: "center",
                   overflow: "hidden",
-                  display: "-webkit-box",
-                  WebkitLineClamp: tier.maxWishLines,
-                  WebkitBoxOrient: "vertical",
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
                   marginTop: note.message ? 10 : 0,
                 }}
               >
                 {wishLines.map((l, i) => (
-                  <span key={i} style={{ display: "block" }}>
-                    {escapeHtml(l)}
-                  </span>
+                  <span key={i}>{escapeHtml(l)}</span>
                 ))}
               </div>
               <div
@@ -376,6 +377,9 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
           bottom: 230,
           left: 60,
           right: 60,
+          display: "flex",
+          flexWrap: "wrap",
+          justifyContent: "center",
           fontFamily: "Inter",
           fontSize: 20,
           color: t.subText,
@@ -410,7 +414,6 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          backdropFilter: "blur(4px)",
         }}
       >
         <span
@@ -435,12 +438,16 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
         bottom: 90,
         left: 60,
         right: 60,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
         textAlign: "center",
         fontFamily: "Inter",
       }}
     >
       <div
         style={{
+          display: "flex",
           fontSize: 30,
           fontWeight: 800,
           color: t.footerText,
@@ -449,7 +456,7 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
       >
         bdap
       </div>
-      <div style={{ fontSize: 18, fontWeight: 500, color: t.subText }}>
+      <div style={{ display: "flex", fontSize: 18, fontWeight: 500, color: t.subText }}>
         the birthday app · app.bdap.surf
       </div>
     </div>
