@@ -115,7 +115,7 @@ export function BdayWallPreview({
               <img
                 src={top.imageUrl}
                 alt={`Preview photo from ${top.authorName}`}
-                className="absolute inset-0 h-full w-full object-cover"
+                className="absolute inset-0 h-full w-full object-contain"
               />
               <span
                 aria-hidden="true"
@@ -700,7 +700,7 @@ export function BdayWallViewer({
                   src={current.imageUrl}
                   alt={`Photo from ${current.authorName}`}
                   draggable={false}
-                  className="absolute inset-0 h-full w-full object-cover"
+                  className="absolute inset-0 h-full w-full object-contain"
                 />
                 <span
                   aria-hidden="true"

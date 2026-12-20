@@ -753,7 +753,7 @@ function Board({
                     draggable={false}
                     loading="lazy"
                     decoding="async"
-                    className="mb-2 max-h-52 w-full rounded-sm border border-black/5 bg-white object-cover"
+                    className="mb-2 max-h-52 w-full rounded-sm border border-black/5 bg-white object-contain"
                   />
                 )}
                 {w.isPrivate && (

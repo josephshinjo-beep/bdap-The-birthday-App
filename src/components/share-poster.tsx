@@ -162,14 +162,15 @@ export function SharePoster({ celebrationId, wall, wishes, open, onClose }: Shar
                     }`}
                   >
                     <div
-                      className="flex items-center justify-center w-16 h-16 rounded-xl mb-1.5 border border-line/50"
-                      style={{
-                        background: `linear-gradient(135deg, ${t.bg}, ${t.accent}33)`,
-                      }}
+                      className="w-16 h-16 rounded-xl mb-1.5 overflow-hidden border border-line/50"
+                      style={{ backgroundColor: t.bg }}
                     >
-                      <span className="text-2xl" aria-hidden="true">
-                        🎂
-                      </span>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={`/poster-bg/${t.id}.jpg`}
+                        alt=""
+                        className="h-full w-full object-cover"
+                      />
                     </div>
                     <span
                       className={`text-xs font-bold leading-tight text-center ${
@@ -202,7 +203,7 @@ export function SharePoster({ celebrationId, wall, wishes, open, onClose }: Shar
                   <img
                     src={previewUrl}
                     alt={`Birthday poster for ${firstName}`}
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-contain"
                     decoding="async"
                   />
                 ) : null}

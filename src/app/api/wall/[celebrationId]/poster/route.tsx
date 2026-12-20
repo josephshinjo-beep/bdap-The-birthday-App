@@ -67,8 +67,11 @@ async function readJson(request: NextRequest, maxBytes = 4096): Promise<Record<s
 // ---------------------------------------------------------------------------
 
 let interFont: ArrayBuffer | null = null;
+let displayFont: ArrayBuffer | null = null;
+let handwritingFont: ArrayBuffer | null = null;
 let emojiFont: ArrayBuffer | null = null;
 let fontsLoaded = false;
+const bgDataCache = new Map<PosterThemeId, string | null>();
 
 function isValidFontBuffer(buf: Buffer): boolean {
   if (buf.length < 4) return false;
@@ -90,21 +93,50 @@ async function readValidFont(filePath: string): Promise<ArrayBuffer | null> {
   }
 }
 
-async function loadFonts(): Promise<[ArrayBuffer | null, ArrayBuffer | null]> {
+async function loadFonts(): Promise<{
+  inter: ArrayBuffer | null;
+  display: ArrayBuffer | null;
+  handwriting: ArrayBuffer | null;
+  emoji: ArrayBuffer | null;
+}> {
   if (fontsLoaded) {
-    return [interFont, emojiFont];
+    return { inter: interFont, display: displayFont, handwriting: handwritingFont, emoji: emojiFont };
   }
   const cwd = process.cwd();
   const publicDir = path.join(cwd, "public");
-  const [interBuf, emojiBuf, geistBuf] = await Promise.all([
+  const [interBuf, displayBuf, handwritingBuf, emojiBuf, geistBuf] = await Promise.all([
     readValidFont(path.join(publicDir, "fonts", "Inter-Regular.ttf")),
+    readValidFont(path.join(publicDir, "fonts", "Display-Script.ttf")),
+    readValidFont(path.join(publicDir, "fonts", "Handwriting.ttf")),
     readValidFont(path.join(publicDir, "fonts", "NotoSansEmoji-Regular.ttf")),
     readValidFont(path.join(cwd, "node_modules", "@vercel", "og", "dist", "Geist-Regular.ttf")),
   ]);
   interFont = interBuf ?? geistBuf;
+  displayFont = displayBuf;
+  handwritingFont = handwritingBuf;
   emojiFont = emojiBuf;
   fontsLoaded = true;
-  return [interFont, emojiFont];
+  return { inter: interFont, display: displayFont, handwriting: handwritingFont, emoji: emojiFont };
+}
+
+async function loadBackgroundDataUrl(themeId: PosterThemeId): Promise<string | null> {
+  if (bgDataCache.has(themeId)) {
+    return bgDataCache.get(themeId) ?? null;
+  }
+  const bgDir = path.join(process.cwd(), "public", "poster-bg");
+  for (const ext of ["jpg", "png", "webp"] as const) {
+    try {
+      const buf = await fs.readFile(path.join(bgDir, `${themeId}.${ext}`));
+      const mime = ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
+      const dataUrl = `data:${mime};base64,${buf.toString("base64")}`;
+      bgDataCache.set(themeId, dataUrl);
+      return dataUrl;
+    } catch {
+      // try next extension
+    }
+  }
+  bgDataCache.set(themeId, null);
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -117,6 +149,9 @@ interface PosterProps {
   tier: NonNullable<ReturnType<typeof tierForN>>;
   theme: (typeof POSTER_THEMES)[PosterThemeId];
   imageDataUrls: Map<string, string>; // wishId → data URL for photos
+  bgDataUrl: string | null;
+  displayFamily: string;
+  handwritingFamily: string;
 }
 
 const INK_DARK = "#1e1738";
@@ -281,7 +316,16 @@ function NoteDoodle({ index, color }: { index: number; color: string }) {
   );
 }
 
-function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
+function Poster({
+  input,
+  placed,
+  tier,
+  theme,
+  imageDataUrls,
+  bgDataUrl,
+  displayFamily,
+  handwritingFamily,
+}: PosterProps) {
   const { firstName, roomName, wishCount } = input;
   const t = theme;
   const isCountTier = tier.label === "count";
@@ -289,6 +333,7 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
   const usePushpins = tier.label === "medium" || tier.label === "count";
   const isDark = t.id === "minimal-noir" || t.id === "dreamscape" || t.id === "pixel-party";
   const remaining = Math.max(0, wishCount - tier.drawCapacity);
+  const hasBgImage = Boolean(bgDataUrl);
 
   // Background
   const bgStyle = {
@@ -299,8 +344,8 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
     position: "relative" as const,
   };
 
-  // Decorative top cake emblem (hidden on count tier to make room for huge wish count)
-  const cakeIcon = !isCountTier ? (
+  // Decorative top cake emblem (only shown when no background artwork is loaded)
+  const cakeIcon = !isCountTier && !hasBgImage ? (
     <div
       key="cake"
       style={{
@@ -340,7 +385,7 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
       key="header"
       style={{
         position: "absolute",
-        top: isCountTier ? 96 : 204,
+        top: hasBgImage ? (isCountTier ? 215 : 230) : isCountTier ? 96 : 204,
         left: 56,
         right: 56,
         display: "flex",
@@ -354,11 +399,11 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
         style={{
           display: "flex",
           justifyContent: "center",
-          fontSize: isCountTier ? 48 : 54,
-          fontWeight: 700,
+          fontFamily: displayFamily,
+          fontSize: isCountTier ? 48 : 56,
+          fontWeight: 400,
           color: isDark ? "#ffffff" : t.accent,
-          lineHeight: 1.05,
-          letterSpacing: -0.5,
+          lineHeight: 1.15,
         }}
       >
         Happy Birthday
@@ -367,12 +412,12 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
         style={{
           display: "flex",
           justifyContent: "center",
-          fontSize: isCountTier ? 88 : 104,
-          fontWeight: 800,
+          fontFamily: displayFamily,
+          fontSize: isCountTier ? 84 : 102,
+          fontWeight: 400,
           color: t.headerText,
-          lineHeight: 1.02,
-          marginTop: 4,
-          letterSpacing: -2,
+          lineHeight: 1.1,
+          marginTop: 2,
         }}
       >
         {`${firstName}!`}
@@ -388,7 +433,7 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
             display: "flex",
             flexDirection: "column",
             alignItems: "center",
-            marginTop: 14,
+            marginTop: 10,
           }}
         >
           <div
@@ -396,11 +441,11 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
               display: "flex",
               alignItems: "baseline",
               justifyContent: "center",
-              fontSize: 96,
-              fontWeight: 800,
+              fontFamily: displayFamily,
+              fontSize: 90,
+              fontWeight: 400,
               color: t.accent,
-              lineHeight: 1,
-              letterSpacing: -2,
+              lineHeight: 1.05,
             }}
           >
             {`${wishCount} wishes`}
@@ -547,8 +592,8 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
                 style={{
                   width: "100%",
                   height: "58%",
-                  objectFit: "cover",
-                  backgroundColor: "#e8e4f0",
+                  objectFit: "contain",
+                  backgroundColor: "rgba(255,255,255,0.45)",
                 }}
               />
               <div
@@ -562,7 +607,7 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
               >
                 <div
                   style={{
-                    fontFamily: "Inter",
+                    fontFamily: handwritingFamily,
                     fontSize: Math.min(26, tier.wishFontPx),
                     fontWeight: 700,
                     color: INK_DARK,
@@ -580,7 +625,7 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
                   style={{
                     display: "flex",
                     justifyContent: "flex-end",
-                    fontFamily: "Inter",
+                    fontFamily: handwritingFamily,
                     fontSize: Math.min(22, tier.senderFontPx),
                     fontWeight: 800,
                     color: INK_MUTED,
@@ -605,7 +650,7 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
               <div
                 style={{
                   display: "flex",
-                  fontFamily: "Inter",
+                  fontFamily: handwritingFamily,
                   fontSize: tier.senderFontPx,
                   fontWeight: 800,
                   color: INK_DARK,
@@ -640,7 +685,7 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
                   flexDirection: "column",
                   alignItems: "center",
                   justifyContent: "center",
-                  fontFamily: "Inter",
+                  fontFamily: handwritingFamily,
                   fontSize: tier.wishFontPx,
                   fontWeight: 700,
                   color: INK_DARK,
@@ -669,7 +714,7 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
                     display: "flex",
                     flexDirection: "column",
                     alignItems: "flex-end",
-                    fontFamily: "Inter",
+                    fontFamily: handwritingFamily,
                     fontSize: tier.senderFontPx,
                     fontWeight: 800,
                     color: INK_DARK,
@@ -838,7 +883,22 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
 
   return (
     <div style={bgStyle}>
-      <PosterBackdrop theme={t} />
+      {bgDataUrl ? (
+        <img
+          src={bgDataUrl}
+          alt=""
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            width: W,
+            height: H,
+            objectFit: "cover",
+          }}
+        />
+      ) : (
+        <PosterBackdrop theme={t} />
+      )}
       {cakeIcon}
       {headerText}
       {peekNotes}
@@ -936,7 +996,8 @@ async function buildPosterResponse(opts: PosterOptions): Promise<Response | null
   }
   await Promise.all(photoPromises);
 
-  const notesAreaTop = tier.label === "count" ? 660 : 540;
+  const [loadedFonts, bgDataUrl] = await Promise.all([loadFonts(), loadBackgroundDataUrl(theme.id)]);
+  const notesAreaTop = bgDataUrl ? (tier.label === "count" ? 690 : 560) : tier.label === "count" ? 660 : 540;
   const notesAreaBottom = tier.label === "count" || tier.label === "dense" ? 1630 : 1715;
   const placed = placeNotes(notesToDraw, tier, notesAreaTop, notesAreaBottom);
 
@@ -951,22 +1012,47 @@ async function buildPosterResponse(opts: PosterOptions): Promise<Response | null
     revealed: opts.revealed,
   };
 
-  const [loadedInter, loadedEmoji] = await loadFonts();
-
-  const fonts: NonNullable<ConstructorParameters<typeof ImageResponse>[1]>["fonts"] = loadedInter
-    ? [
-        { name: "Inter", data: loadedInter, style: "normal", weight: 400 },
-        { name: "Inter", data: loadedInter, style: "normal", weight: 500 },
-        { name: "Inter", data: loadedInter, style: "normal", weight: 700 },
-        { name: "Inter", data: loadedInter, style: "normal", weight: 800 },
-      ]
-    : [];
-  if (loadedEmoji) {
-    fonts.push({ name: "Noto Sans Emoji", data: loadedEmoji, style: "normal", weight: 400 });
+  const fonts: NonNullable<ConstructorParameters<typeof ImageResponse>[1]>["fonts"] = [];
+  if (loadedFonts.inter) {
+    fonts.push(
+      { name: "Inter", data: loadedFonts.inter, style: "normal", weight: 400 },
+      { name: "Inter", data: loadedFonts.inter, style: "normal", weight: 500 },
+      { name: "Inter", data: loadedFonts.inter, style: "normal", weight: 700 },
+      { name: "Inter", data: loadedFonts.inter, style: "normal", weight: 800 },
+    );
+  }
+  if (loadedFonts.display) {
+    fonts.push(
+      { name: "DisplayScript", data: loadedFonts.display, style: "normal", weight: 400 },
+      { name: "DisplayScript", data: loadedFonts.display, style: "normal", weight: 700 },
+      { name: "DisplayScript", data: loadedFonts.display, style: "normal", weight: 800 },
+    );
+  }
+  if (loadedFonts.handwriting) {
+    fonts.push(
+      { name: "Handwriting", data: loadedFonts.handwriting, style: "normal", weight: 400 },
+      { name: "Handwriting", data: loadedFonts.handwriting, style: "normal", weight: 700 },
+      { name: "Handwriting", data: loadedFonts.handwriting, style: "normal", weight: 800 },
+    );
+  }
+  if (loadedFonts.emoji) {
+    fonts.push({ name: "Noto Sans Emoji", data: loadedFonts.emoji, style: "normal", weight: 400 });
   }
 
+  const displayFamily = loadedFonts.display ? "DisplayScript" : "Inter";
+  const handwritingFamily = loadedFonts.handwriting ? "Handwriting" : "Inter";
+
   return new ImageResponse(
-    <Poster input={input} placed={placed} tier={tier} theme={theme} imageDataUrls={imageDataUrls} />,
+    <Poster
+      input={input}
+      placed={placed}
+      tier={tier}
+      theme={theme}
+      imageDataUrls={imageDataUrls}
+      bgDataUrl={bgDataUrl}
+      displayFamily={displayFamily}
+      handwritingFamily={handwritingFamily}
+    />,
     {
       width: W,
       height: H,
