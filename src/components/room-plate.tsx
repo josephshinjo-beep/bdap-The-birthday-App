@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useId, useState } from "react";
 import { ChevronIcon } from "@/components/icons";
 import { RoomBadge, roleLabel } from "@/components/ui";
 import {
@@ -132,68 +133,115 @@ export function RoomPlatePicker({
   value,
   onChange,
   roomName,
+  collapsible = false,
 }: {
   value: RoomPlateThemeId;
   onChange: (id: RoomPlateThemeId) => void;
   roomName: string;
+  /** Hide all plates under a dropdown (create-room page); clicking it shows them. */
+  collapsible?: boolean;
 }) {
   const previewName = roomName.trim() || "CSE-B";
+  const [open, setOpen] = useState(false);
+  const listId = useId();
+  const showList = !collapsible || open;
+  const selectedTpl = getPlateTemplate(value);
+
+  function pick(id: RoomPlateThemeId) {
+    onChange(id);
+    if (collapsible) setOpen(false);
+  }
+
   return (
     <fieldset>
       <legend className="label mb-1.5">Room plate theme</legend>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+
+      {collapsible && (
         <button
           type="button"
-          onClick={() => onChange("default")}
-          aria-pressed={value === "default"}
-          className={`flex items-center gap-2.5 rounded-[18px] border p-2.5 text-left transition-colors ${
-            value === "default" ? "border-2 border-accent bg-surface" : "border-line bg-surface-2/60 hover:bg-surface"
-          }`}
+          aria-expanded={open}
+          aria-controls={listId}
+          onClick={() => setOpen((v) => !v)}
+          className="flex w-full items-center gap-3 rounded-[18px] border border-line bg-surface-2/60 p-2.5 text-left transition-colors hover:bg-surface"
         >
-          <RoomBadge name={previewName} />
-          <span className="min-w-0 flex-1">
-            <b className="block truncate text-sm text-plum">Default</b>
-            <span className="hint block text-[11px]">Classic card</span>
-          </span>
-        </button>
-
-        {ROOM_PLATE_TEMPLATES.map((tpl) => {
-          const selected = value === tpl.id;
-          return (
-            <button
-              key={tpl.id}
-              type="button"
-              onClick={() => onChange(tpl.id)}
-              aria-pressed={selected}
-              className={`relative block w-full rounded-[18px] text-left transition-all ${
-                selected ? "ring-3 ring-accent ring-offset-1" : "opacity-90 hover:opacity-100"
-              }`}
-            >
+          {selectedTpl ? (
+            <span className="relative block w-28 shrink-0 overflow-hidden rounded-[10px]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={tpl.image}
-                alt=""
-                className="pointer-events-none block h-auto w-full select-none"
-                decoding="async"
-              />
-              <span className="absolute inset-0 flex min-w-0 flex-col justify-center gap-0.5 pl-[22%] pr-[38%]">
-                <b
-                  className={`truncate font-display text-[13px] font-extrabold leading-tight sm:text-sm ${
-                    tpl.dark ? "text-white" : "text-[#2a1f4f]"
-                  }`}
-                >
-                  {previewName}
-                </b>
-                <span
-                  className={`truncate text-[9px] font-semibold ${tpl.dark ? "text-white/80" : "text-[#5a4b7c]"}`}
-                >
-                  {tpl.label}
-                </span>
+              <img src={selectedTpl.image} alt="" decoding="async" className="pointer-events-none block h-auto w-full select-none" />
+              <span
+                className={`absolute inset-0 flex min-w-0 flex-col justify-center truncate pl-[22%] pr-[38%] font-display text-[8px] font-extrabold leading-tight ${
+                  selectedTpl.dark ? "text-white" : "text-[#2a1f4f]"
+                }`}
+              >
+                {previewName}
               </span>
-            </button>
-          );
-        })}
-      </div>
+            </span>
+          ) : (
+            <RoomBadge name={previewName} />
+          )}
+          <span className="min-w-0 flex-1">
+            <b className="block truncate text-sm text-plum">{selectedTpl ? selectedTpl.label : "Default"}</b>
+            <span className="hint block text-[11px]">{open ? "Tap a plate to choose it" : "Tap to see all plates"}</span>
+          </span>
+          <ChevronIcon className={`shrink-0 text-xl text-muted transition-transform ${open ? "rotate-90" : ""}`} />
+        </button>
+      )}
+
+      {showList && (
+        <div id={collapsible ? listId : undefined} className={`grid grid-cols-1 gap-2 sm:grid-cols-2 ${collapsible ? "mt-2" : ""}`}>
+          <button
+            type="button"
+            onClick={() => pick("default")}
+            aria-pressed={value === "default"}
+            className={`flex items-center gap-2.5 rounded-[18px] border p-2.5 text-left transition-colors ${
+              value === "default" ? "border-2 border-accent bg-surface" : "border-line bg-surface-2/60 hover:bg-surface"
+            }`}
+          >
+            <RoomBadge name={previewName} />
+            <span className="min-w-0 flex-1">
+              <b className="block truncate text-sm text-plum">Default</b>
+              <span className="hint block text-[11px]">Classic card</span>
+            </span>
+          </button>
+
+          {ROOM_PLATE_TEMPLATES.map((tpl) => {
+            const selected = value === tpl.id;
+            return (
+              <button
+                key={tpl.id}
+                type="button"
+                onClick={() => pick(tpl.id)}
+                aria-pressed={selected}
+                className={`relative block w-full rounded-[18px] text-left transition-all ${
+                  selected ? "ring-3 ring-accent ring-offset-1" : "opacity-90 hover:opacity-100"
+                }`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={tpl.image}
+                  alt=""
+                  decoding="async"
+                  className="pointer-events-none block h-auto w-full select-none"
+                />
+                <span className="absolute inset-0 flex min-w-0 flex-col justify-center gap-0.5 pl-[22%] pr-[38%]">
+                  <b
+                    className={`truncate font-display text-[13px] font-extrabold leading-tight sm:text-sm ${
+                      tpl.dark ? "text-white" : "text-[#2a1f4f]"
+                    }`}
+                  >
+                    {previewName}
+                  </b>
+                  <span
+                    className={`truncate text-[9px] font-semibold ${tpl.dark ? "text-white/80" : "text-[#5a4b7c]"}`}
+                  >
+                    {tpl.label}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </fieldset>
   );
 }

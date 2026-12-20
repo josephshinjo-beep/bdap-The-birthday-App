@@ -78,7 +78,7 @@ function Create({ session }: { session: Session }) {
       <p className="a-sub enter-2">You&apos;ll be the moderator. It takes a minute.</p>
       <form onSubmit={submit} className="grid gap-3.5 lg:grid-cols-2 lg:items-start lg:gap-x-10 lg:gap-y-5" noValidate>
         <section aria-label="Room settings" className="flex flex-col gap-3.5">
-          <RoomSettingsFields value={settings} onChange={setSettings} showAmount={false} />
+          <RoomSettingsFields value={settings} onChange={setSettings} showAmount={false} plateCollapsible />
         </section>
 
         <section aria-labelledby="upi-heading" className="flex flex-col gap-2.5">

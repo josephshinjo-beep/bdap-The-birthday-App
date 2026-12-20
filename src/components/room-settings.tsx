@@ -45,12 +45,15 @@ export function RoomSettingsFields({
   onChange,
   showAmount = false,
   showPlatePicker = true,
+  plateCollapsible = false,
 }: {
   value: RoomSettingsInput;
   onChange: (v: RoomSettingsInput) => void;
   showAmount?: boolean;
   /** Edit-room page hides the picker; it lives on the extras page instead. */
   showPlatePicker?: boolean;
+  /** Create-room page: hide the plates under a dropdown until tapped. */
+  plateCollapsible?: boolean;
 }) {
   const ids = { name: useId(), college: useId(), amount: useId() };
   const set = <K extends keyof RoomSettingsInput>(k: K, v: RoomSettingsInput[K]) => onChange({ ...value, [k]: v });
@@ -181,6 +184,7 @@ export function RoomSettingsFields({
           value={value.plateTheme ?? "default"}
           onChange={(id) => set("plateTheme", id)}
           roomName={value.name}
+          collapsible={plateCollapsible}
         />
       )}
     </div>

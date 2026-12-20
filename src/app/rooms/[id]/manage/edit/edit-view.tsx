@@ -122,8 +122,8 @@ function Edit({ room }: { room: Room }) {
               Payments, code &amp; more
             </h2>
             <p className="text-[13px]">
-              UPI IDs, the room code, the room plate theme, co-moderators and deleting the room live on their own
-              page — they&apos;re not edited here.
+              UPI IDs, the room plate theme, co-moderators and deleting the room live on their own page — they&apos;re
+              not edited here. The room code is on the dashboard Settings page itself.
             </p>
             <ul className="dashed-list text-sm">
               <li className="flex items-center justify-between gap-2 py-2">
@@ -134,7 +134,7 @@ function Edit({ room }: { room: Room }) {
               </li>
               <li className="flex items-center justify-between gap-2 py-2">
                 <span className="font-bold text-ink">Room code</span>
-                <Link href={`/rooms/${room.id}/manage/extras#code`} className="text-xs font-bold text-plum underline underline-offset-2">
+                <Link href={`/rooms/${room.id}/manage?tab=settings`} className="text-xs font-bold text-plum underline underline-offset-2">
                   Open
                 </Link>
               </li>

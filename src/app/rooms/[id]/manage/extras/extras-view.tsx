@@ -3,7 +3,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AuthGate } from "@/components/auth-gate";
-import { CodeTicket } from "@/components/code-ticket";
 import { RoomPlatePicker } from "@/components/room-plate";
 import { UpiFields, ownerOptions, upiDraftValid, type UpiDraft } from "@/components/room-settings";
 import { ChevronIcon } from "@/components/icons";
@@ -69,11 +68,10 @@ function ExtrasLoader({ session }: { session: Session }) {
   return <Extras room={room.data} members={members.data ?? []} upis={upis.data ?? []} session={session} reloadUpis={upis.reload} reloadMembers={members.reload} />;
 }
 
-type ExtraTab = "upis" | "code" | "plate" | "comods" | "danger";
+type ExtraTab = "upis" | "plate" | "comods" | "danger";
 
 const EXTRA_TABS: Record<ExtraTab, { title: string; body: string; danger?: boolean }> = {
   upis: { title: "UPI IDs", body: "Add, edit, pause or delete the UPI IDs that collect money." },
-  code: { title: "Room code", body: "Copy, share or make a new code if it leaked." },
   plate: { title: "Room plate", body: "Pick how this room looks on everyone's home screen." },
   comods: { title: "Co-moderators", body: "Choose who helps run the room, and who decides on your birthday." },
   danger: { title: "Delete room", body: "Remove the room and everything in it for good.", danger: true },
@@ -98,8 +96,6 @@ function Extras({
   reloadUpis: () => void;
   reloadMembers: () => void;
 }) {
-  const [code, setCode] = useState(room.code ?? "");
-  const [confirmCode, setConfirmCode] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [openTab, setOpenTab] = useState<ExtraTab | null>(null);
   const router = useRouter();
@@ -149,15 +145,6 @@ function Extras({
     window.history.replaceState(null, "", `#${id}`);
   }
 
-  async function newCode() {
-    try {
-      setCode(await data.regenerateCode(room.id));
-      setConfirmCode(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't make a new code.");
-    }
-  }
-
   const options = (Object.keys(EXTRA_TABS) as ExtraTab[]).filter(
     (id) => (id !== "comods" && id !== "danger") || isModerator,
   );
@@ -172,7 +159,8 @@ function Extras({
         </Link>
       </div>
       <p className="hint -mt-1">
-        Pick an option — it opens on its own, nothing else mixed in. Room name, college and reminders are on the{" "}
+        Pick an option — it opens on its own, nothing else mixed in. The room code lives on the dashboard Settings
+        page itself. Room name, college and reminders are on the{" "}
         <Link href={`/rooms/${room.id}/manage/edit`} className="font-bold text-plum underline underline-offset-2">
           Edit room
         </Link>{" "}
@@ -242,33 +230,6 @@ function Extras({
               )}
 
               {openTab === "plate" && <PlateBox room={room} />}
-
-              {openTab === "code" && (
-                <section aria-labelledby="code" className="card card-danger flex flex-col gap-2">
-                  <h2 id="code" className="label !text-danger">
-                    Room code
-                  </h2>
-                  <p className="text-[13px]">Make a new code if the old one leaked. Members already in stay in.</p>
-                  {code && <CodeTicket code={code} roomName={room.name} />}
-                  {confirmCode ? (
-                    <div className="flex flex-col gap-2">
-                      <p className="text-[13px] font-bold">The old code stops working right away. Make a new one?</p>
-                      <div className="flex gap-2">
-                        <button type="button" className="btn btn-sm" onClick={newCode}>
-                          Make a new code
-                        </button>
-                        <button type="button" className="btn-secondary btn-sm" onClick={() => setConfirmCode(false)}>
-                          Cancel
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <button type="button" className="btn-secondary btn-sm self-start" onClick={() => setConfirmCode(true)}>
-                      Make a new code
-                    </button>
-                  )}
-                </section>
-              )}
 
               {openTab === "comods" && isModerator && (
                 <section aria-labelledby="comods" className="card">

@@ -280,13 +280,13 @@ function Manage({ room, session }: { room: Room; session: Session }) {
           <div className="grid gap-3.5 md:grid-cols-2 lg:grid-cols-3 lg:gap-5">
             <SettingsLink href={`/rooms/${room.id}/manage/edit`} title="Room settings" body="Name, college, amount, reminder times, approval and birthday wish." />
             <SettingsLink href={`/rooms/${room.id}/manage/extras#upis`} title="UPI IDs" body="Add, edit, pause or delete the UPI IDs that collect money." />
-            <SettingsLink href={`/rooms/${room.id}/manage/extras#code`} title="Room code" body="Copy, share or make a new code if it leaked." />
             <SettingsLink href={`/rooms/${room.id}/manage/extras#plate`} title="Room plate" body="Pick how this room looks on everyone's home screen." />
             {isModerator && (
               <SettingsLink href={`/rooms/${room.id}/manage/extras#comods`} title="Co-moderators" body="Choose who helps run the room, and who decides on your birthday." />
             )}
             {isModerator && <SettingsLink href={`/rooms/${room.id}/manage/extras#danger`} title="Delete room" body="Remove the room and everything in it for good." danger />}
           </div>
+          <RoomCodeCard room={room} />
           <section className="card flex flex-col gap-1.5 lg:max-w-xl">
             <h2 className="label">Current reminders</h2>
             <ReminderSummary room={room} />
@@ -323,6 +323,55 @@ function SettingsLink({ href, title, body, danger = false }: { href: string; tit
       </span>
       <ChevronIcon className="mt-1 text-plum" />
     </Link>
+  );
+}
+
+/** Room code lives right in Settings (no popup): ticket + make-a-new-code. */
+function RoomCodeCard({ room }: { room: Room }) {
+  const [code, setCode] = useState(room.code ?? "");
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function newCode() {
+    setBusy(true);
+    setError(null);
+    try {
+      setCode(await data.regenerateCode(room.id));
+      setConfirm(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't make a new code.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby="room-code" className="card card-danger flex flex-col gap-2 lg:max-w-xl">
+      <h2 id="room-code" className="label !text-danger">
+        Room code
+      </h2>
+      <p className="text-[13px]">Make a new code if the old one leaked. Members already in stay in.</p>
+      {code && <CodeTicket code={code} roomName={room.name} />}
+      {confirm ? (
+        <div className="flex flex-col gap-2">
+          <p className="text-[13px] font-bold">The old code stops working right away. Make a new one?</p>
+          <div className="flex gap-2">
+            <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void newCode()}>
+              {busy ? "Making…" : "Make a new code"}
+            </button>
+            <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={() => setConfirm(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" className="btn-secondary btn-sm self-start" onClick={() => setConfirm(true)}>
+          Make a new code
+        </button>
+      )}
+      <ErrorNote>{error}</ErrorNote>
+    </section>
   );
 }
 
