@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { countdownTo, startOfDayIST } from "@/lib/dates";
+import { getBannerTemplate, type BannerThemeId } from "@/lib/member-banners";
 import { OfflineIcon } from "./icons";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -132,40 +133,106 @@ export function initials(name: string) {
 }
 
 /** Round avatar with initials (falls back cleanly if an external or expired photo fails to load). */
-export function Avatar({ name, url, size = 36 }: { name: string; url?: string | null; size?: number }) {
+export function Avatar({ name, url, size = 36, bannerTheme }: { name: string; url?: string | null; size?: number; bannerTheme?: BannerThemeId | null }) {
   // The service worker caches images cache-first, including opaque
   // cross-origin responses it cannot verify. If a bad copy of a Google
   // avatar ever lands in that cache, every load fails forever. Retry once
   // with a cache-busting query (a different cache key, straight to Google)
   // before giving up to initials.
-    const [attempt, setAttempt] = useState<{ url: string; retried: boolean } | null>(null);
-    const failed = attempt !== null && attempt.url === url && attempt.retried;
-    if (url && !failed) {
-      const src =
-        attempt?.url === url ? `${url}${url.includes("?") ? "&" : "?"}bdap-retry=1` : url;
-      return (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-        src={src}
+  const [attempt, setAttempt] = useState<{ url: string; retried: boolean } | null>(null);
+  const failed = attempt !== null && attempt.url === url && attempt.retried;
+  const tpl = getBannerTemplate(bannerTheme);
+  const inner =
+    url && !failed ? (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={attempt?.url === url ? `${url}${url.includes("?") ? "&" : "?"}bdap-retry=1` : url}
         alt=""
         width={size}
         height={size}
         className="shrink-0 rounded-full bg-avatar object-cover"
-        style={{ width: size, height: size }}
+        style={{ width: "100%", height: "100%" }}
         referrerPolicy="no-referrer"
         decoding="async"
         onError={() => setAttempt({ url, retried: attempt?.url === url })}
       />
+    ) : (
+      <span
+        aria-hidden="true"
+        className={`inline-flex shrink-0 items-center justify-center rounded-full font-extrabold ${tpl ? "text-white" : "bg-avatar text-plum"}`}
+        style={{ width: "100%", height: "100%", fontSize: size * 0.36, background: tpl ? "#34323e" : undefined }}
+      >
+        {initials(name)}
+      </span>
+    );
+  if (!tpl) {
+    return (
+      <span className="inline-flex shrink-0" style={{ width: size, height: size }}>
+        {inner}
+      </span>
     );
   }
+  // Banner artwork is 1536x250 with the avatar disc centred at 7% of its width
+  // and 77% of its height across. Scale it so the disc fills this box, then sit
+  // the photo/initials on the disc — the flame ring stays visible around it.
   return (
-    <span
-      aria-hidden="true"
-      className="inline-flex shrink-0 items-center justify-center rounded-full bg-avatar font-extrabold text-plum"
-      style={{ width: size, height: size, fontSize: size * 0.36 }}
-    >
-      {initials(name)}
+    <span className="relative inline-flex shrink-0 items-center justify-center overflow-visible" style={{ width: size, height: size }} aria-hidden="true">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={tpl.image}
+        alt=""
+        decoding="async"
+        className="pointer-events-none absolute top-1/2 max-w-none -translate-y-1/2 select-none"
+        style={{ height: "130%", width: "auto", left: "-6%" }}
+      />
+      <span className="relative block" style={{ width: "94%", height: "94%" }}>
+        {inner}
+      </span>
     </span>
+  );
+}
+
+/**
+ * The full-width profile banner for accounts enabled in the database: the
+ * banner artwork with the person's photo on its disc and their name in the
+ * clear middle. Renders nothing when the person has no banner.
+ */
+export function MemberBannerStrip({
+  name,
+  url,
+  sub,
+  bannerTheme,
+  heading = false,
+}: {
+  name: string;
+  url?: string | null;
+  sub?: ReactNode;
+  bannerTheme?: BannerThemeId | null;
+  heading?: boolean;
+}) {
+  const tpl = getBannerTemplate(bannerTheme);
+  const [imgFailed, setImgFailed] = useState(false);
+  if (!tpl) return null;
+  const NameTag = heading ? "h1" : "p";
+  return (
+    <section aria-label={`Profile banner for ${name}`} className="relative w-full overflow-hidden" style={{ aspectRatio: "1536 / 250" }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={tpl.image} alt="" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
+      <span className="absolute top-1/2 block aspect-square -translate-y-1/2" style={{ left: "1%", height: "74%" }}>
+        {url && !imgFailed ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={url} alt="" referrerPolicy="no-referrer" decoding="async" onError={() => setImgFailed(true)} className="h-full w-full rounded-full object-cover" />
+        ) : (
+          <span aria-hidden="true" className="flex h-full w-full items-center justify-center rounded-full font-display text-[clamp(13px,4vw,22px)] font-extrabold text-white" style={{ background: "#34323e" }}>
+            {initials(name)}
+          </span>
+        )}
+      </span>
+      <span className="absolute top-1/2 min-w-0 -translate-y-1/2" style={{ left: "19%", right: "17%" }}>
+        <NameTag className="truncate font-display text-[clamp(15px,4.5vw,24px)] font-extrabold leading-tight text-white">{name}</NameTag>
+        {sub && <span className="block truncate text-[clamp(11px,3vw,14px)] font-semibold text-white/85">{sub}</span>}
+      </span>
+    </section>
   );
 }
 

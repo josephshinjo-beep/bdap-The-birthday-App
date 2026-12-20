@@ -4,6 +4,7 @@ import { Avatar, ErrorNote } from "@/components/ui";
 import { data } from "@/lib/data";
 import { compressImage } from "@/lib/image";
 import { detectImageType } from "@/lib/image-bytes";
+import type { BannerThemeId } from "@/lib/member-banners";
 
 const VIEW_PX = 224;
 const EXPORT_PX = 512;
@@ -75,10 +76,12 @@ export function AvatarEditor({
   name,
   url,
   onChange,
+  bannerTheme,
 }: {
   name: string;
   url: string | null;
   onChange: () => Promise<void>;
+  bannerTheme?: BannerThemeId | null;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const previewRef = useRef<HTMLCanvasElement>(null);
@@ -309,7 +312,7 @@ export function AvatarEditor({
         disabled={busy}
         onClick={openMenu}
       >
-        <Avatar name={name} url={url} size={64} />
+        <Avatar name={name} url={url} size={64} bannerTheme={bannerTheme} />
         <span
           aria-hidden="true"
           className="absolute -bottom-0.5 -right-0.5 grid h-6 w-6 place-items-center rounded-full border-2 border-surface bg-plum text-on-plum shadow-sm transition group-hover:scale-105"
@@ -432,7 +435,7 @@ export function AvatarEditor({
                 </>
               ) : (
                 <div className="flex w-full flex-col items-center gap-4 py-2">
-                  <Avatar name={name} url={url} size={104} />
+                  <Avatar name={name} url={url} size={104} bannerTheme={bannerTheme} />
                   <div className="flex flex-wrap justify-center gap-2">
                     <button
                       type="button"

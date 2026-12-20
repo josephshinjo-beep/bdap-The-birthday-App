@@ -279,12 +279,13 @@ function Manage({ room, session }: { room: Room; session: Session }) {
         <TabPanel id="settings">
           <div className="grid gap-3.5 md:grid-cols-2 lg:grid-cols-3 lg:gap-5">
             <SettingsLink href={`/rooms/${room.id}/manage/edit`} title="Room settings" body="Name, college, amount, reminder times, approval and birthday wish." />
-            <SettingsLink href={`/rooms/${room.id}/manage/edit#upis`} title="UPI IDs" body="Add, edit, pause or delete the UPI IDs that collect money." />
-            <SettingsLink href={`/rooms/${room.id}/manage/edit#code`} title="Room code" body="Copy, share or make a new code if it leaked." />
+            <SettingsLink href={`/rooms/${room.id}/manage/extras#upis`} title="UPI IDs" body="Add, edit, pause or delete the UPI IDs that collect money." />
+            <SettingsLink href={`/rooms/${room.id}/manage/extras#code`} title="Room code" body="Copy, share or make a new code if it leaked." />
+            <SettingsLink href={`/rooms/${room.id}/manage/extras#plate`} title="Room plate" body="Pick how this room looks on everyone's home screen." />
             {isModerator && (
-              <SettingsLink href={`/rooms/${room.id}/manage/edit#comods`} title="Co-moderators" body="Choose who helps run the room, and who decides on your birthday." />
+              <SettingsLink href={`/rooms/${room.id}/manage/extras#comods`} title="Co-moderators" body="Choose who helps run the room, and who decides on your birthday." />
             )}
-            {isModerator && <SettingsLink href={`/rooms/${room.id}/manage/edit#danger`} title="Delete room" body="Remove the room and everything in it for good." danger />}
+            {isModerator && <SettingsLink href={`/rooms/${room.id}/manage/extras#danger`} title="Delete room" body="Remove the room and everything in it for good." danger />}
           </div>
           <section className="card flex flex-col gap-1.5 lg:max-w-xl">
             <h2 className="label">Current reminders</h2>
@@ -383,7 +384,7 @@ function JoinRequestRow({ m, busy, isModerator, onDecide, onBlock }: { m: Member
   const source = m.requestSource === "link" ? "from a link" : m.requestSource === "code" ? "via code" : null;
   return (
     <li className={`pop-in grid grid-cols-[36px_1fr_auto_auto] items-center gap-2.5 py-2.5 ${syncing ? "sync-pending" : ""}`}>
-      <Avatar name={m.fullName} url={m.avatarUrl} />
+      <Avatar name={m.fullName} url={m.avatarUrl} bannerTheme={m.bannerTheme} />
       <div className="min-w-0 text-sm font-bold text-ink">
         <span className="block truncate">{m.fullName}</span>
         <small className="block text-xs font-normal text-muted">
@@ -561,7 +562,7 @@ function MemberRow({
   return (
     <li className={`py-2.5 ${syncing ? "sync-pending" : ""}`}>
       <div className="grid grid-cols-[36px_1fr_auto] items-center gap-2.5">
-        <Avatar name={m.fullName} url={m.avatarUrl} />
+        <Avatar name={m.fullName} url={m.avatarUrl} bannerTheme={m.bannerTheme} />
         <div className="min-w-0 text-sm font-bold text-ink">
           <span className="block truncate">
             {m.fullName}
@@ -767,7 +768,7 @@ function UnlinkedUpisCard({
         <h2 id="unlinked-upis-h" className="label">
           Unlinked UPI IDs ({upis.length})
         </h2>
-        <Link href={`/rooms/${roomId}/manage/edit#upis`} className="text-xs font-bold text-plum">
+        <Link href={`/rooms/${roomId}/manage/extras#upis`} className="text-xs font-bold text-plum">
           Edit all
         </Link>
       </div>

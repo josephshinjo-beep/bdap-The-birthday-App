@@ -18,6 +18,7 @@ import type {
   WishReactionEmoji,
   WishReactionsMap,
   AccessState,
+  BannerThemeId,
   CreateRoomInput,
   Member,
   MemberStatus,
@@ -51,6 +52,8 @@ export interface DataApi {
   saveProfile(input: ProfileInput): Promise<void>;
   uploadAvatar(file: File): Promise<string>;
   removeAvatar(): Promise<void>;
+  /** Switch the caller's own profile banner template (enabled accounts only). */
+  updateBannerTheme(theme: BannerThemeId): Promise<void>;
   /**
    * Erase the caller's account: profile, birthday, notes and their photos, room
    * memberships, votes, notifications and push subscriptions. The name and

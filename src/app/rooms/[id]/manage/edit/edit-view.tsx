@@ -1,17 +1,14 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AuthGate } from "@/components/auth-gate";
-import { CodeTicket } from "@/components/code-ticket";
-import { RoomSettingsFields, UpiFields, ownerOptions, settingsValid, upiDraftValid, type UpiDraft } from "@/components/room-settings";
-import { BackLink, Columns, EmptyState, ErrorNote, Loading, OfflineDetails, Page, SyncBadge, roleLabel } from "@/components/ui";
+import { RoomSettingsFields, settingsValid } from "@/components/room-settings";
+import { BackLink, Columns, EmptyState, ErrorNote, Loading, OfflineDetails, Page, SyncBadge } from "@/components/ui";
 import { data } from "@/lib/data";
 import { useSyncScope } from "@/lib/offline-outbox";
-import { autoPayersPerUpi } from "@/lib/upi";
 import { useAsync } from "@/lib/use-async";
 import { useRoomRouteParams } from "@/lib/use-route-params";
-import { isAdminRole, type Member, type Room, type RoomSettingsInput, type Session, type UpiAccount } from "@/lib/types";
+import { isAdminRole, type Room, type RoomSettingsInput, type Session } from "@/lib/types";
 
 export function EditView() {
   return <AuthGate>{(s) => <EditLoader session={s} />}</AuthGate>;
@@ -20,26 +17,18 @@ export function EditView() {
 function EditLoader({ session }: { session: Session }) {
   const { id } = useRoomRouteParams();
   const room = useAsync(() => data.getRoom(id), [id, session.userId]);
-  const members = useAsync(() => data.listMembers(id), [id]);
-  const upis = useAsync(() => data.listUpiAccounts(id).catch(() => [] as UpiAccount[]), [id]);
 
-  if (room.loading || members.loading || upis.loading)
+  if (room.loading)
     return (
       <Page>
         <Loading />
       </Page>
     );
-  if ((room.error && !room.data) || (members.error && !members.data)) {
+  if (room.error && !room.data) {
     return (
       <Page>
         <BackLink href={`/rooms/${id}/manage`}>Dashboard</BackLink>
-        <OfflineDetails
-          onRetry={() => {
-            room.reload();
-            members.reload();
-            upis.reload();
-          }}
-        />
+        <OfflineDetails onRetry={room.reload} />
       </Page>
     );
   }
@@ -57,24 +46,15 @@ function EditLoader({ session }: { session: Session }) {
       </Page>
     );
   }
-  return <Edit room={room.data} members={members.data ?? []} upis={upis.data ?? []} session={session} reloadUpis={upis.reload} reloadMembers={members.reload} />;
+  return <Edit room={room.data} />;
 }
 
-function Edit({
-  room,
-  members,
-  upis,
-  session,
-  reloadUpis,
-  reloadMembers,
-}: {
-  room: Room;
-  members: Member[];
-  upis: UpiAccount[];
-  session: Session;
-  reloadUpis: () => void;
-  reloadMembers: () => void;
-}) {
+/**
+ * Edit room holds only the room details: name, college, amount, reminders and
+ * celebration switches. UPI IDs, the room code, the room plate, co-moderators
+ * and delete-room live on their own page — linked from the box alongside.
+ */
+function Edit({ room }: { room: Room }) {
   const [settings, setSettings] = useState<RoomSettingsInput>({
     name: room.name,
     college: room.college ?? "",
@@ -90,18 +70,13 @@ function Edit({
     sendBirthdayWish: room.sendBirthdayWish,
     autoCelebrate: room.autoCelebrate,
     allowLinkJoinRequests: room.allowLinkJoinRequests,
+    // Kept in state (untouched here) so saving details never resets the plate.
     plateTheme: room.plateTheme,
   });
-  const [code, setCode] = useState(room.code ?? "");
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [confirmCode, setConfirmCode] = useState(false);
-  const owners = ownerOptions(members, session.userId);
-  const isModerator = room.myRole === "moderator";
-  const approvedCount = members.filter((m) => m.status === "approved").length;
-  const activeUpiCount = upis.filter((u) => u.active).length;
-  const perUpi = autoPayersPerUpi(Math.max(1, approvedCount - 1), activeUpiCount);
+  const settingsSyncing = useSyncScope(`settings:${room.id}`);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -119,19 +94,6 @@ function Edit({
     }
   }
 
-  async function newCode() {
-    try {
-      setCode(await data.regenerateCode(room.id));
-      setConfirmCode(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't make a new code.");
-    }
-  }
-
-  const coMods = members.filter((m) => m.status === "approved" && m.role !== "moderator");
-  const settingsSyncing = useSyncScope(`settings:${room.id}`);
-  const upisSyncing = useSyncScope(`upis:${room.id}`);
-
   return (
     <Page size="wide">
       <BackLink href={`/rooms/${room.id}/manage`}>Dashboard</BackLink>
@@ -143,277 +105,64 @@ function Edit({
       <Columns
         stickySide={false}
         main={
-          <>
-            <form onSubmit={save} className={`flex flex-col gap-3.5 ${settingsSyncing ? "sync-pending" : ""}`} noValidate>
-              <RoomSettingsFields value={settings} onChange={setSettings} showAmount />
-              <ErrorNote>{error}</ErrorNote>
-              <button type="submit" className="btn" disabled={saving}>
-                {saving ? "Saving…" : saved ? "Saved ✓" : "Save changes"}
-              </button>
-              <p className="sr-only" aria-live="polite">
-                {saved ? "Settings saved" : ""}
-              </p>
-            </form>
-
-            <section aria-labelledby="upis" className="mt-3 flex flex-col gap-2.5 lg:mt-0">
-              <div className="flex items-center justify-between gap-2">
-                <h2 id="upis" className="label">
-                  UPI IDs
-                </h2>
-                <SyncBadge active={upisSyncing} label="Syncing UPIs when online" />
-              </div>
-              <p className="hint -mt-1.5">
-                {activeUpiCount > 0
-                  ? `Payers are divided automatically across active UPI IDs (${perUpi} per UPI ID right now for ${approvedCount} members). Paused IDs get no new payers.`
-                  : "Add 2–3 UPI IDs so no single account hits its limit, and so there's a backup on the owner's own birthday."}
-              </p>
-              {upis.map((u, i) => (
-                <ExistingUpi key={u.id} roomId={room.id} account={u} index={i} owners={owners} onChanged={reloadUpis} />
-              ))}
-              <NewUpi roomId={room.id} owners={owners} index={upis.length} onAdded={reloadUpis} />
-            </section>
-          </>
+          <form onSubmit={save} className={`flex flex-col gap-3.5 ${settingsSyncing ? "sync-pending" : ""}`} noValidate>
+            <RoomSettingsFields value={settings} onChange={setSettings} showAmount showPlatePicker={false} />
+            <ErrorNote>{error}</ErrorNote>
+            <button type="submit" className="btn" disabled={saving}>
+              {saving ? "Saving…" : saved ? "Saved ✓" : "Save changes"}
+            </button>
+            <p className="sr-only" aria-live="polite">
+              {saved ? "Settings saved" : ""}
+            </p>
+          </form>
         }
         side={
-          <>
-            {isModerator && (
-              <section aria-labelledby="comods" className="card mt-3 lg:mt-0">
-                <h2 id="comods" className="label">
-                  Co-moderators
-                </h2>
-                <p className="hint">Run things when it&apos;s your own birthday. They can let people in, see who paid and edit the room.</p>
-                <ul className="dashed-list mt-1">
-                  {coMods.length === 0 && <li className="py-2.5 a-sub">No other members yet.</li>}
-                  {coMods.map((m) => (
-                    <li key={m.userId} className="flex items-center justify-between gap-2 py-2">
-                      <span className="text-sm font-bold text-ink">
-                        {m.fullName} <span className="font-normal text-muted">· {roleLabel(m.role)}</span>
-                      </span>
-                      <button
-                        type="button"
-                        className="btn-secondary btn-sm"
-                        onClick={async () => {
-                          await data.setMemberRole(room.id, m.userId, m.role === "co_moderator" ? "member" : "co_moderator").catch((e: Error) => setError(e.message));
-                          reloadMembers();
-                        }}
-                      >
-                        {m.role === "co_moderator" ? "Remove co-mod" : "Make co-mod"}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-
-            <section aria-labelledby="code" className="card card-danger mt-3 flex flex-col gap-2 lg:mt-0">
-              <h2 id="code" className="label !text-danger">
-                Room code
-              </h2>
-              <p className="text-[13px]">Make a new code if the old one leaked. Members already in stay in.</p>
-              {code && <CodeTicket code={code} roomName={room.name} />}
-              {confirmCode ? (
-                <div className="flex flex-col gap-2">
-                  <p className="text-[13px] font-bold">The old code stops working right away. Make a new one?</p>
-                  <div className="flex gap-2">
-                    <button type="button" className="btn btn-sm" onClick={newCode}>
-                      Make a new code
-                    </button>
-                    <button type="button" className="btn-secondary btn-sm" onClick={() => setConfirmCode(false)}>
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <button type="button" className="btn-secondary btn-sm self-start" onClick={() => setConfirmCode(true)}>
-                  Make a new code
-                </button>
-              )}
-            </section>
-
-            {isModerator && <DeleteRoom room={room} />}
-          </>
+          <section aria-labelledby="extras" className="card flex flex-col gap-2">
+            <h2 id="extras" className="label">
+              Payments, code &amp; more
+            </h2>
+            <p className="text-[13px]">
+              UPI IDs, the room code, the room plate theme, co-moderators and deleting the room live on their own
+              page — they&apos;re not edited here.
+            </p>
+            <ul className="dashed-list text-sm">
+              <li className="flex items-center justify-between gap-2 py-2">
+                <span className="font-bold text-ink">UPI IDs</span>
+                <Link href={`/rooms/${room.id}/manage/extras#upis`} className="text-xs font-bold text-plum underline underline-offset-2">
+                  Open
+                </Link>
+              </li>
+              <li className="flex items-center justify-between gap-2 py-2">
+                <span className="font-bold text-ink">Room code</span>
+                <Link href={`/rooms/${room.id}/manage/extras#code`} className="text-xs font-bold text-plum underline underline-offset-2">
+                  Open
+                </Link>
+              </li>
+              <li className="flex items-center justify-between gap-2 py-2">
+                <span className="font-bold text-ink">Room plate</span>
+                <Link href={`/rooms/${room.id}/manage/extras#plate`} className="text-xs font-bold text-plum underline underline-offset-2">
+                  Open
+                </Link>
+              </li>
+              <li className="flex items-center justify-between gap-2 py-2">
+                <span className="font-bold text-ink">Co-moderators</span>
+                <Link href={`/rooms/${room.id}/manage/extras#comods`} className="text-xs font-bold text-plum underline underline-offset-2">
+                  Open
+                </Link>
+              </li>
+              <li className="flex items-center justify-between gap-2 py-2">
+                <span className="font-bold text-danger">Delete room</span>
+                <Link href={`/rooms/${room.id}/manage/extras#danger`} className="text-xs font-bold text-danger underline underline-offset-2">
+                  Open
+                </Link>
+              </li>
+            </ul>
+            <Link href={`/rooms/${room.id}/manage/extras`} className="btn w-full">
+              Payments, code &amp; plate
+            </Link>
+          </section>
         }
       />
     </Page>
-  );
-}
-
-/** Moderator only: type the room name to delete it for good. */
-function DeleteRoom({ room }: { room: Room }) {
-  const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const [typed, setTyped] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const matches = typed.trim() === room.name.trim();
-
-  async function remove() {
-    setBusy(true);
-    setError(null);
-    try {
-      await data.deleteRoom(room.id);
-      router.replace("/rooms");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't delete the room.");
-      setBusy(false);
-    }
-  }
-
-  return (
-    <section aria-labelledby="danger" className="card card-danger flex flex-col gap-2">
-      <h2 id="danger" className="label !text-danger">Delete room</h2>
-      <p className="text-[13px]">Removes the room for everyone: members, birthdays, celebrations, the pool records and UPI IDs. This can&apos;t be undone.</p>
-      {open ? (
-        <>
-          <label htmlFor="confirm-delete" className="text-[13px] font-bold">
-            Type <span className="font-mono">{room.name}</span> to confirm
-          </label>
-          <input id="confirm-delete" className="field" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
-          <div className="flex gap-2">
-            <button type="button" className="btn-secondary btn-sm !border-danger !text-danger" disabled={!matches || busy} onClick={remove}>
-              {busy ? "Deleting…" : "Delete room forever"}
-            </button>
-            <button type="button" className="btn-secondary btn-sm" onClick={() => { setOpen(false); setTyped(""); }}>Cancel</button>
-          </div>
-        </>
-      ) : (
-        <button type="button" className="btn-secondary btn-sm self-start !border-danger !text-danger" onClick={() => setOpen(true)}>
-          Delete this room
-        </button>
-      )}
-      <ErrorNote>{error}</ErrorNote>
-    </section>
-  );
-}
-
-function ExistingUpi({
-  roomId,
-  account,
-  index,
-  owners,
-  onChanged,
-}: {
-  roomId: string;
-  account: UpiAccount;
-  index: number;
-  owners: { id: string | null; label: string }[];
-  onChanged: () => void;
-}) {
-  const [draft, setDraft] = useState<UpiDraft>({
-    key: account.id,
-    upiId: account.upiId,
-    payeeName: account.payeeName,
-    ownerUserId: account.ownerUserId,
-    qrImageUrl: account.qrImageUrl,
-  });
-  const [error, setError] = useState<string | null>(null);
-  const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
-  const [confirmDelete, setConfirmDelete] = useState(false);
-
-  async function remove() {
-    setError(null);
-    try {
-      await data.deleteUpiAccount(roomId, account.id);
-      onChanged();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't delete it.");
-    }
-  }
-
-  const dirty = draft.upiId !== account.upiId || draft.payeeName !== account.payeeName || draft.ownerUserId !== account.ownerUserId || draft.qrImageUrl !== account.qrImageUrl;
-  const syncing = useSyncScope(`upi:${account.id}`) || account.id.startsWith("offline-");
-
-  async function run(patch: Parameters<typeof data.updateUpiAccount>[2]) {
-    setState("saving");
-    setError(null);
-    try {
-      await data.updateUpiAccount(roomId, account.id, patch);
-      setState("saved");
-      onChanged();
-      setTimeout(() => setState("idle"), 1500);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't save.");
-      setState("idle");
-    }
-  }
-
-  return (
-    <div className={`${account.active ? "" : "opacity-70"} ${syncing ? "sync-pending" : ""}`}>
-      {account.ownerUserId === null && <span className="pill pill-sun mb-2 inline-flex">Unlinked · pick a member below</span>}
-      <UpiFields draft={draft} onChange={setDraft} owners={owners} roomId={roomId} index={index} savedQrUrl={account.qrImageUrl} />
-      <div className="mt-2 flex flex-wrap gap-2">
-        {dirty && (
-          <button
-            type="button"
-            className="btn btn-sm"
-            disabled={!upiDraftValid(draft) || state === "saving"}
-            onClick={() => run({ upiId: draft.upiId, payeeName: draft.payeeName, ownerUserId: draft.ownerUserId, qrImageUrl: draft.qrImageUrl })}
-          >
-            Save UPI ID
-          </button>
-        )}
-        <button type="button" className="btn-secondary btn-sm" onClick={() => run({ active: !account.active })}>
-          {account.active ? "Pause this UPI ID" : "Turn back on"}
-        </button>
-        {confirmDelete ? (
-          <>
-            <button type="button" className="btn-secondary btn-sm !border-danger !text-danger" onClick={remove}>Delete for good</button>
-            <button type="button" className="btn-secondary btn-sm" onClick={() => setConfirmDelete(false)}>Keep</button>
-          </>
-        ) : (
-          <button type="button" className="btn-secondary btn-sm !border-danger !text-danger" onClick={() => setConfirmDelete(true)} aria-label={`Delete UPI ID ${account.upiId}`}>
-            Delete
-          </button>
-        )}
-        {state === "saved" && (
-          <span className="self-center text-sm font-bold text-ok" role="status">
-            Saved ✓
-          </span>
-        )}
-      </div>
-      <ErrorNote>{error}</ErrorNote>
-    </div>
-  );
-}
-
-function NewUpi({ roomId, owners, index, onAdded }: { roomId: string; owners: { id: string | null; label: string }[]; index: number; onAdded: () => void }) {
-  const [open, setOpen] = useState(false);
-  const blank: UpiDraft = { key: "new", upiId: "", payeeName: "", ownerUserId: owners[0]?.id ?? null, qrImageUrl: null };
-  const [draft, setDraft] = useState<UpiDraft>(blank);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  if (!open)
-    return (
-      <button type="button" className="btn-secondary" onClick={() => setOpen(true)}>
-        + Add a UPI ID
-      </button>
-    );
-  return (
-    <div>
-      <UpiFields draft={draft} onChange={setDraft} owners={owners} roomId={roomId} index={index} onRemove={() => setOpen(false)} />
-      <button
-        type="button"
-        className="btn btn-sm mt-2"
-        disabled={!upiDraftValid(draft) || busy}
-        onClick={async () => {
-          setBusy(true);
-          setError(null);
-          try {
-            await data.addUpiAccount(roomId, { upiId: draft.upiId, payeeName: draft.payeeName, ownerUserId: draft.ownerUserId, qrImageUrl: draft.qrImageUrl });
-            setDraft(blank);
-            setOpen(false);
-            onAdded();
-          } catch (e) {
-            setError(e instanceof Error ? e.message : "Couldn't add it.");
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        {busy ? "Adding…" : "Add UPI ID"}
-      </button>
-      <ErrorNote>{error}</ErrorNote>
-    </div>
   );
 }

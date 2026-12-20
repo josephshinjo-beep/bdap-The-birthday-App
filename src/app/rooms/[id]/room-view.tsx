@@ -473,7 +473,7 @@ function JoinRequests({ room, pending, onDecided, isModerator }: { room: Room; p
           const source = m.requestSource === "link" ? "from a link" : m.requestSource === "code" ? "via code" : null;
           return (
             <li key={m.userId} className={`pop-in grid grid-cols-[36px_1fr_auto_auto] items-center gap-2.5 py-2.5`}>
-              <Avatar name={m.fullName} url={m.avatarUrl} />
+              <Avatar name={m.fullName} url={m.avatarUrl} bannerTheme={m.bannerTheme} />
               <div className="min-w-0 text-sm font-bold text-ink">
                 <span className="block truncate">{m.fullName}</span>
                 <small className="block text-xs font-normal text-muted">
@@ -528,7 +528,7 @@ function MemberList({ members, me, room }: { members: Member[]; me: string; room
     <ul className="card dashed-list py-0">
       {members.map((m) => (
         <li key={m.userId} className="grid grid-cols-[36px_1fr_auto] items-center gap-2.5 py-2.5">
-          <Avatar name={m.fullName} url={m.avatarUrl} />
+          <Avatar name={m.fullName} url={m.avatarUrl} bannerTheme={m.bannerTheme} />
           <div className="min-w-0 text-sm font-bold text-ink">
             <span className="block truncate">{m.fullName}{m.userId === me && " (you)"}</span>
             <small className="block text-xs font-normal text-muted">@{m.username} · {m.birthDay} {["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m.birthMonth - 1]}</small>
@@ -560,7 +560,7 @@ function MeTab({ room, session }: { room: Room; session: Session }) {
   return (
     <>
       <div className="card flex items-center gap-3">
-        <Avatar name={p.fullName} url={p.avatarUrl} size={52} />
+        <Avatar name={p.fullName} url={p.avatarUrl} size={52} bannerTheme={p.bannerTheme} />
         <div className="min-w-0 flex-1">
           <b className="block font-display text-lg text-plum">{p.fullName}</b>
           <p className="hint">@{p.username} · {roleLabel(room.myRole)}</p>

@@ -178,6 +178,11 @@ export function withCache(api: DataApi): DataApi {
       forgetAll();
     },
 
+    async updateBannerTheme(theme) {
+      await api.updateBannerTheme(theme);
+      forgetAll();
+    },
+
     async requestJoin(code) {
       const result = await api.requestJoin(code);
       forgetRoom(result.roomId);

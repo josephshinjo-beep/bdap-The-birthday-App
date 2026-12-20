@@ -721,6 +721,18 @@ export const mockApi: DataApi = {
     persist(store);
   },
 
+  async updateBannerTheme(theme) {
+    const id = requireUser();
+    const store = load();
+    const me = store.profiles.find((p) => p.id === id);
+    if (!me) throw new DataError("profile_missing");
+    // Mirrors the real backend: a banner only exists for DB-enabled accounts.
+    if (!me.bannerTheme) throw new DataError("not_allowed");
+    if (theme !== "maple" && theme !== "sakura" && theme !== "ginkgo") throw new DataError("invalid_input");
+    me.bannerTheme = theme;
+    persist(store);
+  },
+
   async deleteAccount() {
     const id = requireUser();
     const store = load();
@@ -733,6 +745,7 @@ export const mockApi: DataApi = {
         username: `deleted_${id.replace(/\W/g, "").slice(0, 16)}`,
         dob: "1900-01-02",
         avatarUrl: null,
+        bannerTheme: null,
         deletedAt: new Date().toISOString(),
       });
     }
@@ -1041,7 +1054,7 @@ export const mockApi: DataApi = {
         .map((m): Member => {
           const p = store.profiles.find((x) => x.id === m.userId)!;
           const { month, day } = m.roomBirthday ?? parseISODate(p.dob);
-          return { userId: p.id, fullName: p.fullName, username: p.username, avatarUrl: p.avatarUrl, birthMonth: month, birthDay: day, birthdayEdited: Boolean(m.roomBirthday), role: m.role, status: m.status, requestedAt: m.requestedAt, requestSource: m.requestSource ?? null, requestMessage: m.requestMessage ?? null, requestBlocked: Boolean(m.requestBlocked) };
+          return { userId: p.id, fullName: p.fullName, username: p.username, avatarUrl: p.avatarUrl, birthMonth: month, birthDay: day, birthdayEdited: Boolean(m.roomBirthday), role: m.role, status: m.status, requestedAt: m.requestedAt, requestSource: m.requestSource ?? null, requestMessage: m.requestMessage ?? null, requestBlocked: Boolean(m.requestBlocked), bannerTheme: p.bannerTheme ?? null };
         })
         .sort((a, b) => a.status.localeCompare(b.status) || a.fullName.localeCompare(b.fullName)),
       80,

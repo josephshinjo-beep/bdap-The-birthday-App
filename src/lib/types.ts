@@ -1,6 +1,9 @@
 // Shared contracts between pages and the data layer.
 // Changing these affects both people: announce changes before merging.
 import type { RoomPlateThemeId } from "./room-plates";
+import type { BannerThemeId } from "./member-banners";
+
+export type { BannerThemeId };
 
 /** class_rep is retired (it stays in the database enum, which can't drop values); nothing assigns it. */
 export type Role = "moderator" | "co_moderator" | "class_rep" | "member";
@@ -68,6 +71,8 @@ export interface Profile {
   /** ISO date YYYY-MM-DD, owner only. */
   dob: string;
   avatarUrl: string | null;
+  /** Profile banner template, only set for accounts enabled in the database. */
+  bannerTheme?: BannerThemeId | null;
 }
 
 export interface Session {
@@ -157,6 +162,8 @@ export interface Member {
   requestMessage: string | null;
   /** Moderator block: the user can never request again. */
   requestBlocked: boolean;
+  /** Profile banner template, only set for accounts enabled in the database. */
+  bannerTheme?: BannerThemeId | null;
 }
 
 export interface UpiAccount {

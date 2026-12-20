@@ -10,6 +10,7 @@ import { googleAvatarFromMetadata, isAllowedAvatarUrl } from "@/lib/google-avata
 import { isAllowedMediaUrl, toProxyMediaUrl, type MediaBucket } from "@/lib/media-url";
 import { UPI_QR_BUCKET, qrStoragePath } from "@/lib/qr-url";
 import { DECISION_WINDOW_DAYS } from "@/lib/reminders";
+import { isBannerThemeId } from "@/lib/member-banners";
 import { isValidPlateTheme } from "@/lib/room-plates";
 import { splitAmount } from "@/lib/split";
 import { getBrowserSupabase } from "@/lib/supabase/client";
@@ -115,6 +116,7 @@ function toMember(r: Row): Member {
     userId: r.user_id, fullName: r.full_name, username: r.username, avatarUrl: (() => { const u = toProxyMediaUrl(r.avatar_url); return isAllowedAvatarUrl(u) ? u : null; })(),
     birthMonth: r.birth_month, birthDay: r.birth_day, birthdayEdited: Boolean(r.birthday_edited), role: r.role, status: r.status, requestedAt: r.requested_at,
     requestSource: r.request_source ?? null, requestMessage: r.request_message ?? null, requestBlocked: Boolean(r.request_blocked),
+    bannerTheme: isBannerThemeId(r.banner_theme) ? r.banner_theme : null,
   };
 }
 
@@ -228,12 +230,19 @@ export const supabaseApi: DataApi = {
     // old column list so a deploy that lands first doesn't look like every
     // profile vanished, while still throwing on network/offline failures so
     // Providers keeps the cached profile.
-    const first = await sb().from("profiles").select("id, full_name, username, dob, avatar_url, deleted_at").eq("id", user.id).maybeSingle();
+    const first = await sb().from("profiles").select("id, full_name, username, dob, avatar_url, deleted_at, banner_theme").eq("id", user.id).maybeSingle();
     let p: Row | null = first.data as Row | null;
     if (first.error) {
-      const retry = await sb().from("profiles").select("id, full_name, username, dob, avatar_url").eq("id", user.id).maybeSingle();
-      if (retry.error) fail(retry.error);
-      p = retry.data as Row | null;
+      // Fall back step by step so a deploy that lands before a migration
+      // still loads the profile (just without the newest column).
+      const retry = await sb().from("profiles").select("id, full_name, username, dob, avatar_url, banner_theme").eq("id", user.id).maybeSingle();
+      if (retry.error) {
+        const last = await sb().from("profiles").select("id, full_name, username, dob, avatar_url").eq("id", user.id).maybeSingle();
+        if (last.error) fail(last.error);
+        p = last.data as Row | null;
+      } else {
+        p = retry.data as Row | null;
+      }
     }
     const meta = user.user_metadata ?? {};
     let avatarUrl: string | null = p && isAllowedAvatarUrl(p.avatar_url) ? p.avatar_url : null;
@@ -253,6 +262,7 @@ export const supabaseApi: DataApi = {
             username: p.username,
             dob: p.dob,
             avatarUrl,
+            bannerTheme: isBannerThemeId(p.banner_theme) ? p.banner_theme : null,
           }
         : null,
     };
@@ -353,6 +363,15 @@ export const supabaseApi: DataApi = {
     if (oldPath) {
       await sb().storage.from(AVATARS_BUCKET).remove([oldPath]).catch(() => {});
     }
+  },
+
+  async updateBannerTheme(theme) {
+    if (!isBannerThemeId(theme)) throw new DataError("invalid_input");
+    const id = await uid();
+    // Only ever switches the template; whether a banner exists at all is
+    // decided by profiles.banner_theme being set in the database.
+    const { error } = await sb().from("profiles").update({ banner_theme: theme }).eq("id", id).not("banner_theme", "is", null);
+    if (error) fail(error);
   },
 
   async deleteAccount() {
