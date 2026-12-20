@@ -532,13 +532,12 @@ function MemberList({ members, me, room }: { members: Member[]; me: string; room
         const hasBanner = Boolean(getBannerTemplate(m.bannerTheme));
         const badge = m.role !== "member" ? (
           <span className={`pill ${hasBanner ? (m.role === "moderator" ? "pill-royal" : "pill-star") : m.role === "moderator" ? "" : "pill-mint"}`}>
-            {hasBanner && <span aria-hidden="true">{m.role === "moderator" ? "👑" : "★"}</span>}
             {roleLabel(m.role)}
           </span>
         ) : undefined;
         if (hasBanner) {
           return (
-            <li key={m.userId} className="py-2.5">
+            <li key={m.userId} className="min-w-0 py-2.5">
               <MemberBannerStrip
                 name={`${m.fullName}${m.userId === me ? " (you)" : ""}`}
                 url={m.avatarUrl}

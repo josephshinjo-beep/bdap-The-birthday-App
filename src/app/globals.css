@@ -340,6 +340,19 @@
     color: #ffffff;
     box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 3px 10px -4px rgba(124,92,255,.8);
   }
+  /* Banner role pills stay on one line and shrink on narrow phones so they
+     never overlap or squeeze out the name/date. */
+  .pill-royal, .pill-star {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  @media (max-width: 380px) {
+    .pill-royal, .pill-star {
+      font-size: 11px;
+      padding: 3px 8px;
+    }
+  }
 }
 @keyframes member-banner-shimmer {
   0% { background-position: 120% 0; }

@@ -225,7 +225,7 @@ export function MemberBannerStrip({
   const NameTag = heading ? "h1" : "p";
   if (compact) {
     return (
-      <section aria-label={`Profile banner for ${name}`} className="relative h-9 w-full">
+      <section aria-label={`Profile banner for ${name}`} className="relative h-9 w-full min-w-0 max-w-full">
         {/* Banner row matches a normal member row exactly: 36px tall content (py-2.5 on the li), 36px avatar. Artwork is background only. */}
         <div className="member-banner-premium absolute inset-0 overflow-hidden rounded-full bg-[#211924]">
           {/* Stretched middle fill + un-stretched right cap so branch/moon art stays crisp at any width; PNG pill fills 66% height so 150% height crops transparent top/bottom padding.
@@ -255,23 +255,15 @@ export function MemberBannerStrip({
           />
           {/* Cover the stretched left ring of the middle fill with the smooth dark gradient from the left side of the banner. */}
           <div className="absolute inset-y-0 left-0 w-[22%] bg-gradient-to-r from-[#211924] via-[#211924]/90 to-transparent" />
-          {/* Premium finish within the same 36px row: violet-coral glow, gold edge light, slow shimmer sweep, tiny sparkles. */}
+          {/* Premium finish within the same 36px row: violet-coral glow, gold edge light, slow shimmer sweep, clean finish. */}
           <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-[#7c5cff]/25 via-transparent to-[#ff4d6d]/25" />
           <div aria-hidden="true" className="member-banner-shimmer absolute inset-0" />
-          <span aria-hidden="true" className="absolute right-[26%] top-[3px] text-[9px] leading-none text-[#ffb020]/90">✦</span>
-          <span aria-hidden="true" className="absolute bottom-[3px] right-[38%] text-[7px] leading-none text-white/70">✦</span>
         </div>
-        {/* Flame-ring avatar at the same 36px size as a normal row avatar; ring scaled inside that box. */}
-        <span className="member-banner-ring absolute left-0 top-1/2 z-10 block h-9 w-9 -translate-y-1/2 overflow-hidden rounded-full bg-[#211924]">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={tpl.image}
-            alt=""
-            decoding="async"
-            className="pointer-events-none absolute max-w-none"
-            style={{ height: "147%", width: "auto", top: "-23.5%", left: "-3.5px" }}
-          />
-          <span className="absolute inset-[4px] overflow-hidden rounded-full">
+        {/* Photo full 36px edge-to-edge, same as normal avatar. Flames
+            overlay OUTSIDE the circle (52px layer, centre masked
+            transparent): visual overflow only, layout unchanged. */}
+        <span className="absolute left-0 top-1/2 z-10 block h-9 w-9 -translate-y-1/2">
+          <span className="member-banner-ring absolute inset-0 overflow-hidden rounded-full bg-[#211924]">
             {avatar ?? (url && !imgFailed ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={url} alt="" referrerPolicy="no-referrer" decoding="async" onError={() => setImgFailed(true)} className="h-full w-full rounded-full object-cover" />
@@ -281,13 +273,29 @@ export function MemberBannerStrip({
               </span>
             ))}
           </span>
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute z-20 block"
+            style={{
+              width: "52px",
+              height: "52px",
+              left: "-8px",
+              top: "-8px",
+              backgroundImage: `url(${tpl.image})`,
+              backgroundSize: "auto 76px",
+              backgroundPosition: "-5px -12px",
+              backgroundRepeat: "no-repeat",
+              maskImage: "radial-gradient(circle at center, transparent 0 17px, black 19px)",
+              WebkitMaskImage: "radial-gradient(circle at center, transparent 0 17px, black 19px)",
+            }}
+          />
         </span>
-        <span className="absolute top-1/2 z-10 flex -translate-y-1/2 items-center justify-between gap-2" style={{ left: "46px", right: "10px" }}>
-          <span className="min-w-0 flex-1">
+        <span className="absolute top-1/2 z-10 flex min-w-0 -translate-y-1/2 items-center justify-between gap-1.5 sm:gap-2" style={{ left: "46px", right: "8px" }}>
+          <span className="min-w-0 flex-1 overflow-hidden">
             <NameTag className="block truncate text-sm font-bold leading-tight text-white">{name}</NameTag>
             {sub && <span className="block truncate text-xs font-normal text-white/85">{sub}</span>}
           </span>
-          {badge && <span className="shrink-0">{badge}</span>}
+          {badge && <span className="max-w-[44%] shrink-0">{badge}</span>}
         </span>
       </section>
     );
