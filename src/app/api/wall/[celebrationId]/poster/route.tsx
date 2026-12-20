@@ -90,8 +90,8 @@ async function readValidFont(filePath: string): Promise<ArrayBuffer | null> {
   }
 }
 
-async function loadFonts(): Promise<[ArrayBuffer, ArrayBuffer | null]> {
-  if (fontsLoaded && interFont) {
+async function loadFonts(): Promise<[ArrayBuffer | null, ArrayBuffer | null]> {
+  if (fontsLoaded) {
     return [interFont, emojiFont];
   }
   const cwd = process.cwd();
@@ -102,9 +102,6 @@ async function loadFonts(): Promise<[ArrayBuffer, ArrayBuffer | null]> {
     readValidFont(path.join(cwd, "node_modules", "@vercel", "og", "dist", "Geist-Regular.ttf")),
   ]);
   interFont = interBuf ?? geistBuf;
-  if (!interFont) {
-    throw new Error("No valid poster font available on server.");
-  }
   emojiFont = emojiBuf;
   fontsLoaded = true;
   return [interFont, emojiFont];
@@ -135,7 +132,7 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
     position: "relative" as const,
   };
 
-  // Cake icon (simple CSS shape, no external image)
+  // Cake icon (inline SVG, no external image or emoji CDN fetch)
   const cakeIcon = (
     <div
       key="cake"
@@ -146,14 +143,24 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
         width: 48,
         height: 48,
         backgroundColor: t.accent,
-        borderRadius: "8px",
+        borderRadius: 8,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
         boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
       }}
     >
-      <span style={{ fontSize: 28, lineHeight: 1 }}>🎂</span>
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8" />
+        <path d="M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4 2 2-1 2-1" />
+        <path d="M2 21h20" />
+        <path d="M7 8v3" />
+        <path d="M12 8v3" />
+        <path d="M17 8v3" />
+        <path d="M7 4h.01" />
+        <path d="M12 4h.01" />
+        <path d="M17 4h.01" />
+      </svg>
     </div>
   );
 
@@ -255,7 +262,7 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
           height: tier.noteH,
           backgroundColor: tColor,
           borderRadius: 16,
-          border: hasImage ? "none" : `3px solid ${t.accent}`,
+          border: hasImage ? undefined : `3px solid ${t.accent}`,
           transform: `rotate(${note.rot}deg)`,
           boxShadow: "0 10px 30px rgba(0,0,0,0.18)",
           overflow: "hidden",
@@ -326,9 +333,6 @@ function Poster({ input, placed, tier, theme, imageDataUrls }: PosterProps) {
                 padding: 20,
               }}
             >
-              {!note.message ? (
-                <span style={{ fontSize: 64, lineHeight: 1 }}>🎂</span>
-              ) : null}
               <div
                 style={{
                   fontFamily: "Inter",
@@ -585,12 +589,14 @@ export async function buildPosterResponse(opts: PosterOptions): Promise<Response
 
   const [loadedInter, loadedEmoji] = await loadFonts();
 
-  const fonts: NonNullable<ConstructorParameters<typeof ImageResponse>[1]>["fonts"] = [
-    { name: "Inter", data: loadedInter, style: "normal", weight: 400 },
-    { name: "Inter", data: loadedInter, style: "normal", weight: 500 },
-    { name: "Inter", data: loadedInter, style: "normal", weight: 700 },
-    { name: "Inter", data: loadedInter, style: "normal", weight: 800 },
-  ];
+  const fonts: NonNullable<ConstructorParameters<typeof ImageResponse>[1]>["fonts"] = loadedInter
+    ? [
+        { name: "Inter", data: loadedInter, style: "normal", weight: 400 },
+        { name: "Inter", data: loadedInter, style: "normal", weight: 500 },
+        { name: "Inter", data: loadedInter, style: "normal", weight: 700 },
+        { name: "Inter", data: loadedInter, style: "normal", weight: 800 },
+      ]
+    : [];
   if (loadedEmoji) {
     fonts.push({ name: "Noto Sans Emoji", data: loadedEmoji, style: "normal", weight: 400 });
   }
@@ -600,7 +606,7 @@ export async function buildPosterResponse(opts: PosterOptions): Promise<Response
     {
       width: W,
       height: H,
-      fonts,
+      ...(fonts.length > 0 ? { fonts } : {}),
     },
   );
 }

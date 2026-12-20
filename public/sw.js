@@ -61,11 +61,12 @@ function canonicalPagePath(pathname) {
 }
 
 function isCacheableImage(request, url) {
-  if (request.destination === "image") return true;
   if (url.origin === self.location.origin) {
-    return url.pathname.startsWith("/icons/") || url.pathname.startsWith("/media/");
+    return request.destination === "image" || url.pathname.startsWith("/icons/") || url.pathname.startsWith("/media/");
   }
   // Legacy Supabase storage public objects (avatars, UPI QR codes, wish media).
+  // Skip third-party hosts like lh3.googleusercontent.com so the browser handles
+  // them directly without opaque SW cache failures.
   return url.pathname.includes("/storage/v1/object/public/");
 }
 
