@@ -4,8 +4,8 @@
 // - iPhone / iPad: browsers can't install for you, so the same button shows the 2-step Share guide.
 // Hidden once installed (or when opened from the home screen), and for a week after "Not now".
 
-import { usePathname } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { dataMode } from "@/lib/data";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -157,12 +157,45 @@ export function IOSInstallSteps() {
 export function InstallBanner() {
   const { mode, install } = useInstall();
   const path = usePathname();
+  const params = useSearchParams();
+  // Landing "Download now" links here with ?install=1: show the sheet at once,
+  // bypassing the snooze/delay, even before beforeinstallprompt has fired.
+  const installIntent = params.get("install") === "1";
   const [visible, setVisible] = useState(false);
   const [showSteps, setShowSteps] = useState(false);
+  const [menuHint, setMenuHint] = useState(false);
+  const intentHandled = useRef(false);
+  const dismissed = useRef(false);
 
   useEffect(() => {
-    if (mode === "installed" || mode === "unavailable") {
+    if (!installIntent || intentHandled.current) return;
+    intentHandled.current = true;
+    // Clean ?install from the URL once, preserving other params/hash, no reload.
+    const url = new URL(window.location.href);
+    url.searchParams.delete("install");
+    window.history.replaceState(window.history.state, "", url.toString());
+    if (mode === "installed") return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setVisible(true);
+    if (mode === "ios") setShowSteps(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [installIntent]);
+
+  useEffect(() => {
+    if (mode === "installed") {
       // eslint-disable-next-line react-hooks/set-state-in-effect
+      setVisible(false);
+      return;
+    }
+    if (installIntent) {
+      // Keep the intent sheet open across unavailable -> prompt flips while
+      // waiting for beforeinstallprompt; never let it vanish in between.
+      if (!intentHandled.current || dismissed.current) return;
+      setVisible(true);
+      if (mode === "ios") setShowSteps(true);
+      return;
+    }
+    if (mode === "unavailable") {
       setVisible(false);
       return;
     }
@@ -171,12 +204,13 @@ export function InstallBanner() {
     // Give the page a moment before asking.
     const t = setTimeout(() => setVisible(true), 2500);
     return () => clearTimeout(t);
-  }, [mode]);
+  }, [mode, installIntent]);
 
   // Never cover the moment someone is unwrapping a gift or reading their wall.
   if (!visible || /\/(surprise|wall)\//.test(path)) return null;
 
   function dismiss() {
+    dismissed.current = true;
     localStorage.setItem(DISMISS_KEY, String(Date.now()));
     setVisible(false);
   }
@@ -185,6 +219,7 @@ export function InstallBanner() {
     const result = await install();
     if (result === "ios") setShowSteps(true);
     else if (result === "accepted") setVisible(false);
+    else if (result === "unavailable") setMenuHint(true);
   }
 
   return (
@@ -209,6 +244,16 @@ export function InstallBanner() {
           </button>
         </div>
         {showSteps && <IOSInstallSteps />}
+        {installIntent && mode === "unavailable" && !menuHint && (
+          <p className="text-[13px] text-muted" role="status" aria-live="polite">
+            Preparing install… tap Install app — if nothing opens, use your browser menu → Install app / Add to Home Screen.
+          </p>
+        )}
+        {menuHint && (
+          <p className="text-[13px] text-muted" role="status" aria-live="polite">
+            Use your browser menu → <b>Install app</b> / <b>Add to Home Screen</b>.
+          </p>
+        )}
         <div className="flex gap-2">
           {!showSteps && (
             <button type="button" className="btn btn-sm flex-1" onClick={onInstall}>
