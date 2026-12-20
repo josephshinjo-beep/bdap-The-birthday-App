@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AuthGate } from "@/components/auth-gate";
 import { BdayWallPreview, BdayWallViewer } from "@/components/bday-wall";
+import { SharePoster } from "@/components/share-poster";
 import { BackLink, EmptyState, ErrorNote, Loading, OfflineDetails, Page, SyncBadge } from "@/components/ui";
 import { clampStackIndex, estimateBoardNoteHeightPx, layoutBoardNotes } from "@/lib/bday-wall";
 import { data } from "@/lib/data";
@@ -15,7 +16,7 @@ import { drawStoryCard, shareStoryCard, type CardTheme } from "@/lib/share-card"
 import { useAsync } from "@/lib/use-async";
 import { useRoomRouteParams } from "@/lib/use-route-params";
 import type { Session, WallInfo, Wish, WishColor } from "@/lib/types";
-import { LockIcon } from "@/components/icons";
+import { LockIcon, ShareIcon } from "@/components/icons";
 
 export function WallView() {
   return <AuthGate>{(s) => <WallLoader session={s} />}</AuthGate>;
@@ -67,6 +68,7 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
   const [viewerOpen, setViewerOpen] = useState(false);
   const [viewerIndex, setViewerIndex] = useState(0);
   const [composerModalOpen, setComposerModalOpen] = useState(false);
+  const [posterOpen, setPosterOpen] = useState(false);
   const pendingJumpIdsRef = useRef<Set<string> | null>(null);
   const deepLinkWishId = params.get("wish");
   const handledDeepLinkRef = useRef<string | null>(null);
@@ -286,6 +288,16 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
           <SyncBadge active={wallSyncing} label="Syncing notes when online" />
           {isMe && info.revealed && <WhatsAppShare info={info} first={first!} />}
           <ShareCardButton info={info} wishes={wishes} />
+          {info.revealed && wishes.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setPosterOpen(true)}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-[13px] font-bold text-plum transition-colors hover:bg-surface-2"
+            >
+              <ShareIcon className="text-[14px]" />
+              <span>Share poster</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -325,6 +337,7 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
       {!isMe && viewMode === "board" && (
         <Composer celebrationId={info.celebrationId} firstName={first!} onAdded={reload} limitReached={Boolean(myWish)} />
       )}
+      <SharePoster celebrationId={info.celebrationId} wall={info} open={posterOpen} onClose={() => setPosterOpen(false)} />
     </Page>
   );
 }
