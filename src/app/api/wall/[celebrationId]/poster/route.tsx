@@ -9,7 +9,7 @@
 // hash of shown wish ids/text. Regenerates only when wishes change.
 // Returns immutable-cacheable PNG headers.
 import { NextResponse, type NextRequest } from "next/server";
-import { ImageResponse } from "@vercel/og";
+import { ImageResponse } from "next/og";
 import fs from "fs/promises";
 import path from "path";
 import { isSameSiteOrigin } from "@/lib/auth-guard";
@@ -529,7 +529,7 @@ function escapeHtml(text: string): string {
 // Main entry: build ImageResponse
 // ---------------------------------------------------------------------------
 
-export interface PosterOptions {
+interface PosterOptions {
   celebrationId: string;
   roomId: string;
   roomName: string;
@@ -544,7 +544,7 @@ export interface PosterOptions {
  * Build a poster ImageResponse for a revealed wall.
  * Returns null if wishCount === 0 (no poster for empty walls).
  */
-export async function buildPosterResponse(opts: PosterOptions): Promise<Response | null> {
+async function buildPosterResponse(opts: PosterOptions): Promise<Response | null> {
   if (opts.wishCount === 0 || !opts.revealed) return null;
 
   const tier = tierForN(opts.wishCount)!;
@@ -734,7 +734,8 @@ export async function POST(request: NextRequest) {
     blob = await response.blob();
   } catch (err) {
     console.error("poster generation failed", err);
-    return NextResponse.json({ error: "Couldn't generate poster." }, { status: 500 });
+    const detail = (err instanceof Error ? err.message : String(err)).slice(0, 200);
+    return NextResponse.json({ error: detail ? `Couldn't generate poster: ${detail}` : "Couldn't generate poster." }, { status: 500 });
   }
   const etag = `"${key.slice(0, 16)}"`;
   POSTER_CACHE.set(key, { blob, etag });
