@@ -416,6 +416,8 @@ export interface WallInfo {
   canModerate: boolean;
   plan: string | null;
   wishCount: number;
+  /** Instant photo quota for the viewer on this wall (see instant-quota.ts). */
+  instantQuota: import("./instant-quota").InstantQuota;
 }
 
 export interface AppNotification {

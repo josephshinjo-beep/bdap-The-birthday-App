@@ -176,8 +176,6 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
   const canMove = (w: Wish) => !w.id.startsWith("offline-") && (w.mine || (isMe && info.revealed));
   // Same rule the server enforces: your own note, or any note as a moderator.
   const canDelete = (w: Wish) => w.mine || (info.canModerate && !isMe);
-  const myWishIndex = wishes.findIndex((w) => w.mine);
-  const myWish = myWishIndex >= 0 ? wishes[myWishIndex]! : null;
   const wallSyncing = useSyncScope(`wall:${info.celebrationId}`);
 
   return (
@@ -225,52 +223,13 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
             >
               ✕
             </button>
-            {myWish ? (
-              <div className="flex flex-col gap-3 py-2 pr-6">
-                <h2 className="font-display text-xl font-extrabold text-plum">Only allowed one Instant</h2>
-                <p role="alert" className="rounded-md border border-danger-line bg-danger-bg px-3 py-2 text-sm font-bold text-danger">
-                  You&apos;re only allowed one Instant per birthday. Delete yours first to post a new one.
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => {
-                      setComposerModalOpen(false);
-                      setViewerIndex(myWishIndex);
-                      setViewerOpen(true);
-                    }}
-                  >
-                    View my Instant
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-secondary btn-sm !border-danger !text-danger"
-                    onClick={() => {
-                      void data
-                        .deleteWish(myWish.id)
-                        .then(() => {
-                          setDeleteError(null);
-                          reload();
-                        })
-                        .catch((err) => {
-                          setDeleteError(err instanceof Error ? err.message : "Couldn't delete your Instant.");
-                          setComposerModalOpen(false);
-                        });
-                    }}
-                  >
-                    Delete my Instant
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <Composer
-                celebrationId={info.celebrationId}
-                firstName={first!}
-                onAdded={handleWishAddedFromModal}
-                plain
-              />
-            )}
+            <Composer
+              celebrationId={info.celebrationId}
+              firstName={first!}
+              onAdded={handleWishAddedFromModal}
+              remainingPhotos={info.instantQuota.remaining}
+              plain
+            />
           </div>
         </div>
       )}
@@ -366,7 +325,7 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
       <ErrorNote>{deleteError}</ErrorNote>
 
       {!isMe && viewMode === "board" && (
-        <Composer celebrationId={info.celebrationId} firstName={first!} onAdded={reload} limitReached={Boolean(myWish)} />
+        <Composer celebrationId={info.celebrationId} firstName={first!} onAdded={reload} remainingPhotos={info.instantQuota.remaining} />
       )}
       <SharePoster celebrationId={info.celebrationId} wall={info} wishes={wishes} open={posterOpen} onClose={() => setPosterOpen(false)} />
     </Page>
@@ -554,7 +513,8 @@ function PaidOverlay({
               onChange={(e) => setMessage(e.target.value)}
               style={{ background: colorBg("sun") }}
             />
-            <PhotoField photo={photo} onChange={setPhoto} disabled={busy} />
+            <PhotoField photo={photo} onChange={setPhoto} disabled={busy || info.instantQuota.remaining <= 0} />
+            {info.instantQuota.remaining <= 0 && <p className="hint">Photo limit reached for this Instant wall. You can still leave a note.</p>}
             <ErrorNote>{error}</ErrorNote>
             <button type="submit" className="btn w-full" disabled={busy || (!message.trim() && !photo)}>
               {busy ? "Sticking…" : "Stick it on the wall"}
@@ -829,13 +789,13 @@ function Composer({
   firstName,
   onAdded,
   plain = false,
-  limitReached = false,
+  remainingPhotos,
 }: {
   celebrationId: string;
   firstName: string;
   onAdded: () => void;
   plain?: boolean;
-  limitReached?: boolean;
+  remainingPhotos: number;
 }) {
   const [message, setMessage] = useState("");
   const [color, setColor] = useState<WishColor>("sun");
@@ -848,7 +808,7 @@ function Composer({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (limitReached) return setError("Only allowed one Instant per person. Delete yours first to post a new one.");
+    if (photo && remainingPhotos <= 0) return setError("Photo limit reached for this Instant wall.");
     if (!message.trim() && !photo) return setError("Write something or add a photo.");
     setBusy(true);
     setError(null);
@@ -870,11 +830,11 @@ function Composer({
   return (
     <form onSubmit={submit} className={plain ? "flex flex-col gap-3" : "card flex flex-col gap-3 lg:max-w-2xl"} noValidate>
       <h2 className="label">{plain ? `Add your wish for ${firstName}` : `Write a note for ${firstName}`}</h2>
-      {limitReached && (
-        <p role="alert" className="rounded-md border border-danger-line bg-danger-bg px-3 py-2 text-sm font-bold text-danger">
-          Only allowed one Instant per person. Delete yours first to post a new one.
-        </p>
-      )}
+      <p className="hint" role="status">
+        {remainingPhotos > 0
+          ? `You can add ${remainingPhotos} more ${remainingPhotos === 1 ? "photo" : "photos"} to this Instant.`
+          : "Photo limit reached for this Instant wall. You can still leave a note."}
+      </p>
       <label htmlFor={fieldId} className="sr-only">Your note</label>
       <textarea
         id={fieldId}
@@ -903,7 +863,7 @@ function Composer({
         <span className="hint">{message.length}/500</span>
       </div>
 
-      <PhotoField photo={photo} onChange={setPhoto} disabled={busy} />
+      <PhotoField photo={photo} onChange={setPhoto} disabled={busy || remainingPhotos <= 0} />
 
       <label className="flex min-h-11 cursor-pointer items-start gap-2.5 text-sm">
         <input type="checkbox" className="mt-0.5 h-5 w-5 accent-[var(--plum)]" checked={isPrivate} onChange={(e) => setPrivate(e.target.checked)} />
@@ -913,7 +873,7 @@ function Composer({
         </span>
       </label>
       <ErrorNote>{error}</ErrorNote>
-      <button type="submit" className="btn" disabled={limitReached || busy || (!message.trim() && !photo)}>
+      <button type="submit" className="btn" disabled={busy || (!message.trim() && !photo)}>
         {busy ? "Posting…" : isPrivate ? `Send privately to ${firstName}` : "Post to Instant"}
       </button>
     </form>

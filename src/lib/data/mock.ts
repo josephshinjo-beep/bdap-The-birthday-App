@@ -10,6 +10,7 @@ import { checkContribution, isPriority, pickWinner, splitAmount } from "@/lib/sp
 import { DECISION_WINDOW_DAYS, dueReminders, reminderText } from "@/lib/reminders";
 import { isValidPlateTheme, type RoomPlateThemeId } from "@/lib/room-plates";
 import { roomNameError } from "@/lib/room-name";
+import { instantQuotaForUser } from "@/lib/instant-quota";
 import { pickUpiAccount, autoPayersPerUpi } from "@/lib/upi";
 import {
   DataError,
@@ -1641,6 +1642,13 @@ export const mockApi: DataApi = {
         canModerate: isAdmin(store, roomId, me),
         plan: !isMe && (decision === "celebrate" || isAdmin(store, roomId, me)) ? store.celDetails[celebrationId]?.plan ?? null : null,
         wishCount: all.length,
+        instantQuota: instantQuotaForUser(
+          store.memberships.filter((m) => m.roomId === roomId && m.status === "approved" && m.userId !== bdayId).map((m) => m.userId),
+          Object.fromEntries(
+            all.filter((w) => w.imageUrl).reduce((acc, w) => acc.set(w.authorId, (acc.get(w.authorId) ?? 0) + 1), new Map<string, number>()),
+          ),
+          me,
+        ),
       },
       wishes: visible.map((w) => ({ ...w, imageUrl: w.imageUrl ?? null, authorName: store.profiles.find((x) => x.id === w.authorId)?.fullName ?? "A classmate", mine: w.authorId === me })),
     }, 80);
@@ -1662,8 +1670,20 @@ export const mockApi: DataApi = {
     if (!roomId || bdayId === me || !isMember(store, roomId, me)) throw new DataError("not_found");
     const message = input.message.trim();
     if (!message && !input.imageUrl) throw new DataError("invalid_input", "Write something or add a photo.");
-    if (store.wishes.filter((w) => w.celebrationId === celebrationId && w.authorId === me).length >= 1) {
-      throw new DataError("invalid_input", "Only allowed one Instant per person.");
+    if (input.imageUrl) {
+      const eligible = store.memberships
+        .filter((m) => m.roomId === roomId && m.status === "approved" && m.userId !== bdayId)
+        .map((m) => m.userId);
+      const uploads = Object.fromEntries(
+        store.wishes
+          .filter((w) => w.celebrationId === celebrationId && w.imageUrl)
+          .reduce((acc, w) => acc.set(w.authorId, (acc.get(w.authorId) ?? 0) + 1), new Map<string, number>()),
+      );
+      if (instantQuotaForUser(eligible, uploads, me).remaining <= 0) {
+        throw new DataError("invalid_input", "Photo limit reached for this Instant wall.");
+      }
+    } else if (store.wishes.filter((w) => w.celebrationId === celebrationId && w.authorId === me && !w.imageUrl).length >= 1) {
+      throw new DataError("invalid_input", "Only allowed one text Instant per person.");
     }
     store.wishes.push({
       id: uid("wish"), celebrationId, authorId: me, message: message.slice(0, 500), imageUrl: input.imageUrl ?? null, isPrivate: input.isPrivate, color: input.color,

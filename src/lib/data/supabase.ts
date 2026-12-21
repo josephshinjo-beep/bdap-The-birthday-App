@@ -902,11 +902,16 @@ export const supabaseApi: DataApi = {
     const { data: wishRows, error: wishError } = await sb().rpc("wall_wishes", { p_celebration: celebrationId });
     if (wishError) fail(wishError);
     const { data: myRow } = await sb().from("memberships").select("role, status").eq("room_id", i.room_id).eq("user_id", me).maybeSingle();
+    const { data: quotaRows } = await sb().rpc("instant_image_quota", { p_celebration: celebrationId, p_user: me });
+    const q = (quotaRows as Row[] | null)?.[0];
     return {
       info: {
         celebrationId: i.celebration_id, roomId: i.room_id, roomName: i.room_name, birthdayName: i.birthday_name, date: i.celebration_date,
         revealed: i.revealed, isBirthdayPerson: i.is_birthday_person, canModerate: myRow?.status === "approved" && isAdminRole(myRow.role),
         plan: i.plan, wishCount: i.wish_count,
+        instantQuota: q
+          ? { memberCount: q.member_count, groupCap: q.group_cap, myUploads: q.my_uploads, totalUploads: q.total_uploads, reservedSlots: q.reserved_slots, remaining: q.remaining }
+          : { memberCount: 0, groupCap: 0, myUploads: 0, totalUploads: 0, reservedSlots: 0, remaining: 0 },
       },
       wishes: (wishRows as Row[]).map((w) => ({
         id: w.id, celebrationId, authorId: w.author_id, authorName: w.author_name, message: w.message, imageUrl: toProxyMediaUrl(w.image_url),
