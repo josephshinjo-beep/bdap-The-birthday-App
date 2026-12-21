@@ -134,12 +134,18 @@ export function RoomPlatePicker({
   onChange,
   roomName,
   collapsible = false,
+  disabled = false,
+  busyValue = null,
 }: {
   value: RoomPlateThemeId;
   onChange: (id: RoomPlateThemeId) => void;
   roomName: string;
   /** Hide all plates under a dropdown (create-room page); clicking it shows them. */
   collapsible?: boolean;
+  /** Lock the picker while a tapped plate is saving. */
+  disabled?: boolean;
+  /** Plate currently saving, shown with a Saving overlay. */
+  busyValue?: RoomPlateThemeId | null;
 }) {
   const previewName = roomName.trim() || "CSE-B";
   const [open, setOpen] = useState(false);
@@ -148,6 +154,7 @@ export function RoomPlatePicker({
   const selectedTpl = getPlateTemplate(value);
 
   function pick(id: RoomPlateThemeId) {
+    if (disabled) return;
     onChange(id);
     if (collapsible) setOpen(false);
   }
@@ -191,6 +198,7 @@ export function RoomPlatePicker({
         <div id={collapsible ? listId : undefined} className={`grid grid-cols-1 gap-2 sm:grid-cols-2 ${collapsible ? "mt-2" : ""}`}>
           <button
             type="button"
+            disabled={disabled}
             onClick={() => pick("default")}
             aria-pressed={value === "default"}
             className={`flex items-center gap-2.5 rounded-[18px] border p-2.5 text-left transition-colors ${
@@ -200,7 +208,7 @@ export function RoomPlatePicker({
             <RoomBadge name={previewName} />
             <span className="min-w-0 flex-1">
               <b className="block truncate text-sm text-plum">Default</b>
-              <span className="hint block text-[11px]">Classic card</span>
+              <span className="hint block text-[11px]">{busyValue === "default" ? "Saving…" : "Classic card"}</span>
             </span>
           </button>
 
@@ -210,6 +218,7 @@ export function RoomPlatePicker({
               <button
                 key={tpl.id}
                 type="button"
+                disabled={disabled}
                 onClick={() => pick(tpl.id)}
                 aria-pressed={selected}
                 className={`relative block w-full rounded-[18px] text-left transition-all ${
@@ -234,9 +243,14 @@ export function RoomPlatePicker({
                   <span
                     className={`truncate text-[9px] font-semibold ${tpl.dark ? "text-white/80" : "text-[#5a4b7c]"}`}
                   >
-                    {tpl.label}
+                    {busyValue === tpl.id ? "Saving…" : tpl.label}
                   </span>
                 </span>
+                {busyValue === tpl.id && (
+                  <span className="absolute inset-0 grid place-items-center rounded-[18px] bg-black/25 text-sm font-extrabold text-white">
+                    Saving…
+                  </span>
+                )}
               </button>
             );
           })}

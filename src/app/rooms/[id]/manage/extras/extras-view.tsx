@@ -269,16 +269,18 @@ function Extras({
   );
 }
 
-/** The room plate theme picker, with its own save (details stay on Edit room). */
+/** The room plate theme picker. Tapping a plate saves it at once and
+ *  returns to My Rooms, where the room card shows the new plate. */
 function PlateBox({ room }: { room: Room }) {
+  const router = useRouter();
   const [plateTheme, setPlateTheme] = useState<RoomPlateThemeId>(room.plateTheme ?? "default");
-  const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [savingTheme, setSavingTheme] = useState<RoomPlateThemeId | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const dirty = plateTheme !== (room.plateTheme ?? "default");
 
-  async function save() {
-    setBusy(true);
+  async function pick(next: RoomPlateThemeId) {
+    if (savingTheme) return;
+    setPlateTheme(next);
+    setSavingTheme(next);
     setError(null);
     try {
       await data.updateRoom(room.id, {
@@ -296,14 +298,14 @@ function PlateBox({ room }: { room: Room }) {
         sendBirthdayWish: room.sendBirthdayWish,
         autoCelebrate: room.autoCelebrate,
         allowLinkJoinRequests: room.allowLinkJoinRequests,
-        plateTheme,
+        plateTheme: next,
       });
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2200);
+      router.push("/rooms");
+      router.refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't save the plate.");
-    } finally {
-      setBusy(false);
+      setPlateTheme(room.plateTheme ?? "default");
+      setError(e instanceof Error ? e.message : "Couldn't save the plate. Tap a plate to try again.");
+      setSavingTheme(null);
     }
   }
 
@@ -312,14 +314,17 @@ function PlateBox({ room }: { room: Room }) {
       <h2 id="plate" className="label">
         Room plate
       </h2>
-      <p className="hint -mt-1.5">How this room looks on everyone&apos;s home screen.</p>
-      <RoomPlatePicker value={plateTheme} onChange={setPlateTheme} roomName={room.name} />
+      <p className="hint -mt-1.5">Tap a plate to apply it — you&apos;ll go back to My Rooms with the new plate showing.</p>
+      <RoomPlatePicker
+        value={plateTheme}
+        onChange={(id) => void pick(id)}
+        roomName={room.name}
+        disabled={savingTheme !== null}
+        busyValue={savingTheme}
+      />
       <ErrorNote>{error}</ErrorNote>
-      <button type="button" className="btn self-start" disabled={!dirty || busy} onClick={() => void save()}>
-        {busy ? "Saving…" : saved ? "Saved ✓" : "Save plate"}
-      </button>
       <p className="sr-only" aria-live="polite">
-        {saved ? "Plate saved" : ""}
+        {savingTheme ? "Saving plate" : ""}
       </p>
     </section>
   );
