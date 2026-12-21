@@ -18,8 +18,8 @@ export interface MemberBannerTemplate {
  * Bump `?v=` every time the artwork files are replaced.
  */
 export const MEMBER_BANNER_TEMPLATES: MemberBannerTemplate[] = [
-  { id: "maple", label: "Maple Flame", image: "/member-banners/banner-maple.png?v=2" },
-  { id: "sakura", label: "Sakura Flame", image: "/member-banners/banner-sakura.png?v=2" },
+  { id: "maple", label: "Maple Flame", image: "/member-banners/banner-maple.svg?v=3" },
+  { id: "sakura", label: "Sakura Flame", image: "/member-banners/banner-sakura.svg?v=3" },
   { id: "ginkgo", label: "Ginkgo Flame", image: "/member-banners/banner-ginkgo.png?v=2" },
 ];
 
