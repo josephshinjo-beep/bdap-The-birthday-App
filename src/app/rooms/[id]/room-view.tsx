@@ -583,14 +583,29 @@ function MeTab({ room, session }: { room: Room; session: Session }) {
 
   return (
     <>
-      <div className="card flex items-center gap-3">
-        <Avatar name={p.fullName} url={p.avatarUrl} size={52} bannerTheme={p.bannerTheme} />
-        <div className="min-w-0 flex-1">
-          <b className="block font-display text-lg text-plum">{p.fullName}</b>
-          <p className="hint">@{p.username} · {roleLabel(room.myRole)}</p>
+      {p.bannerTheme ? (
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <MemberBannerStrip
+              name={p.fullName}
+              url={p.avatarUrl}
+              bannerTheme={p.bannerTheme}
+              sub={`@${p.username} · ${roleLabel(room.myRole)}`}
+              compact
+            />
+          </div>
+          <DateBlock month={month} day={day} />
         </div>
-        <DateBlock month={month} day={day} />
-      </div>
+      ) : (
+        <div className="card flex items-center gap-3">
+          <Avatar name={p.fullName} url={p.avatarUrl} size={52} />
+          <div className="min-w-0 flex-1">
+            <b className="block font-display text-lg text-plum">{p.fullName}</b>
+            <p className="hint">@{p.username} · {roleLabel(room.myRole)}</p>
+          </div>
+          <DateBlock month={month} day={day} />
+        </div>
+      )}
       <p className="hint">Classmates see your birthday as a day and month only. On your birthday, your room goes quiet for you.</p>
       <Link href="/me" className="btn-secondary">Edit profile and notifications</Link>
       {confirm ? (

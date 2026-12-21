@@ -3,7 +3,7 @@ import Link from "next/link";
 import { AuthGate } from "@/components/auth-gate";
 import { PushPrompt } from "@/components/push-prompt";
 import { RoomPlateCard } from "@/components/room-plate";
-import { EmptyState, ErrorNote, Loading, OfflineDetails, Page } from "@/components/ui";
+import { EmptyState, ErrorNote, Loading, MemberBannerStrip, OfflineDetails, Page } from "@/components/ui";
 import { data } from "@/lib/data";
 import { isOfflineLikeError } from "@/lib/offline-outbox";
 import { useAsync } from "@/lib/use-async";
@@ -49,6 +49,16 @@ function Rooms({ session }: { session: Session }) {
           <ChevronIcon className="text-2xl" />
         </Link>
       ))}
+      {session.profile?.bannerTheme && (
+        <div className="lg:max-w-xl">
+          <MemberBannerStrip
+            name={session.profile.fullName}
+            url={session.profile.avatarUrl}
+            bannerTheme={session.profile.bannerTheme}
+            sub={`@${session.profile.username}`}
+          />
+        </div>
+      )}
       {shown.length > 0 && (
         <div className="grid gap-3 lg:max-w-xl">
           {shown.map((c) => (

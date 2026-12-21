@@ -364,8 +364,9 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .member-banner-shimmer { animation: none !important; }
+}
 
-  /* Segmented choice (amount mode, amount chips). */
+/* Segmented choice (amount mode, amount chips, Instant/Board toggle). */
   .seg {
     display: flex;
     gap: 8px;
@@ -380,7 +381,7 @@
     font-weight: 700;
     border: 2px solid var(--line);
     background: var(--surface);
-    border-radius: var(--radius-sm);
+    border-radius: 999px;
     padding: 8px;
     color: var(--muted);
     cursor: pointer;
@@ -397,10 +398,9 @@
     outline-offset: 2px;
   }
 
-  /* Dashed separators between list rows. */
-  .dashed-list > * + * {
-    border-top: 1px dashed var(--line);
-  }
+/* Dashed separators between list rows. */
+.dashed-list > * + * {
+  border-top: 1px dashed var(--line);
 }
 
 /* Motion */
