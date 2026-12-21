@@ -7,6 +7,7 @@ import { isValidUpiId } from "@/lib/upi";
 import type { AmountMode, Member, RoomSettingsInput } from "@/lib/types";
 import { formatTime } from "@/lib/dates";
 import { RoomPlatePicker } from "./room-plate";
+import { ROOM_NAME_MAX, isValidRoomName, roomNameError } from "@/lib/room-name";
 import { ErrorNote, Toggle } from "./ui";
 
 export const DEFAULT_SETTINGS: RoomSettingsInput = {
@@ -36,7 +37,7 @@ const MODES: { id: AmountMode; label: string; hint: string }[] = [
 const AMOUNTS = [20, 50, 100];
 
 export function settingsValid(s: RoomSettingsInput) {
-  return s.name.trim().length > 0 && (s.amountMode === "any" || (s.amount != null && s.amount >= 1 && s.amount <= 100000));
+  return isValidRoomName(s.name) && (s.amountMode === "any" || (s.amount != null && s.amount >= 1 && s.amount <= 100000));
 }
 
 /** Room name, college, optional amount mode, and reminder switches. */
@@ -67,7 +68,12 @@ export function RoomSettingsFields({
     <div className="flex flex-col gap-3.5">
       <div>
         <label htmlFor={ids.name} className="label">Room name</label>
-        <input id={ids.name} className="field" placeholder="CSE-B · 2nd Year" maxLength={80} value={value.name} onChange={(e) => set("name", e.target.value)} />
+        <input id={ids.name} className="field" placeholder="CSE-B · 2nd Year" maxLength={ROOM_NAME_MAX} value={value.name} onChange={(e) => set("name", e.target.value)} aria-describedby={`${ids.name}-hint`} />
+        <p id={`${ids.name}-hint`} className="hint mt-1">
+          {value.name.trim().length > ROOM_NAME_MAX
+            ? roomNameError(value.name)
+            : `${value.name.trim().length}/${ROOM_NAME_MAX} characters`}
+        </p>
       </div>
 
       <div>

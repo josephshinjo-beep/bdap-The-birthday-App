@@ -120,7 +120,7 @@ function RoomHome({ room, session }: { room: Room; session: Session }) {
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className={`min-w-0 ${roomSyncing ? "sync-pending" : ""}`}>
-          <h1 className="a-h enter truncate text-[24px] md:text-[34px]">{room.name}</h1>
+          <h1 className="a-h enter truncate text-[24px] md:text-[34px]" title={room.name}>{room.name}</h1>
           {room.college && <p className="hint mt-0.5 truncate">{room.college}</p>}
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -152,7 +152,7 @@ function RoomHome({ room, session }: { room: Room; session: Session }) {
         <Link href={`/rooms/${room.id}/wall/${myWall.celebrationId}`} className="pop-in flex items-center justify-between gap-3 rounded-[20px] bg-plum p-4 text-white">
           <span>
             <b className="block font-display text-xl">Happy birthday! Your wall is ready</b>
-            <span className="text-sm text-plum-soft">
+            <span className="block min-w-0 break-words text-sm text-plum-soft">
               {myWall.wishCount} {myWall.wishCount === 1 ? "note" : "notes"} from {room.name} {myWall.wishCount === 1 ? "is" : "are"} waiting for you.
             </span>
           </span>

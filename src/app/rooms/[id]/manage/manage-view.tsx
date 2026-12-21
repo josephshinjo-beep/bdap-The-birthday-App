@@ -127,9 +127,9 @@ function Manage({ room, session }: { room: Room; session: Session }) {
     <Page size="wide">
       <BackLink href={`/rooms/${room.id}`}>Room</BackLink>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
+        <div className="min-w-0 flex-1">
           <span className="pill pill-sun">Admin dashboard · {roleLabel(room.myRole)}</span>
-          <h1 className="a-h mt-2 text-[24px] md:text-[34px]">{room.name}</h1>
+          <h1 className="a-h mt-2 truncate text-[24px] md:text-[34px]" title={room.name}>{room.name}</h1>
         </div>
         <SyncBadge active={manageSyncing} label="Syncing when online" />
       </div>

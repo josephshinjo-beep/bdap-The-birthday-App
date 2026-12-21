@@ -9,6 +9,7 @@ import { aggregateWishReactions } from "@/lib/bday-wall";
 import { checkContribution, isPriority, pickWinner, splitAmount } from "@/lib/split";
 import { DECISION_WINDOW_DAYS, dueReminders, reminderText } from "@/lib/reminders";
 import { isValidPlateTheme, type RoomPlateThemeId } from "@/lib/room-plates";
+import { roomNameError } from "@/lib/room-name";
 import { pickUpiAccount, autoPayersPerUpi } from "@/lib/upi";
 import {
   DataError,
@@ -955,6 +956,8 @@ export const mockApi: DataApi = {
   },
 
   async createRoom(input: CreateRoomInput) {
+    const nameError = roomNameError(input.name);
+    if (nameError) throw new DataError("invalid_input", nameError);
     const store = load();
     const me = requireProfile(store);
     if (store.rooms.filter((x) => x.createdBy === me.id).length >= 6) {
@@ -980,6 +983,8 @@ export const mockApi: DataApi = {
   },
 
   async updateRoom(roomId, input: RoomSettingsInput) {
+    const nameError = roomNameError(input.name);
+    if (nameError) throw new DataError("invalid_input", nameError);
     const me = requireUser();
     const store = load();
     if (!isAdmin(store, roomId, me)) throw new DataError("not_allowed");

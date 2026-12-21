@@ -40,9 +40,9 @@ function Rooms({ session }: { session: Session }) {
       <p className="a-sub enter-2">Your class, hostel and club rooms.</p>
       {todayWalls.map((w) => (
         <Link key={w.celebrationId} href={`/rooms/${w.roomId}/wall/${w.celebrationId}`} className="tilt pop-in flex items-center justify-between gap-3 rounded-[20px] bg-accent p-4 text-white lg:max-w-xl lg:p-6">
-          <span>
+          <span className="min-w-0">
             <b className="block font-display text-2xl font-extrabold">Happy birthday, {first}!</b>
-            <span className="text-sm text-white/90">
+            <span className="block min-w-0 break-words text-sm text-white/90">
               {w.wishCount} {w.wishCount === 1 ? "note" : "notes"} from {w.roomName} {w.wishCount === 1 ? "is" : "are"} waiting.
             </span>
           </span>

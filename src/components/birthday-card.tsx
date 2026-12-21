@@ -16,7 +16,7 @@ export function BirthdayCard({ celebration: c, roomName }: { celebration: Celebr
   const today = days === 0;
   return (
     <section aria-labelledby={headingId} className="tilt relative flex flex-col gap-2.5 overflow-hidden rounded-[20px] bg-accent p-4 text-white lg:gap-3.5 lg:p-6">
-      <span className="pill pill-glass self-start">
+      <span className="pill pill-glass max-w-full truncate self-start">
         {roomName ? `${roomName} · ` : ""}
         {first} can&apos;t see this
       </span>

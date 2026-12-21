@@ -12,6 +12,7 @@ import { UPI_QR_BUCKET, qrStoragePath } from "@/lib/qr-url";
 import { DECISION_WINDOW_DAYS } from "@/lib/reminders";
 import { isBannerThemeId } from "@/lib/member-banners";
 import { isValidPlateTheme } from "@/lib/room-plates";
+import { roomNameError } from "@/lib/room-name";
 import { splitAmount } from "@/lib/split";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import {
@@ -517,13 +518,15 @@ export const supabaseApi: DataApi = {
   },
 
   async createRoom(input) {
+    const nameError = roomNameError(input.name);
+    if (nameError) throw new DataError("invalid_input", nameError);
     for (const a of input.upiAccounts) {
       if (a.qrImageUrl && !isAllowedMediaUrl(a.qrImageUrl, "upi-qr")) {
         throw new DataError("invalid_input", "Invalid QR image URL.");
       }
     }
     const { data, error } = await sb().rpc("create_room", {
-      p_name: input.name,
+      p_name: input.name.trim(),
       p_amount_mode: input.amountMode,
       p_amount: input.amount,
       p_payers_per_upi: input.payersPerUpi,
@@ -544,6 +547,8 @@ export const supabaseApi: DataApi = {
   },
 
   async updateRoom(roomId, input) {
+    const nameError = roomNameError(input.name);
+    if (nameError) throw new DataError("invalid_input", nameError);
     const { error } = await sb().from("rooms").update(roomSettingsRow(input)).eq("id", roomId);
     if (error) fail(error);
   },
