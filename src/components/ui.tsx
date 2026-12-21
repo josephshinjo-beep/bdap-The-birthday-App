@@ -259,11 +259,11 @@ export function MemberBannerStrip({
           <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-[#7c5cff]/25 via-transparent to-[#ff4d6d]/25" />
           <div aria-hidden="true" className="member-banner-shimmer absolute inset-0" />
         </div>
-        {/* Photo full 36px edge-to-edge, same as normal avatar. Flames
-            overlay OUTSIDE the circle (52px layer, centre masked
-            transparent): visual overflow only, layout unchanged. */}
+        {/* Photo full 36px edge-to-edge, same as normal avatar, sitting
+            on the full-width banner with a soft warm glow outside the
+            circle (box-shadow only, no ring/flame layer). */}
         <span className="absolute left-0 top-1/2 z-10 block h-9 w-9 -translate-y-1/2">
-          <span className="member-banner-ring absolute inset-0 overflow-hidden rounded-full bg-[#211924]">
+          <span className="member-banner-avatar absolute inset-0 overflow-hidden rounded-full bg-[#211924]">
             {avatar ?? (url && !imgFailed ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={url} alt="" referrerPolicy="no-referrer" decoding="async" onError={() => setImgFailed(true)} className="h-full w-full rounded-full object-cover" />
@@ -273,22 +273,6 @@ export function MemberBannerStrip({
               </span>
             ))}
           </span>
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute z-20 block"
-            style={{
-              width: "52px",
-              height: "52px",
-              left: "-8px",
-              top: "-8px",
-              backgroundImage: `url(${tpl.image})`,
-              backgroundSize: "auto 76px",
-              backgroundPosition: "-5px -12px",
-              backgroundRepeat: "no-repeat",
-              maskImage: "radial-gradient(circle at center, transparent 0 17px, black 19px)",
-              WebkitMaskImage: "radial-gradient(circle at center, transparent 0 17px, black 19px)",
-            }}
-          />
         </span>
         <span className="absolute top-1/2 z-10 flex min-w-0 -translate-y-1/2 items-center justify-between gap-1.5 sm:gap-2" style={{ left: "46px", right: "8px" }}>
           <span className="min-w-0 flex-1 overflow-hidden">

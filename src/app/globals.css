@@ -325,10 +325,10 @@
     background-size: 220% 100%;
     animation: member-banner-shimmer 3.6s ease-in-out infinite;
   }
-  .member-banner-ring {
-    background: conic-gradient(from 210deg, #ffb020, #ff4d6d, #7c5cff, #12b886, #ffb020);
-    padding: 2px;
-    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35), 0 4px 12px -4px rgba(255, 77, 109, 0.65);
+  /* Full-size photo, no rainbow ring/flame layer: soft warm glow
+     outside the circle only, layout unchanged. */
+  .member-banner-avatar {
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35), 0 0 14px 2px rgba(255, 122, 89, 0.55), 0 4px 12px -4px rgba(255, 77, 109, 0.65);
   }
   .pill-royal {
     background: linear-gradient(120deg, #ffb020, #ff7a59);
