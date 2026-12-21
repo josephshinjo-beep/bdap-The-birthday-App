@@ -1683,7 +1683,7 @@ export const mockApi: DataApi = {
         throw new DataError("invalid_input", "Photo limit reached for this Instant wall.");
       }
     } else if (store.wishes.filter((w) => w.celebrationId === celebrationId && w.authorId === me && !w.imageUrl).length >= 1) {
-      throw new DataError("invalid_input", "Only allowed one text Instant per person.");
+      throw new DataError("invalid_input", "You already left a text Instant. Add a photo to post another, or delete your note first.");
     }
     store.wishes.push({
       id: uid("wish"), celebrationId, authorId: me, message: message.slice(0, 500), imageUrl: input.imageUrl ?? null, isPrivate: input.isPrivate, color: input.color,

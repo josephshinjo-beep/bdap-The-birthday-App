@@ -12,6 +12,7 @@ import { data } from "@/lib/data";
 import { celebrate } from "@/lib/confetti";
 import { formatISODayMonth } from "@/lib/dates";
 import { compressImage } from "@/lib/image";
+import { instantPostBlock } from "@/lib/instant-quota";
 import { isOfflineLikeError, useSyncScope } from "@/lib/offline-outbox";
 import { useAsync } from "@/lib/use-async";
 import { useRoomRouteParams } from "@/lib/use-route-params";
@@ -176,6 +177,7 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
   const canMove = (w: Wish) => !w.id.startsWith("offline-") && (w.mine || (isMe && info.revealed));
   // Same rule the server enforces: your own note, or any note as a moderator.
   const canDelete = (w: Wish) => w.mine || (info.canModerate && !isMe);
+  const hasMyTextInstant = wishes.some((w) => w.mine && !w.imageUrl);
   const wallSyncing = useSyncScope(`wall:${info.celebrationId}`);
 
   return (
@@ -183,6 +185,7 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
       {paidOpen && (
         <PaidOverlay
           info={info}
+          hasTextInstant={hasMyTextInstant}
           firstName={first!}
           onClose={closePaid}
           onAdded={() => reload()}
@@ -228,6 +231,7 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
               firstName={first!}
               onAdded={handleWishAddedFromModal}
               remainingPhotos={info.instantQuota.remaining}
+              hasTextInstant={hasMyTextInstant}
               plain
             />
           </div>
@@ -325,7 +329,7 @@ function Wall({ info, initialWishes, reload }: { info: WallInfo; initialWishes: 
       <ErrorNote>{deleteError}</ErrorNote>
 
       {!isMe && viewMode === "board" && (
-        <Composer celebrationId={info.celebrationId} firstName={first!} onAdded={reload} remainingPhotos={info.instantQuota.remaining} />
+        <Composer celebrationId={info.celebrationId} firstName={first!} onAdded={reload} remainingPhotos={info.instantQuota.remaining} hasTextInstant={hasMyTextInstant} />
       )}
       <SharePoster celebrationId={info.celebrationId} wall={info} wishes={wishes} open={posterOpen} onClose={() => setPosterOpen(false)} />
     </Page>
@@ -418,9 +422,11 @@ function PaidOverlay({
   firstName,
   onClose,
   onAdded,
+  hasTextInstant,
 }: {
   info: WallInfo;
   firstName: string;
+  hasTextInstant: boolean;
   onClose: () => void;
   onAdded: () => void;
 }) {
@@ -444,8 +450,12 @@ function PaidOverlay({
     };
   }, [onClose]);
 
+  const block = instantPostBlock({ hasTextInstant, hasPhoto: Boolean(photo), remainingPhotos: info.instantQuota.remaining });
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (block === "text_already_posted") return setError("You already left a text Instant. Add a photo to post another, or delete your note first.");
+    if (block === "photo_limit") return setError("Photo limit reached for this Instant wall.");
     if (!message.trim() && !photo) return setError("Write something or add a photo.");
     setBusy(true);
     setError(null);
@@ -513,10 +523,11 @@ function PaidOverlay({
               onChange={(e) => setMessage(e.target.value)}
               style={{ background: colorBg("sun") }}
             />
-            <PhotoField photo={photo} onChange={setPhoto} disabled={busy || info.instantQuota.remaining <= 0} />
+            <PhotoField photo={photo} onChange={(f) => { setPhoto(f); setError(null); }} disabled={busy || info.instantQuota.remaining <= 0} />
+            {block === "text_already_posted" && <p className="hint" role="status">You already left a text Instant. Add a photo below to post another — a caption with the photo is fine.</p>}
             {info.instantQuota.remaining <= 0 && <p className="hint">Photo limit reached for this Instant wall. You can still leave a note.</p>}
             <ErrorNote>{error}</ErrorNote>
-            <button type="submit" className="btn w-full" disabled={busy || (!message.trim() && !photo)}>
+            <button type="submit" className="btn w-full" disabled={busy || block !== null || (!message.trim() && !photo)}>
               {busy ? "Sticking…" : "Stick it on the wall"}
             </button>
             <button type="button" className="btn-secondary w-full" onClick={onClose}>
@@ -790,12 +801,14 @@ function Composer({
   onAdded,
   plain = false,
   remainingPhotos,
+  hasTextInstant,
 }: {
   celebrationId: string;
   firstName: string;
   onAdded: () => void;
   plain?: boolean;
   remainingPhotos: number;
+  hasTextInstant: boolean;
 }) {
   const [message, setMessage] = useState("");
   const [color, setColor] = useState<WishColor>("sun");
@@ -806,9 +819,12 @@ function Composer({
   const fieldId = plain ? "wish-text-modal" : "wish-text";
   const colorName = plain ? "wish-color-modal" : "wish-color";
 
+  const block = instantPostBlock({ hasTextInstant, hasPhoto: Boolean(photo), remainingPhotos });
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (photo && remainingPhotos <= 0) return setError("Photo limit reached for this Instant wall.");
+    if (block === "text_already_posted") return setError("You already left a text Instant. Add a photo to post another, or delete your note first.");
+    if (block === "photo_limit") return setError("Photo limit reached for this Instant wall.");
     if (!message.trim() && !photo) return setError("Write something or add a photo.");
     setBusy(true);
     setError(null);
@@ -835,6 +851,14 @@ function Composer({
           ? `You can add ${remainingPhotos} more ${remainingPhotos === 1 ? "photo" : "photos"} to this Instant.`
           : "Photo limit reached for this Instant wall. You can still leave a note."}
       </p>
+      {block === "text_already_posted" && (
+        <p className="hint" role="status">
+          You already left a text Instant, so another text-only note won&apos;t post. Add a photo below to post another — a caption with the photo is fine. Or delete your existing note first.
+        </p>
+      )}
+      {hasTextInstant && photo && (
+        <p className="hint" role="status">Photo Instant — your caption will post with the photo.</p>
+      )}
       <label htmlFor={fieldId} className="sr-only">Your note</label>
       <textarea
         id={fieldId}
@@ -842,7 +866,7 @@ function Composer({
         maxLength={500}
         placeholder={`Happy birthday ${firstName}! …`}
         value={message}
-        onChange={(e) => setMessage(e.target.value)}
+        onChange={(e) => { setMessage(e.target.value); setError(null); }}
         style={{ background: colorBg(color) }}
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -863,7 +887,7 @@ function Composer({
         <span className="hint">{message.length}/500</span>
       </div>
 
-      <PhotoField photo={photo} onChange={setPhoto} disabled={busy || remainingPhotos <= 0} />
+      <PhotoField photo={photo} onChange={(f) => { setPhoto(f); setError(null); }} disabled={busy || remainingPhotos <= 0} />
 
       <label className="flex min-h-11 cursor-pointer items-start gap-2.5 text-sm">
         <input type="checkbox" className="mt-0.5 h-5 w-5 accent-[var(--plum)]" checked={isPrivate} onChange={(e) => setPrivate(e.target.checked)} />
@@ -873,7 +897,7 @@ function Composer({
         </span>
       </label>
       <ErrorNote>{error}</ErrorNote>
-      <button type="submit" className="btn" disabled={busy || (!message.trim() && !photo)}>
+      <button type="submit" className="btn" disabled={busy || block !== null || (!message.trim() && !photo)}>
         {busy ? "Posting…" : isPrivate ? `Send privately to ${firstName}` : "Post to Instant"}
       </button>
     </form>

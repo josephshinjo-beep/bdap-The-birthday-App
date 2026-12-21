@@ -71,3 +71,19 @@ export function instantQuotaForUser(
     perUserMax,
   });
 }
+
+export type InstantPostBlock = "photo_limit" | "text_already_posted" | null;
+
+/**
+ * A wish with a photo is a photo Instant (caption allowed) and is governed
+ * only by the photo quota. The one-text-Instant rule applies solely to
+ * text-only wishes, so it must never block a photo post.
+ */
+export function instantPostBlock(input: {
+  hasTextInstant: boolean;
+  hasPhoto: boolean;
+  remainingPhotos: number;
+}): InstantPostBlock {
+  if (input.hasPhoto) return input.remainingPhotos > 0 ? null : "photo_limit";
+  return input.hasTextInstant ? "text_already_posted" : null;
+}

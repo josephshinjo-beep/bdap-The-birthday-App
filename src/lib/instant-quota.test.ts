@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { instantGroupCap, instantQuotaForUser } from "./instant-quota";
+import { instantGroupCap, instantPostBlock, instantQuotaForUser } from "./instant-quota";
 
 const members = (n: number) => Array.from({ length: n }, (_, i) => `u${i + 1}`);
 
@@ -40,5 +40,18 @@ describe("Instant image quota", () => {
     const uploads = { u1: 7, u2: 7 };
     expect(instantQuotaForUser(members(10), uploads, "u1").remaining).toBe(0);
     expect(instantQuotaForUser(members(10), { u1: 20 }, "u1").remaining).toBe(0);
+  });
+});
+
+describe("instantPostBlock", () => {
+  it("never blocks a photo Instant with the text rule, caption or not", () => {
+    expect(instantPostBlock({ hasTextInstant: true, hasPhoto: true, remainingPhotos: 6 })).toBeNull();
+  });
+  it("blocks a second text-only Instant", () => {
+    expect(instantPostBlock({ hasTextInstant: true, hasPhoto: false, remainingPhotos: 6 })).toBe("text_already_posted");
+  });
+  it("allows a first text Instant and blocks photo only at quota", () => {
+    expect(instantPostBlock({ hasTextInstant: false, hasPhoto: false, remainingPhotos: 0 })).toBeNull();
+    expect(instantPostBlock({ hasTextInstant: false, hasPhoto: true, remainingPhotos: 0 })).toBe("photo_limit");
   });
 });
