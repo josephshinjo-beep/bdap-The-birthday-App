@@ -15,6 +15,7 @@ import { data } from "@/lib/data";
 import { useSyncScope } from "@/lib/offline-outbox";
 import { releaseDevice } from "@/lib/push-device";
 import { CONTACT_EMAILS, SUPPORT_EMAIL } from "@/lib/site";
+import { APP_VERSION_LABEL } from "@/lib/version";
 import { useAsync } from "@/lib/use-async";
 import { formatMemoryDate } from "@/lib/wishes-calendar";
 import type { Session } from "@/lib/types";
@@ -147,6 +148,10 @@ function Me({ session }: { session: Session }) {
       </button>
 
       <SupportSection />
+
+      <p className="pb-2 text-center text-[11px] text-muted">
+        bdap {APP_VERSION_LABEL} · Updates automatically
+      </p>
     </Page>
   );
 }

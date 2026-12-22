@@ -7,6 +7,7 @@
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { dataMode } from "@/lib/data";
+import { APP_VERSION_LABEL } from "@/lib/version";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -44,6 +45,11 @@ function subscribe(cb: () => void) {
 export function isStandalone() {
   if (typeof window === "undefined") return false;
   return window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+}
+
+export function isAndroid() {
+  if (typeof navigator === "undefined") return false;
+  return /android/i.test(navigator.userAgent);
 }
 
 export function isIOS() {
@@ -153,29 +159,48 @@ export function IOSInstallSteps() {
   );
 }
 
+function clearInstallParam() {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has("install")) return;
+  url.searchParams.delete("install");
+  window.history.replaceState(window.history.state, "", url.toString());
+}
+
+function Benefit({ children }: { children: ReactNode }) {
+  return (
+    <li className="flex items-center gap-3 text-left text-[15px] font-semibold text-ink">
+      <span aria-hidden="true" className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-mint text-sm font-extrabold text-mint-ink">
+        ✓
+      </span>
+      <span>{children}</span>
+    </li>
+  );
+}
+
 /** App-wide banner. Shown to everyone who hasn't installed bdap yet. */
 export function InstallBanner() {
   const { mode, install } = useInstall();
   const path = usePathname();
   const params = useSearchParams();
-  // Landing "Download now" links here with ?install=1: show the sheet at once,
-  // bypassing the snooze/delay, even before beforeinstallprompt has fired.
+  // Landing "Download now" links here with ?install=1: show at once, bypassing
+  // the snooze/delay, even before beforeinstallprompt has fired. Android gets
+  // a whole-screen install takeover; iOS keeps the steps sheet, desktop the card.
   const installIntent = params.get("install") === "1";
+  const [intent, setIntent] = useState(false);
   const [visible, setVisible] = useState(false);
   const [showSteps, setShowSteps] = useState(false);
   const [menuHint, setMenuHint] = useState(false);
-  const intentHandled = useRef(false);
   const dismissed = useRef(false);
+  const fullscreen = intent && isAndroid() && mode !== "installed";
 
   useEffect(() => {
-    if (!installIntent || intentHandled.current) return;
-    intentHandled.current = true;
-    // Clean ?install from the URL once, preserving other params/hash, no reload.
-    const url = new URL(window.location.href);
-    url.searchParams.delete("install");
-    window.history.replaceState(window.history.state, "", url.toString());
-    if (mode === "installed") return;
+    if (!installIntent || dismissed.current) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
+    setIntent(true);
+    if (mode === "installed") {
+      clearInstallParam();
+      return;
+    }
     setVisible(true);
     if (mode === "ios") setShowSteps(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -183,14 +208,16 @@ export function InstallBanner() {
 
   useEffect(() => {
     if (mode === "installed") {
+      // appinstalled (or opened standalone): close and clean the URL.
+      if (intent) clearInstallParam();
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setVisible(false);
       return;
     }
-    if (installIntent) {
-      // Keep the intent sheet open across unavailable -> prompt flips while
+    if (intent) {
+      // Keep the intent screen open across unavailable -> prompt flips while
       // waiting for beforeinstallprompt; never let it vanish in between.
-      if (!intentHandled.current || dismissed.current) return;
+      if (dismissed.current) return;
       setVisible(true);
       if (mode === "ios") setShowSteps(true);
       return;
@@ -204,7 +231,25 @@ export function InstallBanner() {
     // Give the page a moment before asking.
     const t = setTimeout(() => setVisible(true), 2500);
     return () => clearTimeout(t);
-  }, [mode, installIntent]);
+  }, [mode, intent]);
+
+  // If the browser never offers the prompt (in-app browser, already dismissed
+  // natively…), stop "preparing" and point at the browser menu instead.
+  useEffect(() => {
+    if (!fullscreen || mode !== "unavailable" || menuHint) return;
+    const t = setTimeout(() => setMenuHint(true), 5000);
+    return () => clearTimeout(t);
+  }, [fullscreen, mode, menuHint]);
+
+  // Lock page scroll behind the whole-screen takeover.
+  useEffect(() => {
+    if (!fullscreen || !visible) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [fullscreen, visible]);
 
   // Never cover the moment someone is unwrapping a gift or reading their wall.
   if (!visible || /\/(surprise|wall)\//.test(path)) return null;
@@ -212,14 +257,105 @@ export function InstallBanner() {
   function dismiss() {
     dismissed.current = true;
     localStorage.setItem(DISMISS_KEY, String(Date.now()));
+    clearInstallParam();
+    setIntent(false);
     setVisible(false);
   }
 
   async function onInstall() {
     const result = await install();
     if (result === "ios") setShowSteps(true);
-    else if (result === "accepted") setVisible(false);
-    else if (result === "unavailable") setMenuHint(true);
+    else if (result === "accepted") {
+      clearInstallParam();
+      setIntent(false);
+      setVisible(false);
+    } else if (result === "unavailable") setMenuHint(true);
+    // "dismissed" (native dialog cancelled): stay on the takeover so they can
+    // tap Install again or Continue in browser.
+  }
+
+  if (fullscreen) {
+    const preparing = mode === "unavailable" && !menuHint;
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="install-title"
+        className="pop-in fixed inset-0 z-[80] overflow-y-auto bg-bg"
+        style={{
+          paddingTop: "env(safe-area-inset-top)",
+          paddingBottom: "env(safe-area-inset-bottom)",
+          backgroundImage:
+            "radial-gradient(circle at 85% 8%, var(--pill-pink-bg) 0 90px, transparent 91px), radial-gradient(circle at 8% 30%, var(--pill-sun-bg) 0 64px, transparent 65px), radial-gradient(circle at 92% 62%, var(--pill-mint-bg) 0 52px, transparent 53px)",
+        }}
+      >
+        <div className="mx-auto flex min-h-full w-full max-w-md flex-col px-6 py-5">
+          <div className="flex items-center justify-between">
+            <p className="font-display text-xl font-extrabold text-plum">
+              bdap<span className="text-accent">.</span>
+            </p>
+            <button
+              type="button"
+              onClick={dismiss}
+              aria-label="Close"
+              className="grid h-10 w-10 place-items-center rounded-full bg-surface text-muted shadow-pop"
+            >
+              ✕
+            </button>
+          </div>
+
+          <div className="flex flex-1 flex-col items-center justify-center py-10 text-center">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/icons/icon-192.png"
+              alt="bdap app icon"
+              width={112}
+              height={112}
+              className="h-28 w-28 rounded-[28px] shadow-pop ring-2 ring-plum"
+            />
+            <h2 id="install-title" className="mt-7 font-display text-4xl font-extrabold leading-[1.05] text-plum">
+              Install bdap
+            </h2>
+            <p className="mt-3 max-w-[300px] text-[15px] leading-relaxed text-muted">
+              Never miss a birthday again — secret reminders, surprise walls and gift chip-ins, right from your home screen.
+            </p>
+            <ul className="mt-8 flex flex-col gap-3.5">
+              <Benefit>Secret reminder before every birthday</Benefit>
+              <Benefit>One tap from your home screen</Benefit>
+              <Benefit>Notifications when it matters</Benefit>
+            </ul>
+          </div>
+
+          <div className="flex flex-col items-center gap-3 pb-2">
+            {preparing ? (
+              <p className="flex items-center gap-2 text-[13px] font-semibold text-muted" role="status" aria-live="polite">
+                <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-line border-t-plum" />
+                Preparing install…
+              </p>
+            ) : menuHint && mode === "unavailable" ? (
+              <p className="text-center text-[13px] text-muted" role="status" aria-live="polite">
+                Tap your browser menu <b>⋮</b> → <b>Install app</b> / <b>Add to Home Screen</b>.
+              </p>
+            ) : (
+              <p className="text-[13px] font-semibold text-muted">Free · No Play Store needed · {APP_VERSION_LABEL}</p>
+            )}
+            <button
+              type="button"
+              className="btn w-full text-base"
+              style={{ minHeight: 56 }}
+              onClick={onInstall}
+              disabled={preparing}
+            >
+              {preparing ? "Preparing…" : "Install app"}
+            </button>
+            <button type="button" onClick={dismiss} className="min-h-11 px-4 text-sm font-semibold text-muted underline underline-offset-4">
+              Continue in browser
+            </button>
+            <p className="text-[11px] text-muted">bdap {APP_VERSION_LABEL} · Updates automatically</p>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -244,7 +380,7 @@ export function InstallBanner() {
           </button>
         </div>
         {showSteps && <IOSInstallSteps />}
-        {installIntent && mode === "unavailable" && !menuHint && (
+        {intent && mode === "unavailable" && !menuHint && (
           <p className="text-[13px] text-muted" role="status" aria-live="polite">
             Preparing install… tap Install app — if nothing opens, use your browser menu → Install app / Add to Home Screen.
           </p>

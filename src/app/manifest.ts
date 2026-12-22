@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { APP_VERSION } from "@/lib/version";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
@@ -12,6 +13,8 @@ export default function manifest(): MetadataRoute.Manifest {
     // PWA instead of a browser tab, where the platform supports it.
     ...({ handle_links: "preferred" } as Record<string, string>),
     ...({ launch_handler: { client_mode: "navigate-existing" } } as Record<string, unknown>),
+    // Non-standard but harmless: lets tooling/users read the PWA version.
+    ...({ version: APP_VERSION } as Record<string, string>),
     display: "standalone",
     orientation: "portrait",
     categories: ["social", "lifestyle", "education"],
