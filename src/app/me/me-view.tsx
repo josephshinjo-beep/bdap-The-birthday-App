@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AuthGate } from "@/components/auth-gate";
 import { AvatarEditor } from "@/components/avatar-editor";
 import { ProfileForm } from "@/components/profile-form";
@@ -27,6 +27,7 @@ function Me({ session }: { session: Session }) {
   const router = useRouter();
   const { refresh } = useSession();
   const [saved, setSaved] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const p = session.profile!;
   const profileSyncing = useSyncScope("profile");
   const updateStatus = useAsync(() => data.profileUpdateStatus(), [session.userId]);
@@ -55,6 +56,14 @@ function Me({ session }: { session: Session }) {
             </div>
           </div>
         )}
+        <button
+          type="button"
+          className="btn-secondary w-full"
+          aria-haspopup="dialog"
+          onClick={() => setEditOpen(true)}
+        >
+          Edit profile
+        </button>
       </div>
 
       <InstallSection />
@@ -64,17 +73,16 @@ function Me({ session }: { session: Session }) {
         <PushPrompt variant="settings" />
       </section>
 
-      <section aria-labelledby="profile" className={`flex flex-col gap-2 ${profileSyncing ? "sync-pending" : ""}`}>
-        <div className="flex items-center justify-between gap-2">
-          <h2 id="profile" className="label">Profile</h2>
-          <SyncBadge active={profileSyncing} label="Saving when online" />
-        </div>
-        <div>
+      {editOpen && (
+        <EditProfileSheet
+          onClose={() => setEditOpen(false)}
+          profileSyncing={profileSyncing}
+        >
           <ProfileForm
             initial={{ fullName: p.fullName, username: p.username, dob: p.dob }}
             lockDob
             updateStatus={updateStatus.data}
-            submitLabel={saved ? "Saved ✓" : "Save changes"}
+            submitLabel={saved ? "Saved \u2713" : "Save changes"}
             onSaved={async () => {
               await refresh();
               updateStatus.reload();
@@ -82,10 +90,14 @@ function Me({ session }: { session: Session }) {
               setTimeout(() => setSaved(false), 2000);
             }}
           />
-        </div>
-      </section>
-
-      {p.bannerTheme && <BannerPicker current={p.bannerTheme} onPicked={refresh} />}
+          {p.bannerTheme && (
+            <>
+              <div aria-hidden="true" className="border-t border-dashed border-line" />
+              <BannerPicker current={p.bannerTheme} onPicked={refresh} />
+            </>
+          )}
+        </EditProfileSheet>
+      )}
 
       {myMemories.length > 0 && (
         <section aria-labelledby="my-memories" className="flex flex-col gap-2">
@@ -137,7 +149,66 @@ function Me({ session }: { session: Session }) {
 }
 
 /**
- * Template picker for Edit profile. Only rendered for accounts enabled in the
+ * Edit profile bottom sheet: name/username form plus the banner chooser,
+ * opened from the Edit profile button on the profile header card.
+ */
+function EditProfileSheet({
+  onClose,
+  profileSyncing,
+  children,
+}: {
+  onClose: () => void;
+  profileSyncing: boolean;
+  children: ReactNode;
+}) {
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  // Focus starts on Done; the page behind can't scroll; Escape closes.
+  useEffect(() => {
+    closeRef.current?.focus();
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = overflow;
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [onClose]);
+
+  return (
+    <div className="pay-scrim" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="edit-profile-title"
+        className="pay-sheet"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="mx-auto mt-2.5 h-1.5 w-12 rounded-full bg-line" aria-hidden="true" />
+        <div className="flex flex-col gap-4 p-5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 id="edit-profile-title" className="a-h text-[20px]">
+              Edit profile
+            </h2>
+            <span className="flex items-center gap-2">
+              <SyncBadge active={profileSyncing} label="Saving when online" />
+              <button ref={closeRef} type="button" className="btn-secondary btn-sm" onClick={onClose}>
+                Done
+              </button>
+            </span>
+          </div>
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Template picker inside the Edit profile sheet. Only rendered for accounts enabled in the
  * database (profiles.banner_theme set) — everyone else never sees it.
  */
 function BannerPicker({ current, onPicked }: { current: BannerThemeId; onPicked: () => Promise<void> }) {
@@ -163,9 +234,9 @@ function BannerPicker({ current, onPicked }: { current: BannerThemeId; onPicked:
       <h2 id="banner-sec" className="label">
         Profile banner
       </h2>
-      <p className="hint -mt-1">Pick a template — it shows on your profile and wherever your name appears.</p>
+      <p className="hint -mt-1">Tap a banner — it saves instantly and shows on your profile and wherever your name appears.</p>
       <ErrorNote>{error}</ErrorNote>
-      <div className="grid gap-2.5 sm:grid-cols-3" role="group" aria-label="Banner templates">
+      <div className="flex flex-col gap-2.5" role="group" aria-label="Banner templates">
         {MEMBER_BANNER_TEMPLATES.map((t) => {
           const selected = t.id === current;
           return (
@@ -175,12 +246,14 @@ function BannerPicker({ current, onPicked }: { current: BannerThemeId; onPicked:
               aria-pressed={selected}
               disabled={busy !== null}
               onClick={() => void pick(t.id)}
-              className={`flex flex-col gap-1.5 rounded-[18px] border p-2 text-left transition-colors ${
-                selected ? "border-2 border-accent bg-surface" : "border-line bg-surface-2/60 hover:bg-surface"
+              className={`flex flex-col gap-1.5 rounded-[18px] border p-2 text-left transition-all ${
+                selected
+                  ? "border-2 border-accent bg-surface shadow-[0_8px_24px_-12px_var(--accent)]"
+                  : "border-line bg-surface-2/60 hover:bg-surface active:scale-[0.99]"
               }`}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={t.image} alt="" decoding="async" className="pointer-events-none block h-auto w-full select-none rounded-[10px]" />
+              <img src={t.image} alt="" decoding="async" className="pointer-events-none block h-auto w-full select-none rounded-[12px] bg-[#211924]" />
               <span className="flex items-center justify-between gap-2 px-0.5">
                 <b className="text-sm text-plum">{t.label}</b>
                 {busy === t.id ? <span className="text-xs font-bold text-muted">Switching…</span> : selected ? <span className="pill pill-mint">Current</span> : null}
