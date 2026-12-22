@@ -240,7 +240,7 @@ function ExpenseCard({ expense: e, room, isRep, isAdmin, reload }: { expense: Ex
         <PaymentSheet
           open={sheet}
           onClose={closeSheet}
-          payee={{ name: e.upi.payeeName, upiId: e.upi.upiId, qrImageUrl: e.upi.qrImageUrl }}
+          payee={{ name: e.upi.payeeName, upiId: e.upi.upiId }}
           purpose={`Your share for ${e.title}`}
           note={`${e.title} ${room.name}`.slice(0, 50)}
           amount={amount}
@@ -339,9 +339,9 @@ function ExpenseForm({ room, memberCount, meId, onDone, onCancel }: { room: Room
   const [due, setDue] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // A moderator can add a UPI ID (and its QR) without leaving the split form.
+  // A moderator can add a UPI ID without leaving the split form.
   const [addingUpi, setAddingUpi] = useState(false);
-  const [upiDraft, setUpiDraft] = useState<UpiDraft>({ key: "new", upiId: "", payeeName: "", ownerUserId: meId, qrImageUrl: null });
+  const [upiDraft, setUpiDraft] = useState<UpiDraft>({ key: "new", upiId: "", payeeName: "", ownerUserId: meId });
   const [addedUpi, setAddedUpi] = useState<{ id: string; upiId: string; payeeName: string } | null>(null);
   const [addBusy, setAddBusy] = useState(false);
   const [upiError, setUpiError] = useState<string | null>(null);
@@ -361,7 +361,6 @@ function ExpenseForm({ room, memberCount, meId, onDone, onCancel }: { room: Room
         upiId: upiDraft.upiId.trim(),
         payeeName: upiDraft.payeeName.trim(),
         ownerUserId: upiDraft.ownerUserId,
-        qrImageUrl: upiDraft.qrImageUrl,
       });
       const list = await data
         .listUpiChoices(room.id)
@@ -371,7 +370,7 @@ function ExpenseForm({ room, memberCount, meId, onDone, onCancel }: { room: Room
         setAddedUpi(added);
         setUpi(added.id);
       }
-      setUpiDraft({ key: "new", upiId: "", payeeName: "", ownerUserId: meId, qrImageUrl: null });
+      setUpiDraft({ key: "new", upiId: "", payeeName: "", ownerUserId: meId });
       setAddingUpi(false);
       if (typeof navigator === "undefined" || navigator.onLine) {
         choices.reload();
@@ -449,7 +448,7 @@ function ExpenseForm({ room, memberCount, meId, onDone, onCancel }: { room: Room
           </button>
         ) : (
           <div className="mt-2 flex flex-col gap-2">
-            <UpiFields draft={upiDraft} onChange={setUpiDraft} owners={owners} roomId={room.id} index={options.length} onRemove={() => { setAddingUpi(false); setUpiError(null); }} />
+            <UpiFields draft={upiDraft} onChange={setUpiDraft} owners={owners} index={options.length} onRemove={() => { setAddingUpi(false); setUpiError(null); }} />
             <button type="button" className="btn-secondary btn-sm self-start" disabled={addBusy || !upiDraftValid(upiDraft)} onClick={addUpi}>
               {addBusy ? "Adding…" : "Add UPI ID"}
             </button>

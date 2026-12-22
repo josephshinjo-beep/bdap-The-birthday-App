@@ -12,6 +12,7 @@ import { isValidPlateTheme, type RoomPlateThemeId } from "@/lib/room-plates";
 import { roomNameError } from "@/lib/room-name";
 import { instantQuotaForUser } from "@/lib/instant-quota";
 import { pickUpiAccount, autoPayersPerUpi } from "@/lib/upi";
+import { shouldNotifyUpiCapacity } from "@/lib/upi-capacity";
 import {
   DataError,
   isAdminRole,
@@ -184,6 +185,8 @@ interface Store {
   wishReactions?: StoredWishReaction[];
   /** Birthdays an admin started by hand (optional: older saved demos don't have it). */
   started?: { roomId: string; userId: string; date: string }[];
+  /** Last "add an extra UPI ID" alert per room, for dedupe. */
+  upiCapacityAlerts?: Record<string, { at: string; memberCount: number }>;
 }
 
 // ---------------------------------------------------------------------------
@@ -252,9 +255,9 @@ function seed(): Store {
   ];
 
   const upi: StoredUpi[] = [
-    { id: "upi-1", roomId: "r-cseb", upiId: "aarav.sharma@okaxis", payeeName: "Aarav Sharma", ownerUserId: "u-aarav", qrImageUrl: null, sortOrder: 0, active: true },
-    { id: "upi-2", roomId: "r-cseb", upiId: "meera.nair@ybl", payeeName: "Meera Nair", ownerUserId: "u-meera", qrImageUrl: null, sortOrder: 1, active: true },
-    { id: "upi-3", roomId: "r-hostel", upiId: "meera.nair@ybl", payeeName: "Meera Nair", ownerUserId: "u-meera", qrImageUrl: null, sortOrder: 0, active: true },
+    { id: "upi-1", roomId: "r-cseb", upiId: "aarav.sharma@okaxis", payeeName: "Aarav Sharma", ownerUserId: "u-aarav", sortOrder: 0, active: true },
+    { id: "upi-2", roomId: "r-cseb", upiId: "meera.nair@ybl", payeeName: "Meera Nair", ownerUserId: "u-meera", sortOrder: 1, active: true },
+    { id: "upi-3", roomId: "r-hostel", upiId: "meera.nair@ybl", payeeName: "Meera Nair", ownerUserId: "u-meera", sortOrder: 0, active: true },
   ];
 
   // Riya's birthday is today: 12 payers on the first UPI ID, 9 of them paid.
@@ -485,13 +488,36 @@ function notifyAdmins(store: Store, roomId: string, except: string[], n: Omit<St
   }
 }
 
+/** Mirror of maybe_notify_upi_capacity(): >20 approved members on one UPI ID. */
+function maybeNotifyUpiCapacity(store: Store, roomId: string) {
+  const room = store.rooms.find((r) => r.id === roomId);
+  if (!room) return;
+  const memberCount = store.memberships.filter((m) => m.roomId === roomId && m.status === "approved").length;
+  const activeUpiCount = store.upi.filter((u) => u.roomId === roomId && u.active).length;
+  const last = store.upiCapacityAlerts?.[roomId];
+  if (!shouldNotifyUpiCapacity({
+    memberCount,
+    activeUpiCount,
+    lastNotifiedAt: last?.at ?? null,
+    lastMemberCount: last?.memberCount ?? null,
+  })) return;
+  store.upiCapacityAlerts = { ...(store.upiCapacityAlerts ?? {}), [roomId]: { at: new Date().toISOString(), memberCount } };
+  notifyAdmins(store, roomId, [], {
+    celebrationId: null,
+    kind: "upi_full",
+    title: "Add an extra UPI ID",
+    body: `${room.name} has ${memberCount} members but only one UPI ID. Many payments to a single UPI ID can get rejected or hit limits — add another UPI ID so payments are spread out.`,
+    url: `/rooms/${roomId}/manage/extras#upis`,
+  });
+}
+
 function toExpense(store: Store, e: StoredExpense, me: string): Expense {
   const acc = store.upi.find((u) => u.id === e.upiAccountId) ?? null;
   const paid = store.expensePayments.filter((x) => x.expenseId === e.id && x.paidAt);
   const mine = store.expensePayments.find((x) => x.expenseId === e.id && x.userId === me);
   return {
     id: e.id, roomId: e.roomId, title: e.title, purpose: e.purpose, totalAmount: e.totalAmount, splitAmount: e.splitAmount,
-    upi: acc ? { id: acc.id, upiId: acc.upiId, payeeName: acc.payeeName, qrImageUrl: acc.qrImageUrl } : null,
+    upi: acc ? { id: acc.id, upiId: acc.upiId, payeeName: acc.payeeName } : null,
     dueDate: e.dueDate, status: e.status, createdById: e.createdBy, createdByName: store.profiles.find((x) => x.id === e.createdBy)?.fullName ?? null,
     paidCount: paid.length, eligibleCount: memberCount(store, e.roomId), collected: paid.reduce((n, x) => n + (x.amount ?? e.splitAmount ?? 0), 0),
     // Same people remindExpenseUnpaid() notifies: unpaid, approved, not the caller.
@@ -611,8 +637,9 @@ function cleanupDepartedCelebrations(store: Store, roomId: string, userId: strin
     if (!id.startsWith(prefix) || paidIds.has(id)) continue;
     if (id.slice(prefix.length) >= today) delete store.decisions[id];
   }
+  // Unread heads-ups go even when the celebration is kept for paid history.
   store.notifications = store.notifications.filter(
-    (n) => !(n.roomId === roomId && n.celebrationId?.startsWith(prefix) && !paidIds.has(n.celebrationId)),
+    (n) => !(n.roomId === roomId && n.celebrationId?.startsWith(prefix) && !n.readAt),
   );
 }
 
@@ -977,7 +1004,7 @@ export const mockApi: DataApi = {
     store.rooms.push(room);
     store.memberships.push({ roomId: room.id, userId: me.id, role: "moderator", status: "approved", requestedAt: new Date().toISOString(), requestSource: null, requestMessage: null, requestPath: null, requestBlocked: false, blockedAt: null });
     input.upiAccounts.forEach((a, i) => {
-      store.upi.push({ id: uid("upi"), roomId: room.id, upiId: a.upiId.trim(), payeeName: a.payeeName.trim(), ownerUserId: a.ownerUserId, qrImageUrl: a.qrImageUrl, sortOrder: i, active: true });
+      store.upi.push({ id: uid("upi"), roomId: room.id, upiId: a.upiId.trim(), payeeName: a.payeeName.trim(), ownerUserId: a.ownerUserId, sortOrder: i, active: true });
     });
     persist(store);
     return delay({ roomId: room.id, code: room.code }, 300);
@@ -1083,6 +1110,7 @@ export const mockApi: DataApi = {
     notify(store, userId, approve
       ? { roomId, celebrationId: null, kind: "join_approved", title: "You're in!", body: `Welcome to ${r.name}`, url: requestPath ?? `/rooms/${roomId}` }
       : { roomId, celebrationId: null, kind: "join_declined", title: "Request declined", body: "We could not let you into that room right now. Try again later.", url: "/join" });
+    if (approve) maybeNotifyUpiCapacity(store, roomId);
     runReminders(store);
     persist(store);
   },
@@ -1178,7 +1206,7 @@ export const mockApi: DataApi = {
     const store = load();
     if (!isAdmin(store, roomId, me)) throw new DataError("not_allowed");
     const order = Math.max(-1, ...store.upi.filter((u) => u.roomId === roomId).map((u) => u.sortOrder)) + 1;
-    store.upi.push({ id: uid("upi"), roomId, upiId: input.upiId.trim(), payeeName: input.payeeName.trim(), ownerUserId: input.ownerUserId, qrImageUrl: input.qrImageUrl, sortOrder: order, active: true });
+    store.upi.push({ id: uid("upi"), roomId, upiId: input.upiId.trim(), payeeName: input.payeeName.trim(), ownerUserId: input.ownerUserId, sortOrder: order, active: true });
     persist(store);
   },
 
@@ -1189,6 +1217,7 @@ export const mockApi: DataApi = {
     const a = store.upi.find((u) => u.id === accountId && u.roomId === roomId);
     if (!a) throw new DataError("not_found");
     Object.assign(a, patch);
+    maybeNotifyUpiCapacity(store, roomId);
     persist(store);
   },
 
@@ -1198,16 +1227,16 @@ export const mockApi: DataApi = {
     if (!isAdmin(store, roomId, me)) throw new DataError("not_allowed");
     store.upi = store.upi.filter((u) => !(u.id === accountId && u.roomId === roomId));
     for (const k of store.contributions) if (k.upiAccountId === accountId) k.upiAccountId = null;
+    maybeNotifyUpiCapacity(store, roomId);
     persist(store);
   },
 
-  async uploadQrImage(_roomId, file, _replaceUrl) {
-    return new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result));
-      reader.onerror = () => reject(new DataError("unknown", "Could not read the image."));
-      reader.readAsDataURL(file);
-    });
+  async checkUpiCapacityAlert(roomId) {
+    const me = requireUser();
+    const store = load();
+    if (!isAdmin(store, roomId, me)) return;
+    maybeNotifyUpiCapacity(store, roomId);
+    persist(store);
   },
 
   async upcomingCelebrations(roomId) {
@@ -1284,7 +1313,7 @@ export const mockApi: DataApi = {
     const acc = store.upi.find((u) => u.id === mine!.upiAccountId) ?? null;
     return delay({
       celebrationId: id, roomId: c.roomId, birthdayName: c.birthdayName, date: c.date,
-      upi: acc ? { id: acc.id, upiId: acc.upiId, payeeName: acc.payeeName, qrImageUrl: acc.qrImageUrl } : null,
+      upi: acc ? { id: acc.id, upiId: acc.upiId, payeeName: acc.payeeName } : null,
       amountMode: room.amountMode, amount: room.amount, allUpiFull: allFull,
       myPaidAt: mine.paidAt, myClaimedAt: mine.claimedAt ?? null, myRejectedAt: mine.rejectedAt ?? null, myAmount: mine.amount,
       purpose: c.purpose, plan: c.plan, totalExpense: c.totalExpense, splitAmount: c.splitAmount,

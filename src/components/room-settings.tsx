@@ -1,7 +1,5 @@
 "use client";
 import { useId, useRef, useState } from "react";
-import { data } from "@/lib/data";
-import { isOfflineLikeError } from "@/lib/offline-outbox";
 import { processQrImage } from "@/lib/qr-detect";
 import { isValidUpiId } from "@/lib/upi";
 import type { AmountMode, Member, RoomSettingsInput } from "@/lib/types";
@@ -202,7 +200,6 @@ export interface UpiDraft {
   upiId: string;
   payeeName: string;
   ownerUserId: string | null;
-  qrImageUrl: string | null;
 }
 
 export function upiDraftValid(d: UpiDraft) {
@@ -224,85 +221,59 @@ function matchOwnerByName(
   return matches.length === 1 ? matches[0]!.id : undefined;
 }
 
-/** One UPI ID row: QR upload (auto-fills details), handle, payee and owner. */
+/** One UPI ID row: optional QR scan (auto-fills details, image never saved), handle, payee and owner. */
 export function UpiFields({
   draft,
   onChange,
   onRemove,
   owners,
-  roomId,
   index,
-  savedQrUrl = null,
 }: {
   draft: UpiDraft;
   onChange: (d: UpiDraft) => void;
   onRemove?: () => void;
   owners: { id: string | null; label: string }[];
-  roomId: string;
+  /** Kept for call-site compatibility; QR scans are local-only now. */
+  roomId?: string;
   index: number;
-  /** Currently saved URL on the server so we don't delete it until changes are saved. */
-  savedQrUrl?: string | null;
 }) {
   const ids = { upi: useId(), payee: useId(), owner: useId(), qr: useId() };
   const fileRef = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [qrNote, setQrNote] = useState<string | null>(null);
   const badUpi = draft.upiId.length > 3 && !isValidUpiId(draft.upiId);
 
-  async function upload(file: File) {
-    setUploading(true);
+  // Decode the QR on this device only to auto-fill the fields below.
+  // The image is never uploaded or saved; payment QRs are generated
+  // on the fly from the UPI ID.
+  async function scan(file: File) {
+    setScanning(true);
     setError(null);
     setQrNote(null);
     try {
       const processed = await processQrImage(file);
-      if (processed.file.size > 2 * 1024 * 1024) {
-        setError("Keep the image under 2 MB.");
-        return;
-      }
-      const replaceUrl = draft.qrImageUrl && draft.qrImageUrl !== savedQrUrl ? draft.qrImageUrl : null;
       const matchedOwner = matchOwnerByName(processed.payeeName, owners);
-      let qrImageUrl: string;
-      try {
-        qrImageUrl = await data.uploadQrImage(roomId, processed.file, replaceUrl);
-      } catch (uploadErr) {
-        if (isOfflineLikeError(uploadErr)) {
-          if (processed.upiId || processed.payeeName) {
-            onChange({
-              ...draft,
-              upiId: processed.upiId ?? draft.upiId,
-              payeeName: processed.payeeName ?? draft.payeeName,
-              ownerUserId: matchedOwner !== undefined ? matchedOwner : draft.ownerUserId,
-            });
-            setError("You're offline — filled UPI details from the QR, but uploading the QR image needs internet. You can save the UPI ID offline.");
-          } else {
-            setError("You're offline — uploading the QR image needs internet. You can still type the UPI ID and save offline.");
-          }
-          return;
-        }
-        throw uploadErr;
-      }
       onChange({
         ...draft,
-        qrImageUrl,
         upiId: processed.upiId ?? draft.upiId,
         payeeName: processed.payeeName ?? draft.payeeName,
         ownerUserId: matchedOwner !== undefined ? matchedOwner : draft.ownerUserId,
       });
       if (processed.upiId && processed.payeeName) {
-        setQrNote("QR cropped · filled UPI ID and payee name.");
+        setQrNote("Filled UPI ID and payee name from the QR. The QR image is not saved.");
       } else if (processed.upiId) {
-        setQrNote("QR cropped · filled UPI ID.");
+        setQrNote("Filled UPI ID from the QR. The QR image is not saved.");
       } else if (processed.payeeName) {
-        setQrNote("QR cropped · filled payee name.");
+        setQrNote("Filled payee name from the QR. The QR image is not saved.");
       } else {
-        setQrNote("QR cropped · enter or check the UPI ID and payee name below.");
+        setQrNote("Couldn't read a UPI ID from that QR — enter the details below. The QR image is not saved.");
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Upload failed.");
+      setError(e instanceof Error ? e.message : "Couldn't read that QR.");
     } finally {
       if (fileRef.current) fileRef.current.value = "";
-      setUploading(false);
+      setScanning(false);
     }
   }
 
@@ -317,30 +288,14 @@ export function UpiFields({
       </div>
       <div className="flex flex-col gap-3">
         <div>
-          <span className="label" id={ids.qr}>Optional: upload UPI QR (auto-fills details)</span>
+          <span className="label" id={ids.qr}>Optional: scan UPI QR (auto-fills details)</span>
           <div className="flex items-center gap-2">
-            {draft.qrImageUrl && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={draft.qrImageUrl} alt={`Uploaded QR for ${draft.upiId || "this UPI ID"}`} className="h-12 w-12 rounded-sm border border-line object-cover" />
-            )}
-            <button type="button" className="btn-secondary btn-sm" aria-describedby={ids.qr} onClick={() => fileRef.current?.click()} disabled={uploading}>
-              {uploading ? "Scanning QR…" : draft.qrImageUrl ? "Replace QR" : "Upload QR"}
+            <button type="button" className="btn-secondary btn-sm" aria-describedby={ids.qr} onClick={() => fileRef.current?.click()} disabled={scanning}>
+              {scanning ? "Scanning QR…" : "Scan QR"}
             </button>
-            {draft.qrImageUrl && (
-              <button
-                type="button"
-                className="min-h-11 px-2 text-sm font-bold text-muted"
-                onClick={() => {
-                  setQrNote(null);
-                  onChange({ ...draft, qrImageUrl: null });
-                }}
-              >
-                Remove
-              </button>
-            )}
-            <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+            <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => e.target.files?.[0] && scan(e.target.files[0])} />
           </div>
-          <p className="hint mt-1">Dynamic QRs with the bdap logo are generated automatically from your UPI ID — nothing is saved unless you upload a QR image.</p>
+          <p className="hint mt-1">The QR image is only read on your phone to fill the details — it is never saved. Payment QRs are generated automatically from your UPI ID.</p>
           {qrNote && <p className="mt-1 text-xs font-bold text-ok" role="status">{qrNote}</p>}
           <ErrorNote>{error}</ErrorNote>
         </div>

@@ -10,9 +10,10 @@ interface QrSweepResult {
 const ORPHAN_GRACE_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Remove uploaded UPI QR files that are no longer referenced by any room_upi_accounts
- * row (for example, replaced QRs uploaded by another admin or abandoned drafts).
- * Gives recent uploads a 24-hour grace window so in-flight room creation is safe.
+ * Legacy cleanup: QR images are no longer saved (payment QRs are generated
+ * from the UPI ID and qr_image_url was cleared), so every file left in the
+ * upi-qr bucket is an orphan. The 24-hour grace window stays so nothing
+ * in flight is removed early; once the bucket is empty this is a no-op.
  */
 export async function cleanupQrMedia(admin: SupabaseClient): Promise<QrSweepResult> {
   const result: QrSweepResult = { orphans: 0, removed: 0 };

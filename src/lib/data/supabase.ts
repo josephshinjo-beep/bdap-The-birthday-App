@@ -8,7 +8,6 @@ import { aggregateWishReactions } from "@/lib/bday-wall";
 import { sanitizeDbError } from "@/lib/db-error";
 import { googleAvatarFromMetadata, isAllowedAvatarUrl } from "@/lib/google-avatar";
 import { isAllowedMediaUrl, toProxyMediaUrl, type MediaBucket } from "@/lib/media-url";
-import { UPI_QR_BUCKET, qrStoragePath } from "@/lib/qr-url";
 import { DECISION_WINDOW_DAYS } from "@/lib/reminders";
 import { isBannerThemeId } from "@/lib/member-banners";
 import { isValidPlateTheme } from "@/lib/room-plates";
@@ -122,7 +121,7 @@ function toMember(r: Row): Member {
 }
 
 function toUpi(r: Row): UpiAccount {
-  return { id: r.id, upiId: r.upi_id, payeeName: r.payee_name, ownerUserId: r.owner_user_id, qrImageUrl: toProxyMediaUrl(r.qr_image_url), sortOrder: r.sort_order, active: r.active };
+  return { id: r.id, upiId: r.upi_id, payeeName: r.payee_name, ownerUserId: r.owner_user_id, sortOrder: r.sort_order, active: r.active };
 }
 
 function toNotification(r: Row): AppNotification {
@@ -165,7 +164,7 @@ function currentCelebrations(rows: Row[], names: Names): Celebration[] {
 function toExpense(r: Row): Expense {
   return {
     id: r.id, roomId: r.room_id ?? "", title: r.title, purpose: r.purpose, totalAmount: r.total_amount, splitAmount: r.split_amount,
-    upi: r.upi_account_id ? { id: r.upi_account_id, upiId: r.upi_id, payeeName: r.payee_name, qrImageUrl: toProxyMediaUrl(r.qr_image_url) } : null,
+    upi: r.upi_account_id ? { id: r.upi_account_id, upiId: r.upi_id, payeeName: r.payee_name } : null,
     dueDate: r.due_date, status: r.status, createdById: r.created_by, createdByName: r.created_by_name,
     paidCount: r.paid_count, eligibleCount: r.eligible_count,
     // unpaid_count arrived with 20261209000200; before that, fall back to the old guess.
@@ -520,11 +519,6 @@ export const supabaseApi: DataApi = {
   async createRoom(input) {
     const nameError = roomNameError(input.name);
     if (nameError) throw new DataError("invalid_input", nameError);
-    for (const a of input.upiAccounts) {
-      if (a.qrImageUrl && !isAllowedMediaUrl(a.qrImageUrl, "upi-qr")) {
-        throw new DataError("invalid_input", "Invalid QR image URL.");
-      }
-    }
     const { data, error } = await sb().rpc("create_room", {
       p_name: input.name.trim(),
       p_amount_mode: input.amountMode,
@@ -533,7 +527,7 @@ export const supabaseApi: DataApi = {
       p_remind_week_before: input.remindWeekBefore,
       p_remind_day_before: input.remindDayBefore,
       p_remind_on_day: input.remindOnDay,
-      p_upi_accounts: input.upiAccounts.map((a) => ({ upi_id: a.upiId, payee_name: a.payeeName, owner_user_id: a.ownerUserId, qr_image_url: a.qrImageUrl ?? "" })),
+      p_upi_accounts: input.upiAccounts.map((a) => ({ upi_id: a.upiId, payee_name: a.payeeName, owner_user_id: a.ownerUserId, qr_image_url: "" })),
       p_college: input.college.trim() || null,
     });
     if (error) fail(error);
@@ -637,57 +631,46 @@ export const supabaseApi: DataApi = {
   },
 
   async listUpiAccounts(roomId) {
-    const { data, error } = await sb().from("room_upi_accounts").select("*").eq("room_id", roomId).order("sort_order");
+    const { data, error } = await sb().from("room_upi_accounts").select("id, upi_id, payee_name, owner_user_id, sort_order, active").eq("room_id", roomId).order("sort_order");
     if (error) fail(error);
     return (data as Row[]).map(toUpi);
   },
 
   async addUpiAccount(roomId, input) {
-    if (input.qrImageUrl && !isAllowedMediaUrl(input.qrImageUrl, "upi-qr")) {
-      throw new DataError("invalid_input", "Invalid QR image URL.");
-    }
     const { data: existing } = await sb().from("room_upi_accounts").select("sort_order").eq("room_id", roomId).order("sort_order", { ascending: false }).limit(1);
     const order = ((existing?.[0]?.sort_order as number | undefined) ?? -1) + 1;
     const { error } = await sb().from("room_upi_accounts").insert({
       room_id: roomId, upi_id: input.upiId.trim(), payee_name: input.payeeName.trim(),
-      owner_user_id: input.ownerUserId, qr_image_url: input.qrImageUrl, sort_order: order,
+      owner_user_id: input.ownerUserId, sort_order: order,
     });
     if (error) fail(error);
   },
 
   async updateUpiAccount(roomId, accountId, patch) {
-    if (patch.qrImageUrl !== undefined && patch.qrImageUrl !== null && !isAllowedMediaUrl(patch.qrImageUrl, "upi-qr")) {
-      throw new DataError("invalid_input", "Invalid QR image URL.");
-    }
-    let oldQrPath: string | null = null;
-    if (patch.qrImageUrl !== undefined) {
-      const { data: prev } = await sb().from("room_upi_accounts").select("qr_image_url").eq("id", accountId).eq("room_id", roomId).maybeSingle();
-      const prevUrl = (prev as Row | null)?.qr_image_url as string | null | undefined;
-      if (prevUrl && prevUrl !== patch.qrImageUrl) oldQrPath = qrStoragePath(prevUrl);
-    }
     const row: Row = {};
     if (patch.upiId !== undefined) row.upi_id = patch.upiId.trim();
     if (patch.payeeName !== undefined) row.payee_name = patch.payeeName.trim();
     if (patch.ownerUserId !== undefined) row.owner_user_id = patch.ownerUserId;
-    if (patch.qrImageUrl !== undefined) row.qr_image_url = patch.qrImageUrl;
     if (patch.active !== undefined) row.active = patch.active;
     if (patch.sortOrder !== undefined) row.sort_order = patch.sortOrder;
     const { error } = await sb().from("room_upi_accounts").update(row).eq("id", accountId).eq("room_id", roomId);
     if (error) fail(error);
-    if (oldQrPath) await sb().storage.from(UPI_QR_BUCKET).remove([oldQrPath]).catch(() => {});
   },
 
   async deleteUpiAccount(roomId, accountId) {
-    const { data: prev } = await sb().from("room_upi_accounts").select("qr_image_url").eq("id", accountId).eq("room_id", roomId).maybeSingle();
-    const oldQrPath = qrStoragePath((prev as Row | null)?.qr_image_url);
     const { error } = await sb().from("room_upi_accounts").delete().eq("id", accountId).eq("room_id", roomId);
     if (error) fail(error);
-    if (oldQrPath) await sb().storage.from(UPI_QR_BUCKET).remove([oldQrPath]).catch(() => {});
   },
 
-  async uploadQrImage(roomId, file, replaceUrl) {
-    await uid();
-    return uploadMedia(UPI_QR_BUCKET, roomId, file, replaceUrl);
+  async checkUpiCapacityAlert(roomId) {
+    // Best effort: rooms that crossed 20 members before this feature (or
+    // while admins were away) still get the alert. The RPC dedupes, and a
+    // missing migration must never break opening the room.
+    try {
+      await sb().rpc("check_upi_capacity_alert", { p_room: roomId });
+    } catch {
+      /* ignore */
+    }
   },
 
   async upcomingCelebrations(roomId) {
@@ -734,7 +717,7 @@ export const supabaseApi: DataApi = {
     if (!r) throw new DataError("not_found");
     return {
       celebrationId: r.celebration_id, roomId: r.room_id, birthdayName: r.birthday_name, date: r.celebration_date,
-      upi: r.upi_account_id ? { id: r.upi_account_id, upiId: r.upi_id, payeeName: r.payee_name, qrImageUrl: toProxyMediaUrl(r.qr_image_url) } : null,
+      upi: r.upi_account_id ? { id: r.upi_account_id, upiId: r.upi_id, payeeName: r.payee_name } : null,
       amountMode: r.amount_mode, amount: r.amount, allUpiFull: r.all_upi_full, myPaidAt: r.my_paid_at, myClaimedAt: r.my_claimed_at ?? null, myRejectedAt: r.my_rejected_at ?? null, myAmount: r.my_amount,
       purpose: r.purpose ?? null, plan: r.plan ?? null, totalExpense: r.total_expense ?? null, splitAmount: r.split_amount ?? null,
     };

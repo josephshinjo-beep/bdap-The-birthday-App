@@ -14,7 +14,7 @@ export function CreateView() {
 }
 
 let keySeq = 0;
-const blankUpi = (owner: string | null, payee = ""): UpiDraft => ({ key: `u${++keySeq}`, upiId: "", payeeName: payee, ownerUserId: owner, qrImageUrl: null });
+const blankUpi = (owner: string | null, payee = ""): UpiDraft => ({ key: `u${++keySeq}`, upiId: "", payeeName: payee, ownerUserId: owner });
 
 function Create({ session }: { session: Session }) {
   const me = session.profile!;
@@ -38,7 +38,7 @@ function Create({ session }: { session: Session }) {
     setSaving(true);
     setError(null);
     try {
-      const r = await data.createRoom({ ...settings, upiAccounts: upis.map(({ upiId, payeeName, ownerUserId, qrImageUrl }) => ({ upiId, payeeName, ownerUserId, qrImageUrl })) });
+      const r = await data.createRoom({ ...settings, upiAccounts: upis.map(({ upiId, payeeName, ownerUserId }) => ({ upiId, payeeName, ownerUserId })) });
       setCreated(r);
       celebrate();
     } catch (err) {

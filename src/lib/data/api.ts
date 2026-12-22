@@ -94,7 +94,8 @@ export interface DataApi {
   addUpiAccount(roomId: string, input: UpiAccountInput): Promise<void>;
   updateUpiAccount(roomId: string, accountId: string, patch: Partial<UpiAccountInput> & { active?: boolean; sortOrder?: number }): Promise<void>;
   deleteUpiAccount(roomId: string, accountId: string): Promise<void>;
-  uploadQrImage(roomId: string, file: File, replaceUrl?: string | null): Promise<string>;
+  /** Admins: if the room passed 20 members on a single UPI ID, notify admins to add another (deduped server-side). */
+  checkUpiCapacityAlert(roomId: string): Promise<void>;
 
   // celebrations (never returns the caller's own)
   /** Approved celebrations in the next 7 days (what members see). */

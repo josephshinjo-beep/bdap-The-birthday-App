@@ -21,7 +21,6 @@ type Step = "pay" | "sending" | "done";
 export interface Payee {
   name: string;
   upiId: string;
-  qrImageUrl: string | null;
 }
 
 
@@ -126,9 +125,9 @@ export function PaymentSheet({
   const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
   const isAndroid = /Android/i.test(ua);
   const isMobile = isAndroid || isIOS();
-  // Dynamic QR with the amount prefilled always wins; the uploaded static QR
-  // (no amount) is only a fallback if generation fails.
-  const qrSrc = qr ?? payee.qrImageUrl;
+  // The QR is generated on the fly from the UPI ID (amount prefilled);
+  // QR images are never stored in the database.
+  const qrSrc = qr;
   const apps = [...UPI_APPS].sort((a, b) => Number(b.id === lastAppId) - Number(a.id === lastAppId));
   // Detected-installed apps first (only when detection found at least one);
   // the rest stay visible under "More apps" — never hidden (false negatives).

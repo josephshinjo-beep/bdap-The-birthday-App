@@ -13,7 +13,8 @@ import { isOfflineLikeError, useSyncScope } from "@/lib/offline-outbox";
 import { buildRoomInviteUrl } from "@/lib/room-invite";
 import { useAsync } from "@/lib/use-async";
 import { useRoomRouteParams } from "@/lib/use-route-params";
-import { isAdminRole, type Celebration, type Member, type Room, type Session } from "@/lib/types";
+import { isAdminRole, type Celebration, type Member, type Room, type Session, type UpiAccount } from "@/lib/types";
+import { needsExtraUpi } from "@/lib/upi-capacity";
 import { CalendarIcon, ChevronIcon, SettingsIcon, ShareIcon } from "@/components/icons";
 import { BirthdayCard, featured } from "@/components/birthday-card";
 import { WishesCalendar } from "@/components/wishes-calendar";
@@ -89,6 +90,21 @@ function RoomHome({ room, session }: { room: Room; session: Session }) {
   const pending = useMemo(() => (members.data ?? []).filter((m) => m.status === "pending"), [members.data]);
   const pendingCount = pending.length;
   const isAdmin = isAdminRole(room.myRole);
+  // >20 approved members on a single UPI ID: warn admins (banner below) and
+  // ask the server to send the deduped notification, so rooms that crossed
+  // the threshold before this feature still get alerted.
+  const upis = useAsync(
+    () => (isAdmin && approved.length > 20 ? data.listUpiAccounts(room.id).catch(() => [] as UpiAccount[]) : Promise.resolve([] as UpiAccount[])),
+    [room.id, isAdmin, approved.length > 20],
+  );
+  const activeUpiCount = (upis.data ?? []).filter((u) => u.active).length;
+  const showUpiCapacityBanner = isAdmin && !upis.loading && needsExtraUpi(approved.length, activeUpiCount);
+  const capacityChecked = useRef(false);
+  useEffect(() => {
+    if (!showUpiCapacityBanner || capacityChecked.current) return;
+    capacityChecked.current = true;
+    void data.checkUpiCapacityAlert(room.id).catch(() => {});
+  }, [showUpiCapacityBanner, room.id]);
 
   const loaded = !members.loading && !celebrations.loading;
   // Never feature a surprise for someone who left/was removed, or my own.
@@ -147,6 +163,21 @@ function RoomHome({ room, session }: { room: Room; session: Session }) {
           </span>
           <ChevronIcon className="text-2xl" />
         </button>
+      )}
+      {showUpiCapacityBanner && (
+        <Link
+          href={`/rooms/${room.id}/manage/extras#upis`}
+          className="pop-in flex w-full items-center justify-between gap-3 rounded-[20px] border border-line bg-surface p-4 text-left"
+        >
+          <span>
+            <b className="block font-display text-lg text-plum">Add an extra UPI ID</b>
+            <span className="text-sm text-muted">
+              {approved.length} members, but only one UPI ID collects money. Many payments to a single UPI ID can
+              get rejected or hit limits — add another so payments are spread out.
+            </span>
+          </span>
+          <ChevronIcon className="shrink-0 text-2xl text-plum" />
+        </Link>
       )}
       {myWall && (
         <Link href={`/rooms/${room.id}/wall/${myWall.celebrationId}`} className="pop-in flex items-center justify-between gap-3 rounded-[20px] bg-plum p-4 text-white">

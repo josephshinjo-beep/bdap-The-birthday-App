@@ -1,4 +1,5 @@
-// Authenticated server-side upload proxy for user images (avatars, upi-qr, wish-media).
+// Authenticated server-side upload proxy for user images (avatars, wish-media).
+// UPI QR images are never saved: payment QRs are generated from the UPI ID.
 // Validates CSRF origin, auth, bucket limits, and actual magic bytes before writing to Storage,
 // preventing disguised HTML/SVG uploads even if a client fakes Content-Type.
 import { NextResponse, type NextRequest } from "next/server";
@@ -52,6 +53,9 @@ export async function POST(request: NextRequest) {
 
   if (typeof bucketRaw !== "string" || !isMediaBucket(bucketRaw)) {
     return NextResponse.json({ error: "Invalid upload target." }, { status: 400 });
+  }
+  if (bucketRaw === "upi-qr") {
+    return NextResponse.json({ error: "QR images are not saved. Payment QRs are generated from the UPI ID." }, { status: 400 });
   }
   if (!(file instanceof File)) {
     return NextResponse.json({ error: "Choose an image to upload." }, { status: 400 });

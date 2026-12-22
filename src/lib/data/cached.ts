@@ -52,7 +52,8 @@ const TTL = {
   rooms: 1 * MIN, // join-request badges must not sit stale
   room: 5 * MIN,
   members: 30_000, // pending join requests appear within seconds, not 10 min
-  celebrations: 10 * MIN,
+  // Short: a member who leaves must stop showing as an upcoming birthday quickly.
+  celebrations: 1 * MIN,
   celebration: 10 * MIN,
   walls: 10 * MIN,
   upi: 30 * MIN,
@@ -318,6 +319,7 @@ export function withCache(api: DataApi): DataApi {
         },
         () => {
           patchCache<Member[]>(mine("members", roomId), (list) => list.filter((m) => m.userId !== userId));
+          forgetMemberCelebrations(roomId, userId);
         },
       );
     },
@@ -380,7 +382,6 @@ export function withCache(api: DataApi): DataApi {
                 upiId: input.upiId.trim(),
                 payeeName: input.payeeName.trim(),
                 ownerUserId: input.ownerUserId,
-                qrImageUrl: input.qrImageUrl,
                 sortOrder: list.length,
                 active: true,
               },
@@ -413,7 +414,6 @@ export function withCache(api: DataApi): DataApi {
                     upiId: patch.upiId !== undefined ? patch.upiId.trim() : u.upiId,
                     payeeName: patch.payeeName !== undefined ? patch.payeeName.trim() : u.payeeName,
                     ownerUserId: patch.ownerUserId !== undefined ? patch.ownerUserId : u.ownerUserId,
-                    qrImageUrl: patch.qrImageUrl !== undefined ? patch.qrImageUrl : u.qrImageUrl,
                     active: patch.active !== undefined ? patch.active : u.active,
                   }
                 : u,
@@ -444,11 +444,6 @@ export function withCache(api: DataApi): DataApi {
       );
     },
 
-    async uploadQrImage(roomId, file, replaceUrl) {
-      const url = await api.uploadQrImage(roomId, file, replaceUrl);
-      forgetUpi(roomId);
-      return url;
-    },
 
     async setCelebrationDecision(celebrationId, decision) {
       await runOrQueue(
@@ -666,7 +661,7 @@ export function withCache(api: DataApi): DataApi {
             purpose: input.purpose,
             totalAmount: input.totalAmount,
             splitAmount: splitAmount(input.totalAmount, approvedCount),
-            upi: pickedUpi ? { id: pickedUpi.id, upiId: pickedUpi.upiId, payeeName: pickedUpi.payeeName, qrImageUrl: null } : null,
+            upi: pickedUpi ? { id: pickedUpi.id, upiId: pickedUpi.upiId, payeeName: pickedUpi.payeeName } : null,
             dueDate: input.dueDate,
             status: admin ? "approved" : "requested",
             createdById: session?.userId ?? null,
@@ -876,6 +871,13 @@ export function withCache(api: DataApi): DataApi {
       );
     },
   };
+}
+
+/** Drop a departed/declined member's celebrations from cached lists at once. */
+function forgetMemberCelebrations(roomId: string, userId: string) {
+  const drop = (list: Celebration[]) => list.filter((c) => !(c.roomId === roomId && c.birthdayUserId === userId));
+  patchCache<Celebration[]>(mine("upcoming", roomId), drop);
+  patchCache<Celebration[]>(mine("adminCelebrations", roomId), drop);
 }
 
 function forgetRoom(roomId: string) {

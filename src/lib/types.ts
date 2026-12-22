@@ -171,7 +171,6 @@ export interface UpiAccount {
   upiId: string;
   payeeName: string;
   ownerUserId: string | null;
-  qrImageUrl: string | null;
   sortOrder: number;
   active: boolean;
 }
@@ -180,7 +179,6 @@ export interface UpiAccountInput {
   upiId: string;
   payeeName: string;
   ownerUserId: string | null;
-  qrImageUrl: string | null;
 }
 
 export interface CreateRoomInput {
@@ -245,8 +243,7 @@ export interface Surprise {
     id: string;
     upiId: string;
     payeeName: string;
-    qrImageUrl: string | null;
-  } | null;
+    } | null;
   amountMode: AmountMode;
   amount: number | null;
   allUpiFull: boolean;
@@ -321,7 +318,7 @@ export interface Expense {
   totalAmount: number;
   /** Per person; set when a moderator approves. */
   splitAmount: number | null;
-  upi: { id: string; upiId: string; payeeName: string; qrImageUrl: string | null } | null;
+  upi: { id: string; upiId: string; payeeName: string } | null;
   dueDate: string | null;
   status: ExpenseStatus;
   createdById: string | null;

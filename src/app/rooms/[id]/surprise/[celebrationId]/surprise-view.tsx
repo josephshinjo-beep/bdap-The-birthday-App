@@ -350,7 +350,7 @@ function PayArea({
       <PaymentSheet
         open={sheet}
         onClose={closeSheet}
-        payee={{ name: surprise.upi.payeeName, upiId: surprise.upi.upiId, qrImageUrl: surprise.upi.qrImageUrl }}
+        payee={{ name: surprise.upi.payeeName, upiId: surprise.upi.upiId }}
         purpose={`Your share for ${firstName}'s birthday`}
         note={`${firstName} birthday`}
         amount={payAmount}

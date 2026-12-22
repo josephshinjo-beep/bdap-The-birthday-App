@@ -396,7 +396,6 @@ function ExistingUpi({
     upiId: account.upiId,
     payeeName: account.payeeName,
     ownerUserId: account.ownerUserId,
-    qrImageUrl: account.qrImageUrl,
   });
   const [error, setError] = useState<string | null>(null);
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
@@ -412,7 +411,7 @@ function ExistingUpi({
     }
   }
 
-  const dirty = draft.upiId !== account.upiId || draft.payeeName !== account.payeeName || draft.ownerUserId !== account.ownerUserId || draft.qrImageUrl !== account.qrImageUrl;
+  const dirty = draft.upiId !== account.upiId || draft.payeeName !== account.payeeName || draft.ownerUserId !== account.ownerUserId;
   const syncing = useSyncScope(`upi:${account.id}`) || account.id.startsWith("offline-");
 
   async function run(patch: Parameters<typeof data.updateUpiAccount>[2]) {
@@ -432,14 +431,14 @@ function ExistingUpi({
   return (
     <div className={`${account.active ? "" : "opacity-70"} ${syncing ? "sync-pending" : ""}`}>
       {account.ownerUserId === null && <span className="pill pill-sun mb-2 inline-flex">Unlinked · pick a member below</span>}
-      <UpiFields draft={draft} onChange={setDraft} owners={owners} roomId={roomId} index={index} savedQrUrl={account.qrImageUrl} />
+      <UpiFields draft={draft} onChange={setDraft} owners={owners} index={index} />
       <div className="mt-2 flex flex-wrap gap-2">
         {dirty && (
           <button
             type="button"
             className="btn btn-sm"
             disabled={!upiDraftValid(draft) || state === "saving"}
-            onClick={() => run({ upiId: draft.upiId, payeeName: draft.payeeName, ownerUserId: draft.ownerUserId, qrImageUrl: draft.qrImageUrl })}
+            onClick={() => run({ upiId: draft.upiId, payeeName: draft.payeeName, ownerUserId: draft.ownerUserId })}
           >
             Save UPI ID
           </button>
@@ -470,7 +469,7 @@ function ExistingUpi({
 
 function NewUpi({ roomId, owners, index, onAdded }: { roomId: string; owners: { id: string | null; label: string }[]; index: number; onAdded: () => void }) {
   const [open, setOpen] = useState(false);
-  const blank: UpiDraft = { key: "new", upiId: "", payeeName: "", ownerUserId: owners[0]?.id ?? null, qrImageUrl: null };
+  const blank: UpiDraft = { key: "new", upiId: "", payeeName: "", ownerUserId: owners[0]?.id ?? null };
   const [draft, setDraft] = useState<UpiDraft>(blank);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -483,7 +482,7 @@ function NewUpi({ roomId, owners, index, onAdded }: { roomId: string; owners: { 
     );
   return (
     <div>
-      <UpiFields draft={draft} onChange={setDraft} owners={owners} roomId={roomId} index={index} onRemove={() => setOpen(false)} />
+      <UpiFields draft={draft} onChange={setDraft} owners={owners} index={index} onRemove={() => setOpen(false)} />
       <button
         type="button"
         className="btn btn-sm mt-2"
@@ -492,7 +491,7 @@ function NewUpi({ roomId, owners, index, onAdded }: { roomId: string; owners: { 
           setBusy(true);
           setError(null);
           try {
-            await data.addUpiAccount(roomId, { upiId: draft.upiId, payeeName: draft.payeeName, ownerUserId: draft.ownerUserId, qrImageUrl: draft.qrImageUrl });
+            await data.addUpiAccount(roomId, { upiId: draft.upiId, payeeName: draft.payeeName, ownerUserId: draft.ownerUserId });
             setDraft(blank);
             setOpen(false);
             onAdded();

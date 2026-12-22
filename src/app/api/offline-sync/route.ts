@@ -120,9 +120,7 @@ async function runOp(
     case "addUpiAccount": {
       const roomId = a.roomId as string;
       const input = a.input as UpiAccountInput;
-      if (input.qrImageUrl && !isAllowedMediaUrl(input.qrImageUrl, "upi-qr")) {
-        return { ok: false, permanent: true, error: "Invalid QR image URL." };
-      }
+      // QR images are never saved; ignore any legacy queued QR URL.
       const { data: existing } = await sb
         .from("room_upi_accounts")
         .select("sort_order")
@@ -137,7 +135,6 @@ async function runOp(
           upi_id: input.upiId.trim(),
           payee_name: input.payeeName.trim(),
           owner_user_id: input.ownerUserId,
-          qr_image_url: input.qrImageUrl,
           sort_order: order,
         })
         .select("id")
@@ -159,12 +156,7 @@ async function runOp(
       if (patch.upiId !== undefined) row.upi_id = patch.upiId.trim();
       if (patch.payeeName !== undefined) row.payee_name = patch.payeeName.trim();
       if (patch.ownerUserId !== undefined) row.owner_user_id = patch.ownerUserId;
-      if (patch.qrImageUrl !== undefined) {
-        if (patch.qrImageUrl !== null && !isAllowedMediaUrl(patch.qrImageUrl, "upi-qr")) {
-          return { ok: false, permanent: true, error: "Invalid QR image URL." };
-        }
-        row.qr_image_url = patch.qrImageUrl;
-      }
+      // QR images are never saved; ignore any legacy queued QR URL.
       if (patch.active !== undefined) row.active = patch.active;
       if (patch.sortOrder !== undefined) row.sort_order = patch.sortOrder;
       const { error } = await sb
