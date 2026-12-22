@@ -72,18 +72,67 @@ export function instantQuotaForUser(
   });
 }
 
-export type InstantPostBlock = "photo_limit" | "text_already_posted" | null;
+export type InstantPostBlock =
+  | "photo_limit"
+  | "public_text_already_posted"
+  | "private_text_already_posted"
+  | null;
 
-/**
- * A wish with a photo is a photo Instant (caption allowed) and is governed
- * only by the photo quota. The one-text-Instant rule applies solely to
- * text-only wishes, so it must never block a photo post.
- */
-export function instantPostBlock(input: {
-  hasTextInstant: boolean;
+export interface InstantComposerInput {
+  /** Text-only public note already left (photo Instants don't count). */
+  hasPublicTextInstant: boolean;
+  /** Text-only private message already left, counted separately. */
+  hasPrivateTextInstant: boolean;
+  /** Private checkbox state for the note being composed. */
+  isPrivate: boolean;
   hasPhoto: boolean;
   remainingPhotos: number;
-}): InstantPostBlock {
+}
+
+/**
+ * Rules: one public text note AND one private text message per member per
+ * wall, counted separately. A wish with a photo is a photo Instant (caption
+ * allowed, public or private) governed only by the photo quota, so the text
+ * rules must never block a photo post.
+ */
+export function instantPostBlock(input: InstantComposerInput): InstantPostBlock {
   if (input.hasPhoto) return input.remainingPhotos > 0 ? null : "photo_limit";
-  return input.hasTextInstant ? "text_already_posted" : null;
+  if (input.isPrivate) return input.hasPrivateTextInstant ? "private_text_already_posted" : null;
+  return input.hasPublicTextInstant ? "public_text_already_posted" : null;
+}
+
+/**
+ * The single guidance line for the composer. Exactly one coherent message
+ * for every state — never "you can still leave a note" beside "another note
+ * won't post". Blocked states always mention deleting the existing Instant
+ * to add a new one.
+ */
+export function instantComposerGuidance(input: InstantComposerInput): string {
+  const { hasPublicTextInstant: pub, hasPrivateTextInstant: priv, isPrivate, hasPhoto, remainingPhotos } = input;
+  if (hasPhoto) {
+    return remainingPhotos > 0
+      ? "Photo Instant — your caption will post with the photo."
+      : "Photo limit reached for this Instant wall. Delete your existing Instant to add a new photo, or remove the photo and leave a text note instead.";
+  }
+  if (isPrivate && priv) {
+    return pub
+      ? "You already sent a private message and left a public note. Delete your existing Instant to add a new one."
+      : "You already sent a private message. Untick Private message to leave a public note, or delete your existing Instant to add a new private message.";
+  }
+  if (!isPrivate && pub && priv) {
+    return remainingPhotos > 0
+      ? "You already left a public note and a private message. Add a photo below to post another — a caption with the photo is fine. Or delete your existing Instant to add a new one."
+      : "Photo limit reached, and you already left a public note and a private message. Delete your existing Instant to add a new one.";
+  }
+  if (!isPrivate && pub) {
+    return remainingPhotos > 0
+      ? "You already left a public text Instant, so another public note won't post. Add a photo below, or tick Private message to send one private message. Or delete your existing Instant to add a new public note."
+      : "Photo limit reached, and you already left a public text Instant. You can still send one private message — tick Private message below. Or delete your existing Instant to add a new public note.";
+  }
+  if (remainingPhotos <= 0) {
+    return priv
+      ? "Photo limit reached for this Instant wall. You can still leave a public text note."
+      : "Photo limit reached for this Instant wall. You can still leave a text note, plus one private message.";
+  }
+  return `You can add ${remainingPhotos} more ${remainingPhotos === 1 ? "photo" : "photos"} to this Instant. One public note and one private message are allowed.`;
 }

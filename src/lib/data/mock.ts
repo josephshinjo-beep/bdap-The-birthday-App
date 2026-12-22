@@ -1711,8 +1711,11 @@ export const mockApi: DataApi = {
       if (instantQuotaForUser(eligible, uploads, me).remaining <= 0) {
         throw new DataError("invalid_input", "Photo limit reached for this Instant wall.");
       }
-    } else if (store.wishes.filter((w) => w.celebrationId === celebrationId && w.authorId === me && !w.imageUrl).length >= 1) {
-      throw new DataError("invalid_input", "You already left a text Instant. Add a photo to post another, or delete your note first.");
+    } else if (store.wishes.filter((w) => w.celebrationId === celebrationId && w.authorId === me && !w.imageUrl && w.isPrivate === input.isPrivate).length >= 1) {
+      // One public text note and one private text message, counted separately.
+      throw new DataError("invalid_input", input.isPrivate
+        ? "You already sent a private message. Delete your existing Instant to add a new private message."
+        : "You already left a public text Instant. Add a photo, send a private message, or delete your existing Instant to add a new public note.");
     }
     store.wishes.push({
       id: uid("wish"), celebrationId, authorId: me, message: message.slice(0, 500), imageUrl: input.imageUrl ?? null, isPrivate: input.isPrivate, color: input.color,

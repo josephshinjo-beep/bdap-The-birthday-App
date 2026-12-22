@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { instantGroupCap, instantPostBlock, instantQuotaForUser } from "./instant-quota";
+import { instantComposerGuidance, instantGroupCap, instantPostBlock, instantQuotaForUser } from "./instant-quota";
 
 const members = (n: number) => Array.from({ length: n }, (_, i) => `u${i + 1}`);
 
@@ -43,15 +43,50 @@ describe("Instant image quota", () => {
   });
 });
 
-describe("instantPostBlock", () => {
-  it("never blocks a photo Instant with the text rule, caption or not", () => {
-    expect(instantPostBlock({ hasTextInstant: true, hasPhoto: true, remainingPhotos: 6 })).toBeNull();
+describe("instantPostBlock + guidance (public/private/photo matrix)", () => {
+  const base = { hasPublicTextInstant: false, hasPrivateTextInstant: false, isPrivate: false, hasPhoto: false, remainingPhotos: 6 };
+
+  it("never blocks a photo Instant with the text rules, caption or not", () => {
+    expect(instantPostBlock({ ...base, hasPublicTextInstant: true, hasPrivateTextInstant: true, hasPhoto: true })).toBeNull();
+    expect(instantPostBlock({ ...base, hasPhoto: true, remainingPhotos: 0 })).toBe("photo_limit");
   });
-  it("blocks a second text-only Instant", () => {
-    expect(instantPostBlock({ hasTextInstant: true, hasPhoto: false, remainingPhotos: 6 })).toBe("text_already_posted");
+
+  it("counts public text and private text separately", () => {
+    // Public note left -> private still allowed, second public blocked.
+    expect(instantPostBlock({ ...base, hasPublicTextInstant: true, isPrivate: true })).toBeNull();
+    expect(instantPostBlock({ ...base, hasPublicTextInstant: true })).toBe("public_text_already_posted");
+    // Private left -> public still allowed, second private blocked.
+    expect(instantPostBlock({ ...base, hasPrivateTextInstant: true })).toBeNull();
+    expect(instantPostBlock({ ...base, hasPrivateTextInstant: true, isPrivate: true })).toBe("private_text_already_posted");
   });
-  it("allows a first text Instant and blocks photo only at quota", () => {
-    expect(instantPostBlock({ hasTextInstant: false, hasPhoto: false, remainingPhotos: 0 })).toBeNull();
-    expect(instantPostBlock({ hasTextInstant: false, hasPhoto: true, remainingPhotos: 0 })).toBe("photo_limit");
+
+  it("screenshot state: photo limit + public note -> offer private, never contradict", () => {
+    const input = { ...base, hasPublicTextInstant: true, remainingPhotos: 0 };
+    const g = instantComposerGuidance(input);
+    expect(g).toContain("Photo limit reached");
+    expect(g).toContain("one private message");
+    expect(g).toContain("delete your existing Instant");
+    expect(g).not.toContain("You can still leave a note");
+    expect(g).not.toContain("Add a photo");
+    // Ticking Private in that state enables posting.
+    expect(instantPostBlock({ ...input, isPrivate: true })).toBeNull();
+  });
+
+  it("photo limit + both texts left -> delete existing Instant to add new", () => {
+    const g = instantComposerGuidance({ ...base, hasPublicTextInstant: true, hasPrivateTextInstant: true, remainingPhotos: 0 });
+    expect(g).toContain("Delete your existing Instant to add a new one");
+    expect(g).not.toContain("Add a photo");
+  });
+
+  it("photo limit + no text yet -> text note still allowed", () => {
+    expect(instantPostBlock({ ...base, remainingPhotos: 0 })).toBeNull();
+    expect(instantComposerGuidance({ ...base, remainingPhotos: 0 })).toContain("still leave a text note");
+  });
+
+  it("quota left + public note -> add photo or private or delete", () => {
+    const g = instantComposerGuidance({ ...base, hasPublicTextInstant: true });
+    expect(g).toContain("Add a photo");
+    expect(g).toContain("Private message");
+    expect(g).toContain("delete your existing Instant");
   });
 });
