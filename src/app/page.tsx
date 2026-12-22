@@ -1,5 +1,8 @@
 import { redirect } from "next/navigation";
 
+// Reads ?install=1, so this redirect must run per-request, not prerender.
+export const dynamic = "force-dynamic";
+
 export default async function Home({
   searchParams,
 }: {
