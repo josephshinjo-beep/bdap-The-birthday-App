@@ -161,9 +161,20 @@ export function IOSInstallSteps() {
 
 function clearInstallParam() {
   const url = new URL(window.location.href);
-  if (!url.searchParams.has("install")) return;
-  url.searchParams.delete("install");
-  window.history.replaceState(window.history.state, "", url.toString());
+  let changed = false;
+  if (url.searchParams.has("install")) {
+    url.searchParams.delete("install");
+    changed = true;
+  }
+  // Signed-out arrivals carry the intent inside ?next=/rooms?install=1.
+  const next = url.searchParams.get("next");
+  if (next?.includes("install=1")) {
+    const inner = new URL(next, url.origin);
+    inner.searchParams.delete("install");
+    url.searchParams.set("next", inner.pathname + inner.search);
+    changed = true;
+  }
+  if (changed) window.history.replaceState(window.history.state, "", url.toString());
 }
 
 function Benefit({ children }: { children: ReactNode }) {
@@ -185,7 +196,7 @@ export function InstallBanner() {
   // Landing "Download now" links here with ?install=1: show at once, bypassing
   // the snooze/delay, even before beforeinstallprompt has fired. Android gets
   // a whole-screen install takeover; iOS keeps the steps sheet, desktop the card.
-  const installIntent = params.get("install") === "1";
+  const installIntent = params.get("install") === "1" || (params.get("next")?.includes("install=1") ?? false);
   const [intent, setIntent] = useState(false);
   const [visible, setVisible] = useState(false);
   const [showSteps, setShowSteps] = useState(false);
