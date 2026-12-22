@@ -177,6 +177,40 @@ function clearInstallParam() {
   if (changed) window.history.replaceState(window.history.state, "", url.toString());
 }
 
+/** True when Chrome confirms this PWA is installed (needs related_applications in the manifest). */
+export async function isRelatedAppInstalled(): Promise<boolean> {
+  try {
+    const nav = navigator as Navigator & {
+      getInstalledRelatedApps?: () => Promise<Array<{ platform?: string; url?: string }>>;
+    };
+    if (!nav.getInstalledRelatedApps) return false;
+    const apps = await nav.getInstalledRelatedApps();
+    return apps.some((a) => a.platform === "webapp");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Open the installed PWA. A web page cannot force-launch the installed app:
+ * Chrome decides. Best attempt on Android is a VIEW intent for the in-scope
+ * start_url — the installed WebAPK captures links to its scope, so Android
+ * routes it to the app; if nothing captures it, the fallback URL loads
+ * /rooms in the browser. Must run inside the tap handler where possible.
+ */
+export function openInstalledApp() {
+  const start = new URL("/rooms", window.location.origin);
+  if (isAndroid() && !isStandalone()) {
+    const fallback = encodeURIComponent(start.toString());
+    window.location.href =
+      `intent://${start.host}${start.pathname}` +
+      `#Intent;scheme=https;action=android.intent.action.VIEW;` +
+      `category=android.intent.category.BROWSABLE;S.browser_fallback_url=${fallback};end`;
+    return;
+  }
+  window.location.href = start.toString();
+}
+
 function Benefit({ children }: { children: ReactNode }) {
   return (
     <li className="flex items-center gap-3 text-left text-[15px] font-semibold text-ink">
@@ -201,8 +235,13 @@ export function InstallBanner() {
   const [visible, setVisible] = useState(false);
   const [showSteps, setShowSteps] = useState(false);
   const [menuHint, setMenuHint] = useState(false);
+  // Installed during this visit: keep the takeover up as an "Open bdap"
+  // screen instead of closing, so the user lands in the app they just added.
+  const [justInstalled, setJustInstalled] = useState(false);
+  const [confirmedInstalled, setConfirmedInstalled] = useState(false);
   const dismissed = useRef(false);
-  const fullscreen = intent && isAndroid() && mode !== "installed";
+  const autoOpenTried = useRef(false);
+  const fullscreen = intent && isAndroid() && (mode !== "installed" || justInstalled);
 
   useEffect(() => {
     if (!installIntent || dismissed.current) return;
@@ -219,9 +258,14 @@ export function InstallBanner() {
 
   useEffect(() => {
     if (mode === "installed") {
-      // appinstalled (or opened standalone): close and clean the URL.
       if (intent) clearInstallParam();
-      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (justInstalled) {
+        // Just installed from the takeover: stay up as the Open screen.
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setVisible(true);
+        return;
+      }
+      // Already installed / opened standalone: close and clean the URL.
       setVisible(false);
       return;
     }
@@ -242,7 +286,37 @@ export function InstallBanner() {
     // Give the page a moment before asking.
     const t = setTimeout(() => setVisible(true), 2500);
     return () => clearTimeout(t);
-  }, [mode, intent]);
+  }, [mode, intent, justInstalled]);
+
+  // appinstalled can fire after userChoice resolves; either path flips the
+  // takeover to the Installed/Open state.
+  useEffect(() => {
+    if (!intent) return;
+    const onInstalled = () => setJustInstalled(true);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => window.removeEventListener("appinstalled", onInstalled);
+  }, [intent]);
+
+  useEffect(() => {
+    if (!justInstalled) return;
+    let live = true;
+    isRelatedAppInstalled().then((ok) => {
+      if (live && ok) setConfirmedInstalled(true);
+    });
+    // One best-effort auto-open; if Chrome keeps us here, the big Open
+    // button below does the same inside a fresh tap.
+    if (!autoOpenTried.current && isAndroid() && !isStandalone()) {
+      autoOpenTried.current = true;
+      const t = setTimeout(openInstalledApp, 900);
+      return () => {
+        live = false;
+        clearTimeout(t);
+      };
+    }
+    return () => {
+      live = false;
+    };
+  }, [justInstalled]);
 
   // If the browser never offers the prompt (in-app browser, already dismissed
   // natively…), stop "preparing" and point at the browser menu instead.
@@ -278,8 +352,9 @@ export function InstallBanner() {
     if (result === "ios") setShowSteps(true);
     else if (result === "accepted") {
       clearInstallParam();
-      setIntent(false);
-      setVisible(false);
+      // Stay on the takeover, now as Installed -> Open bdap.
+      setJustInstalled(true);
+      setVisible(true);
     } else if (result === "unavailable") setMenuHint(true);
     // "dismissed" (native dialog cancelled): stay on the takeover so they can
     // tap Install again or Continue in browser.
@@ -325,20 +400,36 @@ export function InstallBanner() {
               className="h-28 w-28 rounded-[28px] shadow-pop ring-2 ring-plum"
             />
             <h2 id="install-title" className="mt-7 font-display text-4xl font-extrabold leading-[1.05] text-plum">
-              Install bdap
+              {justInstalled ? "bdap installed 🎉" : "Install bdap"}
             </h2>
             <p className="mt-3 max-w-[300px] text-[15px] leading-relaxed text-muted">
-              Never miss a birthday again — secret reminders, surprise walls and gift chip-ins, right from your home screen.
+              {justInstalled
+                ? "It's on your home screen now. Tap Open bdap to jump straight in."
+                : "Never miss a birthday again — secret reminders, surprise walls and gift chip-ins, right from your home screen."}
             </p>
             <ul className="mt-8 flex flex-col gap-3.5">
-              <Benefit>Secret reminder before every birthday</Benefit>
-              <Benefit>One tap from your home screen</Benefit>
-              <Benefit>Notifications when it matters</Benefit>
+              {justInstalled ? (
+                <>
+                  <Benefit>{confirmedInstalled ? "Installed app confirmed on this phone" : "Added to your home screen"}</Benefit>
+                  <Benefit>Opens full-screen, no browser bars</Benefit>
+                  <Benefit>Secret reminders stay secret</Benefit>
+                </>
+              ) : (
+                <>
+                  <Benefit>Secret reminder before every birthday</Benefit>
+                  <Benefit>One tap from your home screen</Benefit>
+                  <Benefit>Notifications when it matters</Benefit>
+                </>
+              )}
             </ul>
           </div>
 
           <div className="flex flex-col items-center gap-3 pb-2">
-            {preparing ? (
+            {justInstalled ? (
+              <p className="text-center text-[13px] text-muted" role="status" aria-live="polite">
+                If bdap didn't open by itself, tap below — or use Chrome's <b>Open</b> notification.
+              </p>
+            ) : preparing ? (
               <p className="flex items-center gap-2 text-[13px] font-semibold text-muted" role="status" aria-live="polite">
                 <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-line border-t-plum" />
                 Preparing install…
@@ -350,15 +441,26 @@ export function InstallBanner() {
             ) : (
               <p className="text-[13px] font-semibold text-muted">Free · No Play Store needed · {APP_VERSION_LABEL}</p>
             )}
-            <button
-              type="button"
-              className="btn w-full text-base"
-              style={{ minHeight: 56 }}
-              onClick={onInstall}
-              disabled={preparing}
-            >
-              {preparing ? "Preparing…" : "Install app"}
-            </button>
+            {justInstalled ? (
+              <button
+                type="button"
+                className="btn w-full text-base"
+                style={{ minHeight: 56 }}
+                onClick={openInstalledApp}
+              >
+                Open bdap
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn w-full text-base"
+                style={{ minHeight: 56 }}
+                onClick={onInstall}
+                disabled={preparing}
+              >
+                {preparing ? "Preparing…" : "Install app"}
+              </button>
+            )}
             <button type="button" onClick={dismiss} className="min-h-11 px-4 text-sm font-semibold text-muted underline underline-offset-4">
               Continue in browser
             </button>
@@ -433,7 +535,7 @@ export function InstallCard() {
           className="btn btn-sm self-start"
           onClick={async () => {
             const r = await install();
-            setMsg(r === "accepted" ? "Installed" : null);
+            setMsg(r === "accepted" ? "Installed 🎉" : null);
           }}
         >
           Install app
@@ -457,6 +559,11 @@ export function InstallCard() {
         <p className="text-sm font-bold text-ok" role="status">
           {msg}
         </p>
+      )}
+      {msg && (
+        <button type="button" className="btn btn-sm self-start" onClick={openInstalledApp}>
+          Open bdap
+        </button>
       )}
     </div>
   );
