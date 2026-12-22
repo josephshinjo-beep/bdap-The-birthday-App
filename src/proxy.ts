@@ -11,6 +11,15 @@ import { withAuthCookieOptions } from "@/lib/supabase/cookies";
 const PROTECTED = ["/rooms", "/create", "/me", "/onboarding", "/set-password"];
 
 export async function proxy(request: NextRequest) {
+  // Landing "Download now" arrives as /?install=1. The root page is a static
+  // redirect to /rooms that would drop the query, so carry the install intent
+  // here (per-request) instead of making the page dynamic.
+  if (request.nextUrl.pathname === "/" && request.nextUrl.searchParams.get("install") === "1") {
+    const dest = request.nextUrl.clone();
+    dest.pathname = "/rooms";
+    dest.search = "?install=1";
+    return NextResponse.redirect(dest);
+  }
   const response = await session(request);
   const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "").split(":")[0]!.toLowerCase();
   if (host && host !== SITE_HOST && host !== "localhost" && host !== "127.0.0.1") {
