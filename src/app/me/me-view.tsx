@@ -27,7 +27,7 @@ function Me({ session }: { session: Session }) {
   const router = useRouter();
   const { refresh } = useSession();
   const [saved, setSaved] = useState(false);
-  const [editOpen, setEditOpen] = useState(false);
+  const [bannerOpen, setBannerOpen] = useState(false);
   const p = session.profile!;
   const profileSyncing = useSyncScope("profile");
   const updateStatus = useAsync(() => data.profileUpdateStatus(), [session.userId]);
@@ -56,14 +56,16 @@ function Me({ session }: { session: Session }) {
             </div>
           </div>
         )}
-        <button
-          type="button"
-          className="btn-secondary w-full"
-          aria-haspopup="dialog"
-          onClick={() => setEditOpen(true)}
-        >
-          Edit profile
-        </button>
+        {p.bannerTheme && (
+          <button
+            type="button"
+            className="btn-secondary w-full"
+            aria-haspopup="dialog"
+            onClick={() => setBannerOpen(true)}
+          >
+            Change banner
+          </button>
+        )}
       </div>
 
       <InstallSection />
@@ -73,16 +75,17 @@ function Me({ session }: { session: Session }) {
         <PushPrompt variant="settings" />
       </section>
 
-      {editOpen && (
-        <EditProfileSheet
-          onClose={() => setEditOpen(false)}
-          profileSyncing={profileSyncing}
-        >
+      <section aria-labelledby="profile" className={`flex flex-col gap-2 ${profileSyncing ? "sync-pending" : ""}`}>
+        <div className="flex items-center justify-between gap-2">
+          <h2 id="profile" className="label">Profile</h2>
+          <SyncBadge active={profileSyncing} label="Saving when online" />
+        </div>
+        <div>
           <ProfileForm
             initial={{ fullName: p.fullName, username: p.username, dob: p.dob }}
             lockDob
             updateStatus={updateStatus.data}
-            submitLabel={saved ? "Saved \u2713" : "Save changes"}
+            submitLabel={saved ? "Saved ✓" : "Save changes"}
             onSaved={async () => {
               await refresh();
               updateStatus.reload();
@@ -90,13 +93,13 @@ function Me({ session }: { session: Session }) {
               setTimeout(() => setSaved(false), 2000);
             }}
           />
-          {p.bannerTheme && (
-            <>
-              <div aria-hidden="true" className="border-t border-dashed border-line" />
-              <BannerPicker current={p.bannerTheme} onPicked={refresh} />
-            </>
-          )}
-        </EditProfileSheet>
+        </div>
+      </section>
+
+      {bannerOpen && p.bannerTheme && (
+        <ChangeBannerSheet onClose={() => setBannerOpen(false)}>
+          <BannerPicker current={p.bannerTheme} onPicked={refresh} />
+        </ChangeBannerSheet>
       )}
 
       {myMemories.length > 0 && (
@@ -149,16 +152,14 @@ function Me({ session }: { session: Session }) {
 }
 
 /**
- * Edit profile bottom sheet: name/username form plus the banner chooser,
- * opened from the Edit profile button on the profile header card.
+ * Change banner bottom sheet: banner chooser only, opened from the
+ * Change banner button on the profile header card.
  */
-function EditProfileSheet({
+function ChangeBannerSheet({
   onClose,
-  profileSyncing,
   children,
 }: {
   onClose: () => void;
-  profileSyncing: boolean;
   children: ReactNode;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -183,22 +184,19 @@ function EditProfileSheet({
       <div
         role="dialog"
         aria-modal="true"
-        aria-labelledby="edit-profile-title"
+        aria-labelledby="change-banner-title"
         className="pay-sheet"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mx-auto mt-2.5 h-1.5 w-12 rounded-full bg-line" aria-hidden="true" />
         <div className="flex flex-col gap-4 p-5">
           <div className="flex items-center justify-between gap-2">
-            <h2 id="edit-profile-title" className="a-h text-[20px]">
-              Edit profile
+            <h2 id="change-banner-title" className="a-h text-[20px]">
+              Change banner
             </h2>
-            <span className="flex items-center gap-2">
-              <SyncBadge active={profileSyncing} label="Saving when online" />
-              <button ref={closeRef} type="button" className="btn-secondary btn-sm" onClick={onClose}>
-                Done
-              </button>
-            </span>
+            <button ref={closeRef} type="button" className="btn-secondary btn-sm" onClick={onClose}>
+              Done
+            </button>
           </div>
           {children}
         </div>
@@ -208,7 +206,7 @@ function EditProfileSheet({
 }
 
 /**
- * Template picker inside the Edit profile sheet. Only rendered for accounts enabled in the
+ * Template picker inside the Change banner sheet. Only rendered for accounts enabled in the
  * database (profiles.banner_theme set) — everyone else never sees it.
  */
 function BannerPicker({ current, onPicked }: { current: BannerThemeId; onPicked: () => Promise<void> }) {

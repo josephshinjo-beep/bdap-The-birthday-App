@@ -7,8 +7,9 @@ export interface MemberBannerTemplate {
 }
 
 /**
- * Profile banner templates (flame-ring avatar disc on the left, branch art
- * and bell on the right; the middle is left clear for the person's name).
+ * Profile banner templates. The ids (maple/sakura/ginkgo) are the stored
+ * database values and stay unchanged; only the display labels follow the
+ * current artwork (Crimson Straw Hat / Stadium Night / Neon Hacker).
  * A banner only exists for accounts the owner enables in the database by
  * setting `profiles.banner_theme` — everyone else simply has none.
  *
@@ -18,9 +19,9 @@ export interface MemberBannerTemplate {
  * Bump `?v=` every time the artwork files are replaced.
  */
 export const MEMBER_BANNER_TEMPLATES: MemberBannerTemplate[] = [
-  { id: "maple", label: "Maple Flame", image: "/member-banners/banner-maple.svg?v=3" },
-  { id: "sakura", label: "Sakura Flame", image: "/member-banners/banner-sakura.svg?v=3" },
-  { id: "ginkgo", label: "Ginkgo Flame", image: "/member-banners/banner-ginkgo.svg?v=3" },
+  { id: "maple", label: "Crimson Straw Hat", image: "/member-banners/banner-maple.svg?v=3" },
+  { id: "sakura", label: "Stadium Night", image: "/member-banners/banner-sakura.svg?v=3" },
+  { id: "ginkgo", label: "Neon Hacker", image: "/member-banners/banner-ginkgo.svg?v=3" },
 ];
 
 export function isBannerThemeId(value: unknown): value is BannerThemeId {
