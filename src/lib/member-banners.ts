@@ -21,7 +21,7 @@ export interface MemberBannerTemplate {
 export const MEMBER_BANNER_TEMPLATES: MemberBannerTemplate[] = [
   { id: "maple", label: "Crimson Straw Hat", image: "/member-banners/banner-maple.svg?v=3" },
   { id: "sakura", label: "Stadium Night", image: "/member-banners/banner-sakura.svg?v=3" },
-  { id: "ginkgo", label: "Neon Hacker", image: "/member-banners/banner-ginkgo.svg?v=3" },
+  { id: "ginkgo", label: "Neon Hacker", image: "/member-banners/banner-ginkgo.svg?v=4" },
 ];
 
 export function isBannerThemeId(value: unknown): value is BannerThemeId {
