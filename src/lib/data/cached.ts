@@ -184,6 +184,10 @@ export function withCache(api: DataApi): DataApi {
       forgetAll();
     },
 
+    async listCustomBanners() {
+      return api.listCustomBanners();
+    },
+
     async requestJoin(code) {
       const result = await api.requestJoin(code);
       forgetRoom(result.roomId);

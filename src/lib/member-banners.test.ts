@@ -40,6 +40,9 @@ describe("member banner templates", () => {
     expect(isBannerThemeId("")).toBe(false);
     expect(isBannerThemeId(null)).toBe(false);
     expect(isBannerThemeId("gold")).toBe(false);
+    expect(isBannerThemeId("custom:galaxy-party-abc123")).toBe(true);
+    expect(isBannerThemeId("custom:Bad Slug")).toBe(false);
+    expect(isBannerThemeId("custom:")).toBe(false);
   });
 });
 

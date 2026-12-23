@@ -9,7 +9,7 @@ import { sanitizeDbError } from "@/lib/db-error";
 import { googleAvatarFromMetadata, isAllowedAvatarUrl } from "@/lib/google-avatar";
 import { isAllowedMediaUrl, toProxyMediaUrl, type MediaBucket } from "@/lib/media-url";
 import { DECISION_WINDOW_DAYS } from "@/lib/reminders";
-import { isBannerThemeId } from "@/lib/member-banners";
+import { customBannerImage, isBannerThemeId, type BannerThemeId } from "@/lib/member-banners";
 import { isValidPlateTheme } from "@/lib/room-plates";
 import { roomNameError } from "@/lib/room-name";
 import { splitAmount } from "@/lib/split";
@@ -372,6 +372,20 @@ export const supabaseApi: DataApi = {
     // decided by profiles.banner_theme being set in the database.
     const { error } = await sb().from("profiles").update({ banner_theme: theme }).eq("id", id).not("banner_theme", "is", null);
     if (error) fail(error);
+  },
+
+  async listCustomBanners() {
+    const { data, error } = await sb()
+      .from("custom_banners")
+      .select("id, name")
+      .eq("active", true)
+      .order("created_at", { ascending: false });
+    if (error) return [];
+    return (data ?? []).map((row) => ({
+      id: `custom:${row.id as string}` as BannerThemeId,
+      label: row.name as string,
+      image: customBannerImage(row.id as string),
+    }));
   },
 
   async deleteAccount() {

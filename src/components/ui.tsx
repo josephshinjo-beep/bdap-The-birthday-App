@@ -165,9 +165,16 @@ export function Avatar({ name, url, size = 36, bannerTheme, fill = false }: { na
         {initials(name)}
       </span>
     );
-  if (!tpl) {
+  if (!tpl || tpl.custom) {
     return (
-      <span className="inline-flex shrink-0" style={{ width: fill ? "100%" : size, height: fill ? "100%" : size }}>
+      <span
+        className="inline-flex shrink-0 overflow-hidden rounded-full"
+        style={{
+          width: fill ? "100%" : size,
+          height: fill ? "100%" : size,
+          boxShadow: tpl ? "0 0 0 2px rgb(255 176 32 / 0.65), 0 0 10px rgb(255 77 109 / 0.45)" : undefined,
+        }}
+      >
         {inner}
       </span>
     );
@@ -228,6 +235,15 @@ export function MemberBannerStrip({
       <section aria-label={`Profile banner for ${name}`} className="relative h-9 w-full min-w-0 max-w-full">
         {/* Banner row matches a normal member row exactly: 36px tall content (py-2.5 on the li), 36px avatar. Artwork is background only. */}
         <div className="member-banner-premium absolute inset-0 overflow-hidden rounded-full bg-[#211924]">
+          {tpl.custom ? (
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={tpl.image} alt="" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
+      {tpl.custom && <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-[#211924]/80 via-[#211924]/30 to-transparent" />}
+              <div className="absolute inset-0 bg-gradient-to-r from-[#211924]/85 via-[#211924]/35 to-transparent" />
+            </>
+          ) : (
+            <>
           {/* Stretched middle fill + un-stretched right cap so branch/moon art stays crisp at any width; PNG pill fills 66% height so 150% height crops transparent top/bottom padding.
               The fill's own flame disc (left ~14% of the artwork) is masked out entirely — the separate
               36px flame-ring avatar on top is the only ring shown, at any row width. */}
@@ -255,6 +271,8 @@ export function MemberBannerStrip({
           />
           {/* Cover the stretched left ring of the middle fill with the smooth dark gradient from the left side of the banner. */}
           <div className="absolute inset-y-0 left-0 w-[22%] bg-gradient-to-r from-[#211924] via-[#211924]/90 to-transparent" />
+            </>
+          )}
           {/* Premium finish within the same 36px row: violet-coral glow, gold edge light, slow shimmer sweep, clean finish. */}
           <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-[#7c5cff]/25 via-transparent to-[#ff4d6d]/25" />
           <div aria-hidden="true" className="member-banner-shimmer absolute inset-0" />
@@ -288,6 +306,7 @@ export function MemberBannerStrip({
     <section aria-label={`Profile banner for ${name}`} className="relative w-full overflow-hidden rounded-[14px]" style={{ aspectRatio: "1536 / 250" }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={tpl.image} alt="" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
+      {tpl.custom && <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-[#211924]/80 via-[#211924]/30 to-transparent" />}
       {/* No transform here on purpose: a transformed ancestor would trap any
           fixed-position popup (the photo editor dialog) inside this box. */}
       <span className="absolute block aspect-square" style={{ left: "2.5%", top: "10.3%", height: "77%" }}>

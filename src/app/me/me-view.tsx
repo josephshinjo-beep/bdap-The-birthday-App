@@ -217,6 +217,20 @@ function ChangeBannerSheet({
 function BannerPicker({ current, onPicked }: { current: BannerThemeId; onPicked: () => Promise<void> }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [custom, setCustom] = useState<{ id: BannerThemeId; label: string; image: string }[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    data
+      .listCustomBanners()
+      .then((rows) => {
+        if (!cancelled) setCustom(rows);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function pick(id: BannerThemeId) {
     if (busy || id === current) return;
@@ -240,7 +254,7 @@ function BannerPicker({ current, onPicked }: { current: BannerThemeId; onPicked:
       <p className="hint -mt-1">Tap a banner — it saves instantly and shows on your profile and wherever your name appears.</p>
       <ErrorNote>{error}</ErrorNote>
       <div className="flex flex-col gap-2.5" role="group" aria-label="Banner templates">
-        {MEMBER_BANNER_TEMPLATES.map((t) => {
+        {[...MEMBER_BANNER_TEMPLATES, ...custom].map((t) => {
           const selected = t.id === current;
           return (
             <button

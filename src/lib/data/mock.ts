@@ -760,9 +760,13 @@ export const mockApi: DataApi = {
     if (!me) throw new DataError("profile_missing");
     // Mirrors the real backend: a banner only exists for DB-enabled accounts.
     if (!me.bannerTheme) throw new DataError("not_allowed");
-    if (theme !== "maple" && theme !== "sakura" && theme !== "ginkgo") throw new DataError("invalid_input");
+    if (theme !== "maple" && theme !== "sakura" && theme !== "ginkgo" && !/^custom:[a-z0-9][a-z0-9-]{1,39}$/.test(theme)) throw new DataError("invalid_input");
     me.bannerTheme = theme;
     persist(store);
+  },
+
+  async listCustomBanners() {
+    return [];
   },
 
   async deleteAccount() {

@@ -54,6 +54,8 @@ export interface DataApi {
   removeAvatar(): Promise<void>;
   /** Switch the caller's own profile banner template (enabled accounts only). */
   updateBannerTheme(theme: BannerThemeId): Promise<void>;
+  /** Active custom banners uploaded from the admin panel. */
+  listCustomBanners(): Promise<{ id: BannerThemeId; label: string; image: string }[]>;
   /**
    * Erase the caller's account: profile, birthday, notes and their photos, room
    * memberships, votes, notifications and push subscriptions. The name and
