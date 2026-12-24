@@ -10,7 +10,7 @@ import { getBrowserSupabase } from "@/lib/supabase/client";
 import type { Session } from "@/lib/types";
 import { CardFx } from "./card-fx";
 import { DemoSwitcher } from "./demo-switcher";
-import { InstallBanner } from "./install-prompt";
+import { InstallBanner, isStandalone } from "./install-prompt";
 import { NetworkStatus } from "./network-status";
 
 interface SessionState {
@@ -79,6 +79,32 @@ export function Providers({ children }: { children: ReactNode }) {
   const userId = session?.userId;
   useEffect(() => {
     if (userId && dataMode !== "mock") void claimDeviceFor(userId);
+  }, [userId]);
+
+  // Admin monitoring: last-active heartbeat + PWA install detection.
+  // Standalone display-mode (or appinstalled) means the installed app was opened.
+  useEffect(() => {
+    if (!userId || dataMode === "mock") return;
+    const record = (standalone: boolean, force = false) => {
+      const key = `bdap-activity-${userId}`;
+      const last = Number(localStorage.getItem(key) ?? 0);
+      if (!force && Date.now() - last < 30 * 60 * 1000) return;
+      localStorage.setItem(key, String(Date.now()));
+      void getBrowserSupabase()
+        .rpc("record_client_activity", { p_standalone: standalone })
+        .then(() => {}, () => {});
+    };
+    record(isStandalone());
+    const onInstalled = () => record(true, true);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") record(isStandalone());
+    };
+    window.addEventListener("appinstalled", onInstalled);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("appinstalled", onInstalled);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [userId]);
 
   useEffect(() => {
