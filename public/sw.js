@@ -8,7 +8,7 @@
      automatically when internet returns, even if the browser is closed.
    - Handles Web Push notifications and notification taps. */
 
-const PAGE_CACHE = "bdap-pages-v4";
+const PAGE_CACHE = "bdap-pages-v5";
 const STATIC_CACHE = "bdap-static-v2";
 const IMAGE_CACHE = "bdap-images-v2";
 const KEEP_CACHES = new Set([PAGE_CACHE, STATIC_CACHE, IMAGE_CACHE]);
