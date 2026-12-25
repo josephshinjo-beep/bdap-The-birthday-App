@@ -102,7 +102,7 @@ function Edit({ room }: { room: Room }) {
         <SyncBadge active={settingsSyncing} label="Saving settings when online" />
       </div>
 
-      <div className=\"lg:max-w-2xl\">
+      <div className="lg:max-w-2xl">
           <form onSubmit={save} className={`flex flex-col gap-3.5 ${settingsSyncing ? "sync-pending" : ""}`} noValidate>
             <RoomSettingsFields value={settings} onChange={setSettings} showAmount showPlatePicker={false} />
             <ErrorNote>{error}</ErrorNote>
