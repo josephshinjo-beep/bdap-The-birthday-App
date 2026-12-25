@@ -65,20 +65,34 @@ function SurpriseLoader({ session }: { session: Session }) {
       </Page>
     );
   }
+  if (cel.data.decision === "wish_only") {
+    // Wish only: board + Instants, no payment and no voting.
+    const first = cel.data.birthdayName.split(" ")[0];
+    return (
+      <Page>
+        <BackLink href={`/rooms/${id}`}>Room</BackLink>
+        <div>
+          <h1 className="a-h">{first}&apos;s wish wall</h1>
+          <p className="a-sub">Wish only — add a note or photo. No collection, no vote. Don&apos;t tell {first}.</p>
+        </div>
+        <Countdown date={cel.data.date} />
+        <WallTile href={`/rooms/${id}/wall/${cel.data.id}`} firstName={first} />
+      </Page>
+    );
+  }
   if (cel.data.decision !== "celebrate") {
-    // Only admins can reach this (members never see unapproved celebrations).
     const first = cel.data.birthdayName.split(" ")[0];
     return (
       <Page>
         <EmptyState
-          title={cel.data.decision === "wish_only" ? `${first}'s birthday is wish only` : `${first}'s birthday isn't approved yet`}
+          title={`${first}'s birthday isn't approved yet`}
           action={
             <Link href={`/rooms/${id}/manage?tab=birthdays`} className="btn w-full">
               Decide in the dashboard
             </Link>
           }
         >
-          The surprise page and UPI collection open once an admin chooses Celebrate.
+          Nothing goes out until an admin chooses Celebrate or Just wish.
         </EmptyState>
       </Page>
     );

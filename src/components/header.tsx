@@ -55,9 +55,9 @@ export function Header() {
               <span className="hidden md:contents">
                 <NavLink href="/join" current={path === "/join"}>Join a room</NavLink>
               </span>
-              <Link href={`/login?next=${encodeURIComponent(path === "/" ? "/rooms" : path)}`} className="inline-flex min-h-11 items-center px-2 text-sm font-bold text-plum md:ml-1 md:min-h-10 md:rounded-sm md:border-2 md:border-plum md:bg-surface md:px-4">
+              {path !== "/login" && (<Link href={`/login?next=${encodeURIComponent(path === "/" ? "/rooms" : path)}`} className="inline-flex min-h-11 items-center px-2 text-sm font-bold text-plum md:ml-1 md:min-h-10 md:rounded-sm md:border-2 md:border-plum md:bg-surface md:px-4">
                 Log in
-              </Link>
+              </Link>)}
             </>
           )}
         </nav>

@@ -111,9 +111,10 @@ function Plan({ room, celebration, reload }: { room: Room; celebration: Celebrat
           <>
             <form onSubmit={save} className={`card flex flex-col gap-3.5 ${celSyncing ? "sync-pending" : ""}`} noValidate>
               <div className="flex items-center justify-between gap-2">
-                <h2 className="label">What the money is for</h2>
+                <h2 className="label">{celebration.decision === "wish_only" ? "Wish only" : "What the money is for"}</h2>
                 <SyncBadge active={celSyncing} label="Saving when online" />
               </div>
+              {celebration.decision !== "wish_only" && (<>
               <div>
                 <label htmlFor="purpose" className="label">What for</label>
                 <input id="purpose" className="field" placeholder="Cake, a gift, decorations…" maxLength={120} value={purpose} onChange={(e) => setPurpose(e.target.value)} />
@@ -131,6 +132,7 @@ function Plan({ room, celebration, reload }: { room: Room; celebration: Celebrat
                   )}
                 </p>
               </div>
+              </>)}
               <div>
                 <label htmlFor="plan" className="label">The plan for the day</label>
                 <textarea id="plan" className="field min-h-24" maxLength={500} placeholder="Cake cutting at 4:30 PM in the CSE lab. Wear something pink!" value={plan} onChange={(e) => setPlan(e.target.value)} />
@@ -142,14 +144,14 @@ function Plan({ room, celebration, reload }: { room: Room; celebration: Celebrat
               </button>
             </form>
 
-            <PollCard celebrationId={celebration.id} canManage={celebration.status !== "done"} onChanged={reload} />
+            {celebration.decision !== "wish_only" && <PollCard celebrationId={celebration.id} canManage={celebration.status !== "done"} onChanged={reload} />}
           </>
         }
         side={
           <>
             {celebration.decision !== "celebrate" && (
               <div className="card card-danger text-[13px]">
-                <b className="text-plum">Not approved yet.</b> Members won&apos;t see the plan, the vote or the collection until you choose Celebrate on the Birthdays tab.
+                {celebration.decision === "wish_only" ? <><b className="text-plum">Wish only.</b> Members see the wish board and Instants, notified 2–3 days before. No payment, no voting.</> : <><b className="text-plum">Not approved yet.</b> Members won&apos;t see anything until you choose Celebrate or Just wish on the Birthdays tab.</>}
               </div>
             )}
             <div className="flex flex-col gap-2">

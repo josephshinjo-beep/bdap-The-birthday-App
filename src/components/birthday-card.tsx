@@ -14,6 +14,7 @@ export function BirthdayCard({ celebration: c, roomName }: { celebration: Celebr
   const first = c.birthdayName.split(" ")[0];
   const days = daysBetween(todayIST(), c.date);
   const today = days === 0;
+  const wishOnly = c.decision === "wish_only";
   return (
     <section aria-labelledby={headingId} className="tilt relative flex flex-col gap-2.5 overflow-hidden rounded-[20px] bg-accent p-4 text-white lg:gap-3.5 lg:p-6">
       <span className="pill pill-glass max-w-full truncate self-start">
@@ -24,8 +25,8 @@ export function BirthdayCard({ celebration: c, roomName }: { celebration: Celebr
         {today ? `It's ${first}'s birthday!` : `${first}'s birthday is ${relativeDays(days)}`}
       </h2>
       {!today && <Countdown date={c.date} tone="pink" />}
-      <Link href={`/rooms/${c.roomId}/surprise/${c.id}`} className="btn-on-pink">
-        {today ? "Go to the celebration" : "Open the surprise"}
+      <Link href={wishOnly ? `/rooms/${c.roomId}/wall/${c.id}` : `/rooms/${c.roomId}/surprise/${c.id}`} className="btn-on-pink">
+        {wishOnly ? `Write on ${first}'s wall` : today ? "Go to the celebration" : "Open the surprise"}
       </Link>
     </section>
   );
