@@ -52,6 +52,7 @@ export type NotificationKind =
   | "upi_full"
   | "decision_needed"
   | "wish_reminder"
+  | "wish_wall_open"
   | "birthday_wish"
   | "expense_request"
   | "expense_approved"

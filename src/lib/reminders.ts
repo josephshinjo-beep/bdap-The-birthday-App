@@ -53,7 +53,11 @@ export function dueReminders(args: {
     if (days === 7 && s.remindWeekBefore && time >= s.remindWeekBeforeAt) due.toMembers.push("week_before");
     if (days === 1 && s.remindDayBefore && time >= s.remindDayBeforeAt) due.toMembers.push("day_before");
     if (days === 0 && s.remindOnDay && time >= s.remindOnDayAt) due.toMembers.push("on_day");
-  } else if (days === 0 && s.remindOnDay && time >= s.remindOnDayAt) {
+  } else if (decision === "wish_only" && days >= 2 && days <= 3 && time >= "18:00") {
+    // Wish-only: announce the wall 2-3 days ahead (SQL staggers each member).
+    due.toMembers.push("wish_wall_open");
+  }
+  if (decision !== "celebrate" && days === 0 && s.remindOnDay && time >= s.remindOnDayAt) {
     // Not approved (or not decided): no collection, just a nudge to wish them.
     due.toMembers.push("wish_reminder");
   }
@@ -73,6 +77,8 @@ export function reminderText(kind: NotificationKind, first: string, roomName: st
       return { title: `Today is ${first}'s birthday!`, body: `Chip in and wish ${first} before class.` };
     case "wish_reminder":
       return { title: `It's ${first}'s birthday today 🎂`, body: `Send ${first} a wish. No collection this time.` };
+    case "wish_wall_open":
+      return { title: `${first}'s wish wall is open 🎂`, body: `Add your note or photo in ${roomName}. No collection — just wishes. Don't tell ${first}.` };
     case "birthday_wish":
       return { title: `Happy birthday, ${first}! 🎉`, body: `Everyone in ${roomName} is wishing you a wonderful day.` };
     case "decision_needed":

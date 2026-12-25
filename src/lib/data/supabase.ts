@@ -691,8 +691,7 @@ export const supabaseApi: DataApi = {
     // Make sure upcoming birthdays have a celebration row even before the job runs.
     await sb().rpc("ensure_room_celebrations", { p_room: roomId });
     const [{ data, error }, names] = await Promise.all([
-      sb().from("celebrations").select("*").eq("room_id", roomId).eq("decision", "celebrate")
-        .in("status", ["upcoming", "live"]).lte("celebration_date", addDays(todayIST(), 7)).order("celebration_date"),
+      sb().rpc("member_celebrations", { p_room: roomId }),
       memberNames(roomId),
     ]);
     if (error) fail(error);
@@ -716,8 +715,14 @@ export const supabaseApi: DataApi = {
   },
 
   async getCelebration(id) {
-    const { data, error } = await sb().from("celebrations").select("*").eq("id", id).maybeSingle();
+    let { data, error } = await sb().from("celebrations").select("*").eq("id", id).maybeSingle();
     if (error) fail(error);
+    if (!data) {
+      // Wish-only celebrations are hidden by RLS; the RPC returns safe fields only.
+      const rpc = await sb().rpc("member_celebration", { p_celebration: id });
+      if (rpc.error) fail(rpc.error);
+      data = (rpc.data as Row[])[0] ?? null;
+    }
     if (!data) return null;
     const names = await memberNames(data.room_id);
     if (!names.approvedIds?.has(data.birthday_user_id)) return null;

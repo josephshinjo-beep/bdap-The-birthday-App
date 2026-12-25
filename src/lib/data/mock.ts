@@ -547,7 +547,7 @@ function newCode(store: Store) {
 }
 
 /** Reminder kinds go out once per person and celebration; polls and payments can repeat. */
-const ONCE_KINDS = new Set(["week_before", "day_before", "on_day", "decision_needed", "wish_reminder", "birthday_wish", "upi_full"]);
+const ONCE_KINDS = new Set(["week_before", "day_before", "on_day", "decision_needed", "wish_reminder", "wish_wall_open", "birthday_wish", "upi_full"]);
 
 function notify(store: Store, userId: string, n: Omit<StoredNotification, "id" | "userId" | "createdAt" | "readAt" | "priority">) {
   if (n.celebrationId && ONCE_KINDS.has(n.kind) && store.notifications.some((x) => x.userId === userId && x.celebrationId === n.celebrationId && x.kind === n.kind)) {
@@ -1248,7 +1248,7 @@ export const mockApi: DataApi = {
     const store = load();
     if (!isMember(store, roomId, me)) return [];
     const week = addDays(todayIST(), 7);
-    return delay(roomCelebrations(store, roomId).filter((c) => c.birthdayUserId !== me && c.decision === "celebrate" && c.date <= week), 60);
+    return delay(roomCelebrations(store, roomId).filter((c) => c.birthdayUserId !== me && (c.decision === "celebrate" || c.decision === "wish_only") && c.date <= week), 60);
   },
 
   async adminCelebrations(roomId) {
@@ -1274,7 +1274,8 @@ export const mockApi: DataApi = {
     const c = findCelebration(store, id);
     if (!c || c.birthdayUserId === me || !isMember(store, c.roomId, me)) return null;
     // Members only see approved celebrations; admins see every decision.
-    if (c.decision !== "celebrate" && !isAdmin(store, c.roomId, me)) return null;
+    if (c.decision === "pending" && !isAdmin(store, c.roomId, me)) return null;
+    if (c.decision === "wish_only" && !isAdmin(store, c.roomId, me)) return { ...c, purpose: null, totalExpense: null, plan: null, splitAmount: null };
     return c;
   },
 
